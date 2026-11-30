@@ -188,7 +188,7 @@ uint8_t CommandGate::update(const Downlink& f, bool consecutive, uint64_t now) {
     if (!count_)
         candidate_since_ = now;
     count_ = std::min(count_ + 1, 5u);
-    if (count_ >= 5 && now - candidate_since_ >= 4 * period_us) {
+    if (count_ >= 5 && now - candidate_since_ >= 3.5 * period_us) {
         dispatched_ = true;
         return f.operation;
     }

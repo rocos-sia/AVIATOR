@@ -476,6 +476,25 @@ int main() try {
         check(!gate.update(f, true, gate_time), "instantaneous frames cannot confirm");
     check(gate.update(f, true, gate_time + 4 * period_us) == 0x30,
           "confirmation requires real elapsed time");
+    // Five frames still required; the receive-time span allows 6.25 ms of jitter.
+    CommandGate jitter_gate;
+    for (unsigned i = 0; i < 4; ++i)
+        check(!jitter_gate.update(f, true, gate_time + i * 12500),
+              "four frames cannot confirm even with sufficient elapsed time");
+    check(!jitter_gate.update(f, true, gate_time + 43749),
+          "five frames below 43.75 ms cannot confirm");
+    check(jitter_gate.update(f, true, gate_time + 43750) == 0x30,
+          "43.75 ms confirmation boundary is inclusive");
+    CommandGate five_gate;
+    for (unsigned i = 0; i < 4; ++i)
+        check(!five_gate.update(f, true, gate_time + i * 12500),
+              "five-frame boundary setup");
+    check(five_gate.update(f, true, gate_time + 43750) == 0x30,
+          "exactly five frames spanning 43.75 ms confirm");
+    CommandGate four_gate;
+    for (unsigned i = 0; i < 4; ++i)
+        check(!four_gate.update(f, true, gate_time + i * 20000),
+              "four frames spanning more than 43.75 ms cannot confirm");
     CommandSender sender;
     check(sender.request(0x10), "sender accepts operation at startup");
     check(!sender.request(0x20), "active ten-frame train cannot be interrupted");

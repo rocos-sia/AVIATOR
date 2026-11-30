@@ -1,0 +1,825 @@
+{
+  "capture": {
+    "capture_started": "2026-11-30T16:49:49.866064+08:00",
+    "label": "user-confirmed normal grip"
+  },
+  "source_file": "output/diagnostics/normal-grip-20261130-164949.jsonl",
+  "topics": {
+    "flight.state": 578,
+    "hand.state": 201,
+    "system.state": 59
+  },
+  "channel_order": [
+    "thumb_rotation",
+    "thumb_flexion",
+    "index",
+    "middle",
+    "ring",
+    "pinky"
+  ],
+  "hands": {
+    "left": {
+      "unique_samples": 189,
+      "valid_samples": 189,
+      "feedback_age_ms_range": [
+        5.858,
+        69.54
+      ],
+      "latest": {
+        "valid": true,
+        "status": "ACTIVE",
+        "force": [
+          -41,
+          1075,
+          578,
+          3505,
+          434,
+          2231
+        ],
+        "current": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "current_register_raw": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "error_code": 0,
+        "error_codes": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "status_codes": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "temperature": [
+          38,
+          30,
+          38,
+          40,
+          40,
+          38
+        ],
+        "feedback_available": true,
+        "position_source": "angle_act_register",
+        "sample_mono_us": 26733969251,
+        "sample_time_basis": "host_modbus_read",
+        "feedback_age_ms": 56.64,
+        "drive_position_raw": [
+          486,
+          293,
+          128,
+          54,
+          111,
+          73
+        ],
+        "drive_position_normalized": [
+          0.486,
+          0.293,
+          0.128,
+          0.054,
+          0.111,
+          0.073
+        ],
+        "commanded_drive_position_normalized": [
+          0.486,
+          0.293,
+          0.126,
+          0.049,
+          0.106,
+          0.073
+        ],
+        "grasp_verified": false,
+        "feedback_samples": 10437,
+        "feedback_io_errors": 0,
+        "feedback_last_error": "",
+        "requested_drive_position_normalized": [
+          0.5,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "closing_hold_active": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "closing_hold_position_normalized": [
+          0.486,
+          0.293,
+          0.126,
+          0.049,
+          0.106,
+          0.073
+        ],
+        "hold_control": [
+          {
+            "phase": "holding"
+          },
+          {
+            "phase": "holding"
+          },
+          {
+            "phase": "holding"
+          },
+          {
+            "phase": "holding"
+          },
+          {
+            "phase": "holding"
+          },
+          {
+            "phase": "holding"
+          }
+        ],
+        "fault_protection": {
+          "fault_channels": {},
+          "fault_count": 0,
+          "open_requested": false
+        },
+        "error_recovery": {
+          "phase": "idle",
+          "attempts": 0,
+          "last_error": "",
+          "max_attempts": 3
+        },
+        "paused": true,
+        "release_writes_remaining": 0,
+        "stop_criteria_met": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ]
+      },
+      "force": {
+        "median": [
+          -41,
+          1075,
+          578,
+          3505,
+          434,
+          2231
+        ],
+        "range": [
+          [
+            -42,
+            -40
+          ],
+          [
+            1074,
+            1076
+          ],
+          [
+            577,
+            579
+          ],
+          [
+            3504,
+            3506
+          ],
+          [
+            433,
+            435
+          ],
+          [
+            2230,
+            2232
+          ]
+        ]
+      },
+      "current": {
+        "median": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "range": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "drive_position_raw": {
+        "median": [
+          486,
+          293,
+          128,
+          54,
+          111,
+          73
+        ],
+        "range": [
+          [
+            486,
+            486
+          ],
+          [
+            293,
+            293
+          ],
+          [
+            128,
+            128
+          ],
+          [
+            54,
+            54
+          ],
+          [
+            111,
+            111
+          ],
+          [
+            73,
+            73
+          ]
+        ]
+      },
+      "error_codes": {
+        "median": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "range": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "status_codes": {
+        "median": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "range": [
+          [
+            2,
+            2
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            2,
+            2
+          ]
+        ]
+      },
+      "temperature": {
+        "median": [
+          38,
+          30,
+          38,
+          40,
+          40,
+          38
+        ],
+        "range": [
+          [
+            38,
+            38
+          ],
+          [
+            30,
+            34
+          ],
+          [
+            36,
+            38
+          ],
+          [
+            40,
+            42
+          ],
+          [
+            40,
+            40
+          ],
+          [
+            34,
+            38
+          ]
+        ]
+      }
+    },
+    "right": {
+      "unique_samples": 191,
+      "valid_samples": 191,
+      "feedback_age_ms_range": [
+        4.655,
+        72.33
+      ],
+      "latest": {
+        "valid": true,
+        "status": "ACTIVE",
+        "force": [
+          -36,
+          1542,
+          628,
+          735,
+          1586,
+          2207
+        ],
+        "current": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "current_register_raw": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "error_code": 0,
+        "error_codes": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "status_codes": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "temperature": [
+          40,
+          30,
+          36,
+          38,
+          38,
+          36
+        ],
+        "feedback_available": true,
+        "position_source": "angle_act_register",
+        "sample_mono_us": 26733965830,
+        "sample_time_basis": "host_modbus_read",
+        "feedback_age_ms": 60.061,
+        "drive_position_raw": [
+          486,
+          186,
+          88,
+          62,
+          59,
+          70
+        ],
+        "drive_position_normalized": [
+          0.486,
+          0.186,
+          0.088,
+          0.062,
+          0.059,
+          0.07
+        ],
+        "commanded_drive_position_normalized": [
+          0.486,
+          0.186,
+          0.087,
+          0.061,
+          0.058,
+          0.07
+        ],
+        "grasp_verified": false,
+        "feedback_samples": 10437,
+        "feedback_io_errors": 0,
+        "feedback_last_error": "",
+        "requested_drive_position_normalized": [
+          0.5,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "closing_hold_active": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "closing_hold_position_normalized": [
+          0.486,
+          0.186,
+          0.087,
+          0.061,
+          0.058,
+          0.07
+        ],
+        "hold_control": [
+          {
+            "phase": "holding"
+          },
+          {
+            "phase": "holding"
+          },
+          {
+            "phase": "holding"
+          },
+          {
+            "phase": "holding"
+          },
+          {
+            "phase": "holding"
+          },
+          {
+            "phase": "holding"
+          }
+        ],
+        "fault_protection": {
+          "fault_channels": {},
+          "fault_count": 0,
+          "open_requested": false
+        },
+        "error_recovery": {
+          "phase": "idle",
+          "attempts": 0,
+          "last_error": "",
+          "max_attempts": 3
+        },
+        "paused": true,
+        "release_writes_remaining": 0,
+        "stop_criteria_met": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ]
+      },
+      "force": {
+        "median": [
+          -37,
+          1543,
+          628,
+          735,
+          1587,
+          2208
+        ],
+        "range": [
+          [
+            -38,
+            -36
+          ],
+          [
+            1541,
+            1544
+          ],
+          [
+            627,
+            629
+          ],
+          [
+            734,
+            736
+          ],
+          [
+            1586,
+            1588
+          ],
+          [
+            2207,
+            2209
+          ]
+        ]
+      },
+      "current": {
+        "median": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "range": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "drive_position_raw": {
+        "median": [
+          486,
+          186,
+          88,
+          62,
+          59,
+          70
+        ],
+        "range": [
+          [
+            486,
+            486
+          ],
+          [
+            186,
+            186
+          ],
+          [
+            88,
+            88
+          ],
+          [
+            62,
+            62
+          ],
+          [
+            59,
+            59
+          ],
+          [
+            70,
+            70
+          ]
+        ]
+      },
+      "error_codes": {
+        "median": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "range": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "status_codes": {
+        "median": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "range": [
+          [
+            2,
+            2
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            2,
+            2
+          ]
+        ]
+      },
+      "temperature": {
+        "median": [
+          40,
+          30,
+          36,
+          38,
+          38,
+          36
+        ],
+        "range": [
+          [
+            38,
+            42
+          ],
+          [
+            30,
+            32
+          ],
+          [
+            32,
+            38
+          ],
+          [
+            34,
+            40
+          ],
+          [
+            36,
+            40
+          ],
+          [
+            32,
+            40
+          ]
+        ]
+      }
+    }
+  },
+  "system_states": {
+    "FOLLOWING": 59
+  },
+  "latest_system": {
+    "clock_id": "rocos-controller-09fbe8d3-32d1-4d8c-9115-e2e298669fb6",
+    "lifecycle": "RUNNING",
+    "msg_type": "SystemState",
+    "node": "aviator_core",
+    "publisher_id": "aviator_core",
+    "ready": true,
+    "sample_mono_us": 26733842740,
+    "sequence": 3074,
+    "session_id": "run-1796027985417426-27383-1",
+    "system": {
+      "brake_confirmed": false,
+      "brake_requested": false,
+      "brake_status": "NOT_REQUESTED",
+      "control_source": "NONE",
+      "current_error": "",
+      "current_error_code": 0,
+      "emergency_power_off": {
+        "confirmed": false,
+        "error": "",
+        "requested": false,
+        "status": "NOT_REQUESTED"
+      },
+      "generation": 7,
+      "input_ready": true,
+      "input_source": "FLIGHT",
+      "last_error": "",
+      "last_error_code": 0,
+      "photoelectric": {
+        "enabled": true,
+        "healthy": true,
+        "latched": false,
+        "reason": "",
+        "sample_mono_us": 26733756541
+      },
+      "ready": true,
+      "settled": true,
+      "source_authorized": true,
+      "state": "FOLLOWING",
+      "state_code": 3,
+      "task_phase": "LOCKED"
+    },
+    "timestamp": 1796028601687541,
+    "uptime_ms": 0,
+    "valid": true,
+    "version": "1.0"
+  },
+  "hand_valid_states": {
+    "True": 201
+  }
+}
