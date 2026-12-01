@@ -142,6 +142,21 @@ class HandLink:
 
     # ------------------------------------------------------------ 读触觉
 
+    def tactile_reader(self):
+        # A separate TCP client; tactile timeouts must not block command/state I/O.
+        return HandLink(self.host, self.port, min(self.timeout, 0.1))
+
+    def read_grasp_touch(self):
+        zones = (("palm", 4900, 112), ("index", 4110, 185),
+                 ("middle", 3740, 185), ("ring", 3370, 185), ("little", 3000, 185))
+        result = {}
+        for name, start, count in zones:
+            values = []
+            for offset in range(0, count, MAX_REGS_PER_READ):
+                values.extend(self._read(start + 2 * offset, min(MAX_REGS_PER_READ, count - offset)))
+            result[name] = values
+        return result
+
     def read_touch(self) -> dict[str, list[int]]:
         """读整手触觉。返回 {部位名: [原始值...]}，长度见手册（185/210/112）。"""
         out: dict[str, list[int]] = {}

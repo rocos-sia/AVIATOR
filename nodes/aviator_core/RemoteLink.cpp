@@ -298,7 +298,10 @@ std::array<double, 2> RemoteLink::readCameraWheel(const std::string& camera_id,
     }, grasp_camera_publisher_);
 }
 void RemoteLink::handTarget(bool close, const std::atomic<bool>* cancel) {
-    if (!hand_.enabled()) return;
+    if (!hand_.enabled()) {
+        if (close) throw std::runtime_error("Grasp verification unavailable: core_hand disabled or invalid configuration");
+        return;
+    }
     uint64_t version;
     {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -311,7 +314,8 @@ void RemoteLink::handTarget(bool close, const std::atomic<bool>* cancel) {
         }
     }
     // Do not hold the arm mutex while waiting for physical hand feedback.
-    hand_.wait(version, cancel);
+    if (close) hand_.verifyGrasp(version, cancel);
+    else hand_.wait(version, cancel);
 }
 
 uint64_t RemoteLink::sendGraspCommand(GraspCommand c) {
@@ -525,12 +529,9 @@ void RemoteLink::runTrajectory(const std::vector<JointFrame> &frames, const std:
         changed_.wait_for(lock, std::chrono::milliseconds(5));
     }
     if (hand_version) {
-        lock.unlock();
-        hand_.wait(hand_version, &cancel); // ACK only, not physical grasp evidence.
-        lock.lock();
         if (!motion_allowed_ || cancel) throw MotionCancelled();
-        // Lock reuses this endpoint request even if its bounded wait failed.
-        // Starting a second close request here would add another full timeout.
+        // Lock verifies this exact endpoint's ACK and physical contact together.
+        // Do not add a separate ACK timeout before the bounded grasp window.
         synchronized_hand_version_ = hand_version;
     }
 }
@@ -776,7 +777,8 @@ void RemoteLink::io() {
                         m.body["freshness"]["hand"] = {
                             {"valid", hand.fresh}, {"age_ms", hand.age_ms}, {"sequence", hand.sequence}};
                         m.body["hand_control"] = {{"enabled", true}, {"error", hand.error},
-                                                   {"target_version", hand.target_version}};
+                                                   {"target_version", hand.target_version},
+                                                   {"grasp_verification", hand.body.at("grasp_verification")}};
                     }
                     // Only devices explicitly exporting a measurement qualify. Never use wheel_reference.
                     if (arm_body_.contains("wheel_measurement")) {

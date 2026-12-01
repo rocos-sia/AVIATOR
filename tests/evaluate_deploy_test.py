@@ -200,12 +200,14 @@ class DeploymentTest(unittest.TestCase):
         source.mkdir()
         directories = ['scripts', 'models/tts', 'deploy']
         directories += ['tools/' + name for name in ('grasp_tool_calibration', 'steering_wheel_calibration',
-                                                     'wheel_bandwidth', 'wheel_accuracy', 'remote_launcher')]
+                                                     'wheel_bandwidth', 'wheel_accuracy', 'wheel_sine', 'remote_launcher')]
         for relative in directories:
             (source / relative).mkdir(parents=True)
         for name in ('start_aviator.sh', 'evaluate_aviator.py', 'deploy_evaluate.sh'):
             (source / 'scripts' / name).write_text('# fixture\n')
         (source / 'tools/remote_launcher/connection.json').write_text('{}')
+        for name in ('ui.py', 'engine.py', 'test_engine.py'):
+            (source / 'tools/wheel_sine' / name).write_text('# fixture\n')
         (source / 'CMakeLists.txt').write_text(
             'cmake_minimum_required(VERSION 3.22)\nproject(InstallTest NONE)\n'
             'set(CMAKE_INSTALL_DATADIR share)\n'
@@ -215,6 +217,8 @@ class DeploymentTest(unittest.TestCase):
         subprocess.run(['cmake', '--install', build, '--prefix', prefix], check=True, capture_output=True)
         installed = prefix / 'share/aviator/scripts'
         self.assertEqual({p.name for p in installed.iterdir()}, {'start_aviator.sh'})
+        sine = prefix / 'share/aviator/tools/wheel_sine'
+        self.assertEqual({p.name for p in sine.iterdir()}, {'ui.py', 'engine.py'})
 
 
 if __name__ == '__main__':

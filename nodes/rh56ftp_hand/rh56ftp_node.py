@@ -2,8 +2,8 @@
 """RH56FTP Modbus TCP backend for the AVIATOR ``hand.command`` bus.
 
 The RH56FTP pendant is the source of truth for the Modbus register map.  This
-node only uses its non-tactile ``read_state`` path and publishes the result as
-AVIATOR ``hand.state`` messages.  One RH56FTP device can be used as the right
+node publishes drive feedback and independent read-only grasp tactile samples as
+AVIATOR ``hand.state`` messages. One RH56FTP device can be used as the right
 hand; pass ``--left-host`` as well when two devices are present.
 """
 
@@ -29,6 +29,7 @@ import traceback
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
+from tactile import TactileReader
 
 
 MAX_JSON_INTEGER = (1 << 53) - 1
@@ -551,6 +552,8 @@ class Rh56FtpNode:
         self.reader_thread: threading.Thread | None = None
         # Replace the whole dict so the publisher sees one reader timing snapshot.
         self.reader_timing: dict[str, Any] = {"phase": "not_started", "cycles": 0}
+        self.tactile = TactileReader({})
+        self.simulated = False
 
     def connect(self) -> None:
         self.hold_control_error = ""
@@ -584,7 +587,10 @@ class Rh56FtpNode:
                                host=getattr(link, "host", None), port=getattr(link, "port", None),
                                reason=f"{type(exc).__name__}: {exc}")
 
+        self.tactile.start()
+
     def close(self) -> None:
+        self.tactile.close()
         self._settings_applied.clear()
         seen: set[int] = set()
         links = list(self.links.values()) + list(self.read_links.values())
@@ -1197,6 +1203,7 @@ class Rh56FtpNode:
                     "feedback_last_error": snapshot.error,
                 }
             hands[side] = hand
+            hand["tactile"] = self.tactile.state(side, now)
             hand["requested_drive_position_normalized"] = self.requested_targets[side]
             hand["closing_hold_active"] = [channel.held_raw is not None for channel in self.closing_holds[side]]
             hand["closing_hold_position_normalized"] = [
@@ -1230,6 +1237,7 @@ class Rh56FtpNode:
             "hold_control_error": self.hold_control_error,
             "command_valid": self.command_valid,
             "feedback_only": self.feedback_only,
+            "simulated": self.simulated,
             "hands": hands,
             "accepted_command": accepted,
         }
@@ -1866,6 +1874,11 @@ def main(argv: list[str] | None = None, *, simulated: bool = False, transport_fa
                        diagnostic_interval_s=args.diagnostic_interval_s,
                        closing_hold_ms=args.closing_hold_ms, closing_motion_raw=args.closing_motion_raw,
                        log_format=args.log_format)
+    node.simulated = simulated
+    if not simulated:
+        node.tactile = TactileReader({side: link.tactile_reader()
+                                     if link is not None and hasattr(link, "tactile_reader") else None
+                                     for side, link in command_links.items()})
     parameters = dict(vars(args))
     if simulated:
         parameters["simulated"] = True

@@ -28,6 +28,7 @@ class FakeRH56FTPHand:
         self.fault_code = 0
         self.unavailable = False
         self.persistent_error = 0
+        self.empty_sides = set()
         self.first_open = self.opened_invalid = self.recovered = None
         self.open_commands = []
         self.states = []
@@ -132,8 +133,15 @@ class FakeRH56FTPHand:
                         assert ack is None or (message['session_id'] == ack['session_id'] and
                                                message['sequence'] > ack['sequence'])
                         stamp = time.monotonic_ns() // 1000
-                        assert 0 <= stamp-message['sample_mono_us'] < 100000, 'stale hand command'
                         assert 0 <= message['sample_mono_us']-message['origin']['sample_mono_us'] < 100000
+                        # Publication freshness does not guarantee delivery freshness:
+                        # scheduling can leave packets queued past the watchdog. Model
+                        # the real CommandGuard by rejecting them, not killing the peer.
+                        if not (0 <= stamp-message['sample_mono_us'] < 100000 and
+                                0 <= stamp-message['origin']['sample_mono_us'] < 100000):
+                            trace.write(json.dumps(dict(topic='rejected.hand.command', time=now,
+                                                        reason='expired on receipt')) + '\n')
+                            continue
                         targets = {side: message['hands'][side]['drive_position_normalized'] for side in self.open}
                         with self.lock:
                             if self.fault_code and self.recovered is None and targets == self.open:
@@ -141,7 +149,7 @@ class FakeRH56FTPHand:
                                     self.first_open = now
                                 self.open_commands.append((now, system_state))
                         ack = {key: message[key] for key in
-                               ('publisher_id', 'session_id', 'sequence', 'sample_mono_us', 'control_epoch')}
+                               ('publisher_id', 'session_id', 'sequence', 'sample_mono_us', 'control_epoch', 'action_id')}
                         trace.write(json.dumps(dict(topic='hand.command', time=now, message=message)) + '\n')
                     now = time.monotonic()
                     if now >= next_state:
@@ -180,6 +188,14 @@ class FakeRH56FTPHand:
                                     current=[0, 1800 if code == 4 else 0, 0, 0, 0, 0],
                                     temperature=[30, 85 if code == 2 else 30, 30, 30, 30, 30],
                                     closing_hold_active=[False]*6, closing_hold_position_normalized=[None]*6)
+                            for side, h in hands.items():
+                                contact = side not in self.empty_sides and targets == self.close
+                                zones = {name: dict(points=112 if name == 'palm' else 185,
+                                                   active_points=36 if contact else 0,
+                                                   sum=23300 if contact else 0, peak=1480 if contact else 0)
+                                         for name in ('palm', 'index', 'middle', 'ring', 'little')}
+                                h['tactile'] = dict(valid=True, sequence=sequence, sample_mono_us=stamp,
+                                                   point_threshold=100, zones=zones)
                             # Keep the node publishing while one physical hand
                             # loses power, or reports a persistent drive fault.
                             if self.unavailable:
@@ -193,7 +209,9 @@ class FakeRH56FTPHand:
                         message = dict(msg_type='HandState', version='1.0', publisher_id='rh56ftp_hand',
                             session_id=self.session, sequence=sequence, sample_mono_us=stamp,
                             timestamp=time.time_ns()//1000, clock_id=self.clock, valid=not invalid,
-                            feedback_only=False, command_valid=ack is not None, accepted_command=ack,
+                            feedback_only=False,
+                            command_valid=ack is not None and 0 <= stamp-ack['sample_mono_us'] < 100000,
+                            accepted_command=ack,
                             hold_control_error=('overcurrent' if reported_code == 4 else 'overtemperature') if reported_code else '',
                             hands=hands)
                         pub.send_multipart([b'hand.state', json.dumps(message).encode()])

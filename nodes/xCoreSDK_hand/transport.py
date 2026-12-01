@@ -95,6 +95,23 @@ class HandLink:
         # Two transactions instead of six; all non-tactile feedback is retained.
         return dict(t=time.time(), **self.read_position(), **self.read_telemetry())
 
+    def tactile_reader(self):
+        # Separate adapter, same FIFO-serialized physical RS485 port. No new SDK connection.
+        return HandLink(self.connection, self.hand_id)
+
+    def read_grasp_touch(self):
+        zones = (("palm", 4900, 112), ("index", 4110, 185),
+                 ("middle", 3740, 185), ("ring", 3370, 185), ("little", 3000, 185))
+        result = {}
+        for name, start, count in zones:
+            values = []
+            for offset in range(0, count, 120):
+                size = 2 * min(120, count - offset)
+                raw = self.exchange(0x11, start + 2 * offset, [size], size)
+                values.extend(int.from_bytes(raw[i:i+2], 'little') for i in range(0, size, 2))
+            result[name] = values
+        return result
+
     def read_position(self):
         angles = self.exchange(0x11, 1546, [12], 12)
         return {'angle': [int.from_bytes(angles[i:i+2], 'little', signed=True)

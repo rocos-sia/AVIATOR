@@ -10,7 +10,7 @@ void HandLink::warnLocked(const std::string& reason, bool continuing) {
         if (continuing)
             Logger::warn("Core hand warning: {}; hand completion unconfirmed; waiting for hand feedback / bounded command delivery", reason);
         else
-            Logger::warn("Core hand warning: {}; hand action unavailable, Core continues without hand confirmation", reason);
+            Logger::warn("Core hand warning: {}; hand action unavailable; grasp still requires independent verification", reason);
         last_warning_ = reason;
         warning_at_ = now;
     }
@@ -111,6 +111,28 @@ void HandLink::fail(const std::string& reason) {
     warnLocked(reason);
     changed_.notify_all();
 }
+void HandLink::verifyGrasp(uint64_t version, const std::atomic<bool>* cancel) {
+    std::unique_lock<std::mutex> lock(mutex_);
+    if (!enabled() || !version || stopping_ || failed_ || version != version_)
+        throw std::runtime_error("Grasp verification unavailable: hand connection/target disabled or superseded");
+    control_.beginGraspVerification(monotonic_us());
+    auto& verification = control_.graspVerification();
+    while (true) {
+        if ((cancel && cancel->load()) || !allowed_) throw MotionCancelled();
+        if (version != version_ || stopping_ || failed_ || control_.failed())
+            throw std::runtime_error("Grasp verification interrupted: hand target/connection unavailable");
+        verification.poll(monotonic_us());
+        if (const auto error = verification.failure(); !error.empty()) {
+            Logger::error("{}", error);
+            throw std::runtime_error(error); // Propagate to managed task failure, never a hand warning.
+        }
+        if (verification.done()) {
+            Logger::info("Core grasp verification: {}", verification.status().dump());
+            return;
+        }
+        changed_.wait_for(lock, std::chrono::milliseconds(5));
+    }
+}
 std::string HandLink::fault() const {
     std::lock_guard<std::mutex> lock(mutex_);
     return control_.fault(monotonic_us());
@@ -126,9 +148,16 @@ std::string HandLink::blockingFault() const {
 HandLink::Status HandLink::status() const {
     std::lock_guard<std::mutex> lock(mutex_);
     const auto now = monotonic_us();
-    return {control_.body(), control_.fresh(now),
+    auto body = control_.body();
+    body["grasp_verification"] = control_.graspVerification().status();
+    if (body.contains("hands"))
+        for (const char* side : {"left", "right"})
+            if (body["hands"].contains(side))
+                body["hands"][side]["grasp_verified"] = control_.graspVerification().verified();
+    return {body, control_.fresh(now),
             control_.sample() && now >= control_.sample() ? Json(double(now - control_.sample()) / 1000) : Json(nullptr),
-            control_.sequence(), version_, control_.fault(now)};
+            control_.sequence(), version_, control_.graspVerification().failure().empty()
+                ? control_.fault(now) : control_.graspVerification().failure()};
 }
 void HandLink::io(zmq::context_t& context, const MotionConfig& config, const std::string& session,
                   const std::atomic<uint64_t>& heartbeat) {

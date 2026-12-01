@@ -34,6 +34,20 @@ class Connection:
         assert len(tx) == tx[3] + 5
 
 class Tests(unittest.TestCase):
+    def test_tactile_reads_use_byte_offsets_and_bounded_frames(self):
+        c = Connection(); h = HandLink(c, 2); h.connect()
+        reader = h.tactile_reader(); reader.connect()
+        zones = reader.read_grasp_touch()
+        self.assertEqual({k: len(v) for k, v in zones.items()},
+                         dict(palm=112, index=185, middle=185, ring=185, little=185))
+        self.assertEqual(len(c.sent), 9)
+        self.assertTrue(all(tx[4] == 0x11 for tx in c.sent))
+        self.assertEqual(int.from_bytes(c.sent[0][5:7], 'little'), 4900)
+        self.assertEqual(c.sent[0][7], 224)
+        self.assertEqual(int.from_bytes(c.sent[2][5:7], 'little'), 4110 + 240)
+        reader.close()
+        self.assertTrue(h.connected)
+
     def test_frames_and_same_handlink_contract(self):
         c = Connection(); h = HandLink(c, 2); h.connect()
         s = h.read_state()

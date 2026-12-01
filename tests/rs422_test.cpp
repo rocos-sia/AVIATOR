@@ -22,7 +22,7 @@ void checkPhotoelectricTelemetry() {
     m.body = {{"channel", "X1"}, {"value", 1}};
     check(input.accept(m, t), "X1 high accepted");
     input.populate(up, t);
-    check(encode(up)[12] == 0x00 && up.rear == 0xff, "X1=1 means untriggered at offset12 only");
+    check(encode(up)[12] == 0x00 && up.rear == 0x00, "X1=1 means untriggered at offset12 only");
     auto wrong = m;
     wrong.header.publisher_id = "untrusted";
     check(!input.accept(wrong, t), "wrong X1 source rejected");
@@ -418,8 +418,8 @@ int main() try {
     up = Uplink{};
     check(decode(encode(up), decoded) && decoded.roll == invalid_position &&
               decoded.state == 0xfe && decoded.fault == unknown_fault && decoded.selected == 0xff &&
-              decoded.rear == 0xff && decoded.brake == 0xff && decoded.severity == 0xff,
-          "bench unknown sentinel roundtrip");
+              decoded.rear == 0x00 && decoded.brake == 0xff && decoded.severity == 0xff,
+          "default uplink has fixed rear arrival and unknown feedback sentinels");
     Parser parser(false);
     auto down = encode(Downlink{1, 0, -1000, 0});
     Bytes stream{0x90, 0xeb, 0, 0xff};
@@ -652,20 +652,47 @@ int main() try {
         {"wheel_reference", {{"angle", .8}, {"displacement", 0}}}};
     up = Uplink{};
     populateTelemetry(up, state, t + 1000);
-    check(up.state == 0x14 && up.fault == unknown_fault && up.last_fault == 1203 && up.joint_roll == 0 &&
-              up.joint_pitch == 2184 && up.roll == invalid_position && up.pitch == invalid_position && up.rear == unknown,
-          "real feedback and unknown mapping");
+    check(up.state == 0x14 && up.fault == diagnostic_fault && up.severity == 0x30 && up.last_fault == 1203 && up.joint_roll == 0 &&
+              up.joint_pitch == 2184 && up.roll == invalid_position && up.pitch == invalid_position && up.rear == 0x00,
+          "real feedback and diagnostic alarm mapping");
+    // The deployed Core uses 28673 for a failed grasp. Both current and historical
+    // values must become assigned codes, otherwise the simulator drops every frame.
+    for (const auto& bad : {nlohmann::json(28673), nlohmann::json(65535), nlohmann::json(-1),
+                           nlohmann::json(65536), nlohmann::json(UINT64_MAX), nlohmann::json(1.5),
+                           nlohmann::json("28673"), nlohmann::json(nullptr)}) {
+        for (const char* phase : {"ERROR", "RELEASING", "STANDBY", "EMERGENCY_STOP"}) {
+            state.body["system"] = {{"state", phase}, {"current_error_code", bad}, {"last_error_code", bad}};
+            up = Uplink{};
+            populateTelemetry(up, state, t);
+            Uplink received;
+            check(decode(encode(up), received) && received.state == stateCode(phase) &&
+                      received.fault == 8212 && received.last_fault == 8212 && received.severity == 0x30,
+                  "unmapped diagnostic lost state or produced invalid alarm");
+        }
+    }
+    state.body["system"] = {{"state", "ERROR"}};
+    populateTelemetry(up, state, t);
+    check(up.fault == 8212 && up.last_fault == 8212 && up.severity == 0x30, "missing diagnostic fields");
+    state.body["system"] = {{"state", "STANDBY"}, {"current_error_code", 0}, {"last_error_code", 28673}};
+    populateTelemetry(up, state, t);
+    check(up.state == 5 && up.fault == 0 && up.last_fault == 8212 && up.severity == 0,
+          "historical diagnostic prevented healthy recovery telemetry");
+    state.body["discrete_inputs"] = {{"valid", true}, {"sample_mono_us", t}, {"rear_arrived", true}};
+    populateTelemetry(up, state, t + 1000);
+    check(encode(up)[11] == 0x00, "rear arrived input cannot override fixed wire byte 11");
     up = Uplink{};
     state.body["system"]["state"] = "EMERGENCY_STOP";
     populateTelemetry(up, state, t + 1000);
     check(encode(up)[10] == 0xff, "fresh Core emergency reaches wire as 0xff");
     up = Uplink{};
     populateTelemetry(up, state, t + 100000);
-    check(encode(up)[10] == 0xfe && up.roll == invalid_position, "stale Core emergency becomes unknown 0xfe");
+    check(encode(up)[10] == 0xfe && up.roll == invalid_position && encode(up)[11] == 0x00,
+          "stale Core emergency becomes unknown while rear arrival stays zero");
     up = Uplink{};
     state.header.valid = false;
     populateTelemetry(up, state, t);
-    check(encode(up)[10] == 0xfe, "invalid Core feedback remains unknown 0xfe");
+    check(encode(up)[10] == 0xfe && encode(up)[11] == 0x00,
+          "invalid Core feedback remains unknown while rear arrival stays zero");
     state.header.valid = true;
     state.body.erase("wheel_joint_measurement");
     up = Uplink{};

@@ -629,7 +629,8 @@ class Runtime::Impl {
                                      {"session_id", h.session_id},
                                      {"sequence", h.sequence},
                                      {"sample_mono_us", h.sample_mono_us},
-                                     {"control_epoch", accepted->message.body.at("control_epoch")}};
+                                     {"control_epoch", accepted->message.body.at("control_epoch")},
+                                     {"action_id", accepted->message.body.value("action_id", "")}};
         }
         for (int s = 0; s < 2; ++s) {
             Json active = Json::array(), positions = Json::array(), phases = Json::array();

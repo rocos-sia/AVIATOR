@@ -24,6 +24,9 @@ def main():
     bus, manipulator, core, root = sys.argv[1:5]
     standby_interrupt = '--standby-interrupt' in sys.argv[5:]
     hand_timeout = '--hand-timeout' in sys.argv[5:]
+    grasp_empty = next((s for s in ('left', 'right', 'both') if '--grasp-empty-' + s in sys.argv[5:]), None)
+    grasp_contact = '--grasp-contact' in sys.argv[5:]
+    grasp_test = grasp_empty is not None or grasp_contact
     hand_unavailable = '--hand-unavailable' in sys.argv[5:]
     hand_persistent = '--hand-persistent-error' in sys.argv[5:]
     hand_recovery = hand_unavailable or hand_persistent
@@ -38,7 +41,7 @@ def main():
     config["photoelectric_emergency"] = {"enabled": False}  # This fixture has no optical input.
     if hand_timeout:
         config['core_hand'].update(enabled=True, publisher_id='unavailable_test_hand', completion_timeout_ms=500)
-    if hand_fault or hand_recovery:
+    if hand_fault or hand_recovery or grasp_test:
         # Require actual simulated opening, rather than the deployment's permissive tolerance.
         config['core_hand'].update(enabled=True, publisher_id='rh56ftp_hand', open_tolerance=.03)
     if hand_recovery:
@@ -56,7 +59,7 @@ def main():
     config["robot"] = "robot.yaml"
     (directory / "system.yaml").write_text(yaml.safe_dump(config))
     device_config = dict(config)
-    if hand_timeout or hand_fault or hand_recovery:
+    if hand_timeout or hand_fault or hand_recovery or grasp_test:
         # Simulation uses its configured hand publisher; use a distinct identity
         # so Core really receives no matching hand feedback during the full cycle.
         device_config['core_hand'] = {**config['core_hand'], 'publisher_id': 'simulated_test_hand'}
@@ -64,7 +67,9 @@ def main():
     (directory / "robot.yaml").write_text(yaml.safe_dump(robot))
     children, logs = [], []
     context = zmq.Context()
-    hand = FakeRH56FTPHand(context, endpoints, config['core_hand'], directory, latched_error) if hand_fault or hand_recovery else None
+    hand = FakeRH56FTPHand(context, endpoints, config['core_hand'], directory, latched_error) if hand_fault or hand_recovery or grasp_test else None
+    if grasp_empty:
+        hand.empty_sides = {'left', 'right'} if grasp_empty == 'both' else {grasp_empty}
     sub = context.socket(zmq.SUB)
     sub.subscribe(b"flight.state")
     if standby_interrupt:
@@ -200,7 +205,47 @@ def main():
         time.sleep(.1)
         command("GRASP_WHEEL")
         wait_state("GRASPING")
+        if grasp_empty:
+            state = wait_state("ERROR", 120)
+            assert 'Grasp verification failed' in state['current_error'], state
+            assert ('left' if grasp_empty == 'both' else grasp_empty) in state['current_error'], state
+            assert 'insufficient palm contact' in state['current_error'], state
+            time.sleep(.3)
+            with hand.lock:
+                assert 'FOLLOWING' not in hand.states and 'CONTROL' not in hand.states, hand.states
+                hand.empty_sides.clear()
+            # Contact recovery cannot clear the FSM fault or admit CONTROL.
+            command('START_CONTROL')
+            time.sleep(.3)
+            assert wait_state('ERROR', 3)['current_error'] == state['current_error']
+            # Reset must open/retreat/home even if the handle is still absent;
+            # it must not require a successful re-grasp to authorize release.
+            with hand.lock:
+                hand.empty_sides = {'left', 'right'} if grasp_empty == 'both' else {grasp_empty}
+            command('RESET_ERROR')
+            wait_state('RELEASING', 3, resetting=True)
+            recovered = wait_state('STANDBY', 120)
+            assert not recovered['current_error'], recovered
+            with hand.lock:
+                assert all(abs(a-b) <= .03 for side in hand.open
+                           for a, b in zip(hand.actual[side], hand.open[side])), hand.actual
+                assert 'FOLLOWING' not in hand.states and 'CONTROL' not in hand.states, hand.states
+            command('quit')
+            assert process.wait(timeout=10) == 0
+            trace = (directory / 'core.log').read_text()
+            release = trace.rindex('Core executor from=ENABLED to=RELEASING')
+            home = trace.rindex('Core executor from=ENABLED to=HOMING')
+            assert release < home, 'reset skipped retreat before home'
+            print('PASS: ' + grasp_empty + ' empty grasp -> ERROR; manual reset opens, retreats and homes without contact', flush=True)
+            return
         wait_state("FOLLOWING", 120)
+        if grasp_contact:
+            time.sleep(.2)
+            assert 'Core grasp verification:' in (directory / 'core.log').read_text()
+            command('quit')
+            assert process.wait(timeout=10) == 0
+            print('PASS: real-hand contact evidence admitted bilateral grasp to FOLLOWING', flush=True)
+            return
         command("START_CONTROL")
         wait_state("CONTROL", 3)
         # Target calls go through Aviator::ServoWheel, not through the console's own FSM.

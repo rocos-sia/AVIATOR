@@ -94,17 +94,17 @@ void populateTelemetry(rs422::Uplink& up, const aviator::Message& state, uint64_
         const auto& sys = state.body.at("system");
         up.state = rs422::stateCode(sys.at("state").get<std::string>());
         const auto fault = [&](const char* key) {
-            const auto& v = sys.at(key);
-            if (!v.is_number_integer() || v.get<int64_t>() < 0 || v.get<uint64_t>() > 65535)
-                return rs422::unknown_fault;
-            const auto code = v.get<uint16_t>();
-            return rs422::knownFault(code) ? code : rs422::unknown_fault;
+            const auto v = sys.find(key);
+            if (v == sys.end() || !v->is_number_integer() || *v < 0 || *v > 65535)
+                return rs422::diagnostic_fault;
+            const auto code = v->get<uint16_t>();
+            return rs422::knownFault(code) ? code : rs422::diagnostic_fault;
         };
         up.fault = fault("current_error_code");
         up.last_fault = fault("last_error_code");
-        up.severity = up.fault == rs422::unknown_fault ? rs422::unknown
-                      : up.fault                       ? uint8_t(((up.fault / 100) % 10 + 1) * 16)
-                                                       : 0;
+        // Preserve the actual Core state and a decodable alarm, including after
+        // recovery when only the historical diagnostic remains unmapped.
+        up.severity = up.fault ? uint8_t(((up.fault / 100) % 10 + 1) * 16) : 0;
         const auto fresh = [&](const nlohmann::json& item) {
             const auto t = item.at("sample_mono_us").get<uint64_t>();
             return item.at("valid") == true && t && t <= now && now - t < 100000;
@@ -119,13 +119,7 @@ void populateTelemetry(rs422::Uplink& up, const aviator::Message& state, uint64_
                                   up.joint_roll, up.joint_pitch);
             } catch (const nlohmann::json::exception&) { /* Keep unrelated feedback available. */ }
         }
-        if (state.body.contains("discrete_inputs")) {
-            const auto& inputs = state.body.at("discrete_inputs");
-            if (fresh(inputs)) {
-                if (inputs.contains("rear_arrived") && inputs["rear_arrived"].is_boolean())
-                    up.rear = inputs["rear_arrived"].get<bool>();
-            }
-        }
+        // Rear arrival stays at the fixed uplink value 0x00, independent of discrete inputs.
     } catch (const nlohmann::json::exception&) {
         // Malformed optional data cannot fabricate healthy measurements.
     }

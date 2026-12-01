@@ -301,18 +301,24 @@ void managedReleaseFailure(const fs::path& config, bool camera = false, bool dur
 // Exercise the actual recovery worker, including physical-action ordering.
 void managedErrorRecovery(const fs::path& config) {
     struct RecoveryDevice : Device {
-        bool recovering = false, fail_open = false;
+        bool recovering = false, fail_open = false, fail_close = false, hands_closed = false;
         uint64_t sendGraspCommand(GraspCommand command) override {
+            if (command == GraspCommand::Lock) {
+                hands_closed = true;
+                if (fail_close) throw std::runtime_error("Grasp verification failed: right insufficient palm contact");
+            }
             if (fail_open && command == GraspCommand::Unlock)
                 throw std::runtime_error("Injected hand opening failure");
+            if (command == GraspCommand::Unlock) hands_closed = false;
             return Device::sendGraspCommand(command);
         }
         void runTrajectory(const std::vector<JointFrame>& frames, const std::atomic<bool>& cancel) override {
-            if (recovering) check(locked == 0, "Recovery moved before opening hands");
+            if (recovering) check(locked == 0 && !hands_closed, "Recovery moved before opening hands");
             Device::runTrajectory(frames, cancel);
         }
     };
-    for (const std::string mode : {"open", "grasped", "hand_failure", "home_failure", "device_fault"}) {
+    for (const std::string mode : {"open", "grasped", "hand_failure", "home_failure", "device_fault",
+                                   "unverified", "unverified_hand_failure", "approach_failure"}) {
         auto device = std::make_unique<RecoveryDevice>();
         auto* observed = device.get();
         device->initializeHome(YAML::LoadFile(config.string()));
@@ -348,7 +354,21 @@ void managedErrorRecovery(const fs::path& config) {
         if (mode == "grasped" || mode == "hand_failure") {
             core.GraspWheel(); wait("FOLLOWING");
         }
-        fault = "Injected fault"; core.Update(); wait("ERROR");
+        const bool unverified = mode == "unverified" || mode == "unverified_hand_failure";
+        if (unverified || mode == "approach_failure") {
+            observed->fail_close = unverified;
+            observed->fail_trajectory = mode == "approach_failure";
+            check(core.GraspWheel() == fsm::Reply::accepted, "Failure test grasp rejected");
+            wait("ERROR");
+            if (unverified) {
+                check(core.GetState() == "APPROACHED" && observed->locked == 0,
+                      "Verification failure did not preserve completed, unlocked approach");
+                check(core.GetSystemStatus().current_error.find("insufficient palm contact") != std::string::npos,
+                      "Verification failure diagnostic lost");
+            }
+        } else {
+            fault = "Injected fault"; core.Update(); wait("ERROR");
+        }
         check(observed->enabled[0] && observed->enabled[1], "Error disabled arms");
         const auto before = observed->trajectories.size();
         if (mode == "device_fault") {
@@ -356,12 +376,23 @@ void managedErrorRecovery(const fs::path& config) {
             check(observed->trajectories.size() == before, "Faulty device moved");
             continue;
         }
+        if (mode == "approach_failure") {
+            observed->fail_trajectory = false;
+            check(core.ResetError() == fsm::Reply::invalid_state, "Interrupted approach allowed recovery");
+            check(observed->trajectories.size() == before, "Unknown approach pose moved during reset");
+            continue;
+        }
+        if (unverified) {
+            fault = "Device feedback unavailable";
+            check(core.ResetError() != fsm::Reply::accepted, "Completed approach bypassed device fault");
+            check(observed->trajectories.size() == before, "Unhealthy device moved during reset");
+        }
         fault.clear();
         observed->recovering = true;
-        observed->fail_open = mode == "hand_failure";
+        observed->fail_open = mode == "hand_failure" || mode == "unverified_hand_failure";
         observed->fail_trajectory = mode == "home_failure";
         check(core.ResetError() == fsm::Reply::accepted, "Recovery task rejected");
-        if (mode == "hand_failure" || mode == "home_failure") {
+        if (observed->fail_open || mode == "home_failure") {
             wait("ERROR");
             check(observed->trajectories.size() == before, "Failed recovery continued moving");
             check(!core.GetSystemStatus().current_error.empty(), "Recovery lost failure");
@@ -371,6 +402,8 @@ void managedErrorRecovery(const fs::path& config) {
             for (size_t j = 0; j < home.size(); ++j)
                 check(std::abs(observed->q[j] - home[j]) < 1e-9, "Recovery did not reach home");
             check(observed->trajectories.size() > before, "Recovery skipped home");
+            if (unverified)
+                check(observed->trajectories.size() == before + 2, "Unverified grasp skipped retreat before home");
             check(core.GetSystemStatus().current_error.empty(), "Successful recovery retained error");
         }
     }

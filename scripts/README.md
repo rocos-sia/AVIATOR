@@ -223,6 +223,19 @@ python3 -m venv .cache/tts-venv
 保持终端打开；Ctrl+C 先停止 Core，最多等待 15 秒完成减速、解锁和下使能，再停止
 其他节点；与主启动脚本相同，清理期间重复信号不会中断退出，sudo 内的实际机械臂进程组也会被清理。`--dry-run` 仅预览，不启动节点、不请求 sudo、不写文件；`--help` 查看完整用法。
 
+## 轮盘正弦跟随测试界面
+
+```bash
+./scripts/start_wheel_sine_ui.sh --fake-hand
+./scripts/start_wheel_sine_ui.sh --simulation --headless
+```
+
+界面可设置滚转 / 推拉幅值、频率及测试周期，实时绘制目标与反馈，保存 CSV，
+结束后显示相位滞后、等效延迟和幅值比。抓握位置遵循 `robot.yaml` 的
+`grasp_wheel.source`；`--fake-hand` 仅模拟双手，机械臂仍真实运动。
+操作顺序为 Home → 抓握 → 开始测试。真机默认反馈为关节 FK 估计。
+参数范围、数据格式与反馈含义见 [正弦测试说明](../tools/wheel_sine/README.md)。
+
 ## 轮盘转动 / 推拉带宽测试
 
 `start_wheel_bandwidth.sh` 从 [`config/wheel_bandwidth.yaml`](../config/wheel_bandwidth.yaml)

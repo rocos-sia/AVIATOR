@@ -193,6 +193,7 @@ bool Simulation::handCommand(const aviator::Message& message, std::uint64_t now,
         hand_ack_ = {{"publisher_id", message.header.publisher_id}, {"session_id", message.header.session_id},
                      {"sequence", message.header.sequence}, {"sample_mono_us", message.header.sample_mono_us},
                      {"control_epoch", b.at("control_epoch")}};
+        hand_ack_["action_id"] = b.value("action_id", "");
         error.clear();
         return true;
     } catch (const std::exception& e) { error = e.what(); return false; }
@@ -241,6 +242,7 @@ aviator::Message Simulation::handState(std::uint64_t now, const std::string& pub
     out.body["accepted_command"] = hand_ack_;
     out.body["command_valid"] = hand_valid_;
     out.body["feedback_only"] = false;
+    out.body["simulated"] = true;
     for (const char* name : {"left", "right"}) {
         auto& h = out.body["hands"][name];
         h["status"] = hand_valid_ ? "ACTIVE" : "READY";

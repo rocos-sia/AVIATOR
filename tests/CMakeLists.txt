@@ -204,6 +204,13 @@ if(TARGET aviator_core_servo AND TARGET simulation)
         ${CMAKE_CURRENT_SOURCE_DIR}/robot_state_machine_process_test.py
         $<TARGET_FILE:aviator_bus> $<TARGET_FILE:simulation> $<TARGET_FILE:aviator_core_managed> ${PROJECT_SOURCE_DIR})
       set_tests_properties(robot_state_machine_process PROPERTIES TIMEOUT 220)
+      foreach(grasp_case IN ITEMS contact empty-left empty-right empty-both)
+        add_test(NAME robot_state_machine_grasp_${grasp_case} COMMAND ${Python3_EXECUTABLE}
+          ${CMAKE_CURRENT_SOURCE_DIR}/robot_state_machine_process_test.py
+          $<TARGET_FILE:aviator_bus> $<TARGET_FILE:simulation> $<TARGET_FILE:aviator_core_managed> ${PROJECT_SOURCE_DIR}
+          --grasp-${grasp_case})
+        set_tests_properties(robot_state_machine_grasp_${grasp_case} PROPERTIES TIMEOUT 220)
+      endforeach()
       add_test(NAME robot_state_machine_standby_interrupt COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/robot_state_machine_process_test.py
         $<TARGET_FILE:aviator_bus> $<TARGET_FILE:simulation> $<TARGET_FILE:aviator_core_managed> ${PROJECT_SOURCE_DIR}
@@ -231,6 +238,11 @@ if(TARGET aviator_core_servo AND TARGET simulation)
         $<TARGET_FILE:aviator_bus> $<TARGET_FILE:simulation> $<TARGET_FILE:aviator_core_managed>
         $<TARGET_FILE:flight_gateway> ${PROJECT_SOURCE_DIR})
       set_tests_properties(wheel_accuracy_process PROPERTIES TIMEOUT 300)
+      add_test(NAME wheel_sine_process COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/wheel_sine_process_test.py
+        $<TARGET_FILE:aviator_bus> $<TARGET_FILE:simulation> $<TARGET_FILE:aviator_core_managed>
+        $<TARGET_FILE:flight_gateway> ${PROJECT_SOURCE_DIR})
+      set_tests_properties(wheel_sine_process PROPERTIES TIMEOUT 180)
       add_test(NAME following_hold_process COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/following_process_test.py
         $<TARGET_FILE:aviator_bus> $<TARGET_FILE:simulation> $<TARGET_FILE:aviator_core_managed> ${PROJECT_SOURCE_DIR})
@@ -292,6 +304,9 @@ if(TARGET aviator_core_control)
       add_test(NAME wheel_bandwidth_analysis COMMAND ${Python3_EXECUTABLE} -s -m unittest discover
         -s ${PROJECT_SOURCE_DIR}/tools/wheel_bandwidth -p test_analysis.py)
       set_tests_properties(wheel_bandwidth_analysis PROPERTIES TIMEOUT 15)
+      add_test(NAME wheel_sine_analysis COMMAND ${Python3_EXECUTABLE} -s -m unittest discover
+        -s ${PROJECT_SOURCE_DIR}/tools/wheel_sine -p test_engine.py)
+      set_tests_properties(wheel_sine_analysis PROPERTIES TIMEOUT 15)
     endif()
   endif()
   set_tests_properties(camera_wheel_input core_camera_servo_help PROPERTIES TIMEOUT 5)
@@ -343,13 +358,16 @@ if(TARGET aviator_core_control)
   aviator_add_test_executable(aviator_core_hand_test core_hand_test.cpp)
   target_link_libraries(aviator_core_hand_test PRIVATE aviator_core_control)
   add_test(NAME core_hand COMMAND aviator_core_hand_test)
+  aviator_add_test_executable(aviator_grasp_verification_test grasp_verification_test.cpp)
+  target_link_libraries(aviator_grasp_verification_test PRIVATE aviator_core_control)
+  add_test(NAME grasp_verification COMMAND aviator_grasp_verification_test)
   aviator_add_test_executable(aviator_core_hand_link_driver core_hand_link_driver.cpp)
   target_link_libraries(aviator_core_hand_link_driver PRIVATE aviator_core_control)
   if(Python3_Interpreter_FOUND AND FSM_PYTHON_DEPS EQUAL 0)
     add_test(NAME core_hand_process COMMAND ${Python3_EXECUTABLE}
       ${CMAKE_CURRENT_SOURCE_DIR}/core_hand_process_test.py
       $<TARGET_FILE:aviator_core_hand_link_driver> $<TARGET_FILE:aviator_bus>)
-    set_tests_properties(core_hand_process PROPERTIES TIMEOUT 60)
+    set_tests_properties(core_hand_process PROPERTIES TIMEOUT 120)
     add_test(NAME core_fake_rh56ftp_process COMMAND ${Python3_EXECUTABLE}
       ${CMAKE_CURRENT_SOURCE_DIR}/core_hand_process_test.py
       $<TARGET_FILE:aviator_core_hand_link_driver> $<TARGET_FILE:aviator_bus>

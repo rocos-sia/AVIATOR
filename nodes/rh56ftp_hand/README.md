@@ -22,7 +22,7 @@ Modbus 寄存器实现，将 RH56FTP 接入 AVIATOR 的两帧 ZMQ 总线：
 
 - 订阅 `hand.command`，支持 `NORMALIZED_POSITION` 和 `GRASP_SETPOINT`；
 - 发布 `hand.state`，反馈角度、力、电流、错误码、状态码和温度；
-- 不读取、不发布触觉寄存器；
+- 独立只读线程以最高 5 Hz 读取掌心与四指触觉，发布接触统计与采样时效；
 - 正常启动/退出写入安全张开姿态（侧摆 `500`，其余五路 `1000`）；故障后按每手同轮六路故障证据决定保持或张开，超时/无效命令不会绕过该判定；
 - 支持右手单机，也可用 `--left-host` 接入第二台 RH56FTP。
 
@@ -43,8 +43,27 @@ AVIATOR 的 `[拇指侧摆, 拇指弯曲, 食指, 中指, 无名指, 小指]`。
 
 删除重复别名 `angle`、`angle_raw`、`err`、`error`、`status_code`、`status_values`、`temp`；
 删除重复软件命令状态 `enabled`（使用顶层 `command_valid`）及始终为 null 的
-`joint_position`、`joint_velocity`。外部订阅者须迁移到上述名称；触觉字段不出现在消息中。
+`joint_position`、`joint_velocity`。外部订阅者须迁移到上述名称；触觉作为独立的 `tactile` 对象发布。
 未配置或反馈过期时测量数组为空，每侧 `valid=false`，不伪造设备值。
+
+## 抓握触觉反馈
+
+真实 Modbus 手每侧使用第三个独立 TCP 连接（100 ms 请求超时上限）及只读线程，
+最高 5 Hz 读取掌心 112 点和四指各 185 点；不读取拇指，不写触觉校准、位置或模式寄存器。
+手册地址按字节偏移，掌心从 4900 读 112 个寄存器；四指分段的后续地址为 `start + 2*offset`，
+返回值直接使用，不再隔点抽取。原六路反馈/命令线程保持原有节奏。
+
+`hands.<side>.tactile` 包含 `valid`、`sample_mono_us`（本轮最早读请求）、`sequence`、
+`point_threshold=100`、`read_duration_ms`、`age_ms`、`error` 和 `zones`。
+`zones` 的 `palm/index/middle/ring/little` 各含 `points`、`active_points`、`sum`、`peak`。
+值为 0..4095 原始触觉刻度，不换算为 N；任何长度/数值异常使整侧触觉无效，不把坏点改为零。
+每侧完整读取后原子替换；读取失败立即发布无效结果，500 ms 未更新也失效，
+不会随 hand.state 心跳刷新旧采样时间，也不会影响六路位置的独立 valid。
+
+顶层 `simulated` 明确报告实际节点模式；`--fake-hand` 不创建触觉连接。
+节点原始 `grasp_verified` 保持 false，由 Core 对当前动作、双手接触和稳定时间进行最终验证，
+结果见 `flight.state.hand_control.grasp_verification`。单手独立调试仍可用，但整机真实抓握必须两手通过。
+详见 [Core 双手真实抓握验证](../aviator_core/README.md#双手真实抓握验证)。
 
 ## 启动
 
@@ -221,7 +240,7 @@ JSON 模式使用 `configuration_loaded.parameters` 输出同一份配置。
 改成 `rh56ftp_hand`（或用 `--publisher-id` 设成与其一致），并保证 Core 与本节点使用同一
 主机单调时钟。Core 的完成判据仍只使用角度反馈，不把力或温度直接当作抓握确认。
 
-只读状态检查可加 `--feedback-only`；此模式仍发布完整非触觉状态，但拒绝所有控制命令，
+只读状态检查可加 `--feedback-only`；此模式发布驱动状态和触觉统计，但拒绝所有控制命令，
 不写入角度、速度、力或模式寄存器。
 
 ## 手动控制与排查

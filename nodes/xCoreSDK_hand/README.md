@@ -6,7 +6,7 @@
 
 独立 SDK RS485 手节点，与 `manipulator` 分进程。`policy.py` 复用 RH56FTP 的位置判据、
 反馈和故障判断，并实现整手暂停和事件式动作。正式启动与握持测试 UI 使用同一策略。
-支持 NORMALIZED_POSITION、GRASP_SETPOINT、完整非触觉反馈及执行 ACK。
+支持 NORMALIZED_POSITION、GRASP_SETPOINT、完整驱动反馈、抓握触觉统计及执行 ACK。
 同步规划仍由 Core 按 `hand_closing_distance` 完成。
 
 ```bash
@@ -86,3 +86,9 @@ SDK 使用独立的可写工作目录，保留 SDK 自己的 `logs/`、`_rokae_l
 不与 sudo 机械臂进程共用仓库内日志；SDK 写日志失败会直接 abort，不能依赖 C++ 异常捕获。
 脚本原有节点退出监测保留，不新增 Core ERROR 跳转。
 离线验证：`ctest --test-dir build -R 'xcore_hand|rh56ftp|scripts|core_hand' --output-on-failure`。
+
+真实 SDK 模式同样采集掌心与四指触觉，字段和 Core 验证规则与 Modbus 相同。
+每侧使用独立只读适配器/线程，复用已建立的 SDK 连接；单次读最多 240 字节，
+与原读写在同一物理 RS485 端口逐事务排队。最高 5 Hz，不开启第二个 SDK 控制器连接。
+因此 SDK 端口带宽仍需真机验收；触觉过期或不支持的设备会使真实抓握验证失败，不自动跳过。
+fake 模式不读触觉，由明确模拟标记与当前 ACK/反馈走模拟准入路径。

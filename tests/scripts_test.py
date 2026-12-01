@@ -216,6 +216,20 @@ class ScriptsTests(unittest.TestCase):
                              'PATH':str(mock)+':'+os.environ['PATH']})
         self.assertFalse(marker.exists(),'recording path failure started a node')
 
+    def test_wheel_sine_launch(self):
+        for options in ([], ['--fake-hand'], ['--simulation', '--headless']):
+            text = self.run_script('start_wheel_sine_ui.sh', '--dry-run', *options)
+            self.assertIn('tools/wheel_sine/ui.py', text)
+            self.assertIn('--system-config', text)
+            self.assertIn('--test-ui-socket', text)
+            self.assertEqual('--fake-hand' in text, '--fake-hand' in options)
+            self.assertEqual('启动 camera:' in text, '--simulation' not in options)
+            self.assertNotIn('启动浏览器:', text)
+        self.run_script('start_wheel_sine_ui.sh', '--fake-hand', '--simulation', '--dry-run', ok=False)
+        self.run_script('start_wheel_sine_ui.sh', '--rs422', '--dry-run', ok=False)
+        self.run_script('start_aviator.sh', '--wheel-sine', '--rs422', '--dry-run', ok=False)
+        self.assertEqual(list(self.directory.iterdir()), [])
+
     def test_wheel_accuracy_launch(self):
         for options in ([], ['--fake-hand'], ['--simulation', '--headless']):
             text = self.run_script('start_wheel_accuracy_ui.sh', '--dry-run', *options)

@@ -356,6 +356,9 @@ class Aviator::Impl {
             wheel_displacement_ = wheel0.displacement;
 
             approach_complete_ = true;
+            // The completed trajectory establishes the retreat start even when
+            // subsequent tactile verification fails. This does not authorize control.
+            recovery_pose_known_ = true;
             setState("APPROACHED");
         } catch (const MotionCancelled&) {
             // A requested stop is not a device fault. Preserve the stopped command
@@ -591,7 +594,10 @@ class Aviator::Impl {
                 "Error recovery requires both arms enabled");
         acknowledgeFault();
         check();
-        const bool release = grasp().locked || GetState() == "APPROACHED";
+        const bool release = approach_complete_ || grasp().locked;
+        // A completed but unverified grasp has no software lock. Preserve its
+        // retreat requirement while normalizing the executor for impedance/release.
+        if (GetState() == "APPROACHED") setState("ENABLED");
         setImpedanceProfile(false, cancelled);
         check();
         if (release) { releaseHandles(); check(); }
@@ -1181,7 +1187,7 @@ public:
         s.fault_cleared = s.fault_cleared && executor_.recoveryPoseKnown();
         if (phase == "FAULT") {
             // ERROR may acknowledge a local fault only after device recovery and
-            // a known clear/fully grasped pose. Interrupted contact tasks stay ERROR.
+            // a known clear pose or confirmed retreat start. Interrupted motion stays ERROR.
             if (std::string(machine_.state()) != "ERROR" && machine_.job() != fsm::Job::recover) {
                 s.ready = false;
                 s.fault = executor_.GetStatus().motion_error;

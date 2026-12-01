@@ -11,6 +11,7 @@ void HandControl::configure(const std::filesystem::path& path) {
     event_delivery_ = root["xcore_sdk_hand"] && root["xcore_sdk_hand"]["enabled"].as<bool>(true);
     enabled_ = node && node["enabled"].as<bool>(false);
     if (!enabled_) return;
+    grasp_verification_.configure(node["grasp_verification"]);
     publisher_ = node["publisher_id"].as<std::string>("inspire_hand");
     const int timeout = node["completion_timeout_ms"].as<int>(5000);
     const int feedback = node["feedback_timeout_ms"].as<int>(500);
@@ -43,6 +44,7 @@ void HandControl::configure(const std::filesystem::path& path) {
     if (node["close"] && !node["close"].IsNull()) { pose(node["close"], close_); has_close_ = true; }
 }
 void HandControl::request(bool close, uint64_t now) {
+    grasp_verification_.reset();
     if (close && !has_close_)
         throw std::runtime_error("Missing core_hand.close: configure calibrated left/right normalized targets in system.yaml");
     active_ = true;
@@ -95,6 +97,7 @@ void HandControl::approachProgress(const std::array<double, 2>& progress, uint64
     }
 }
 void HandControl::revoke() {
+    if (grasp_verification_.failure().empty()) grasp_verification_.reset();
     if (event_delivery_ && active_) {
         revoking_ = true;
         delivery_ack_ = false;
@@ -285,7 +288,18 @@ void HandControl::receive(const Message& m, uint64_t now, const std::string& cor
             acknowledged_ = true;
             if (synchronized_ && endpoint_) endpoint_acknowledged_ = true;
         }
+        const bool grasp_ack = !readonly && accepted && closing_ &&
+            (!synchronized_ || endpoint_) && !ack.is_null() && publisher == "aviator_core" &&
+            ack.value("session_id", "") == core_session && ack.value("control_epoch", "") == epoch_ &&
+            ack.value("action_id", "") == action_id_ && seq >= first_sequence_ && seq <= command_sequence_ &&
+            stamp >= requested_ && stamp <= now && (event_delivery_ || now - stamp < feedback_timeout_);
+        grasp_verification_.observe(m, now, grasp_ack, reasons);
     } catch (const Json::exception&) { return; }
+}
+void HandControl::beginGraspVerification(uint64_t now) {
+    if (!enabled_ || !active_ || !closing_ || !has_close_ || (synchronized_ && !endpoint_) || failed())
+        throw std::runtime_error("Grasp verification unavailable: hand disabled or final close target missing; " + fault(now));
+    grasp_verification_.begin(now, action_id_);
 }
 bool HandControl::complete(uint64_t now) const {
     if (!active_ || !acknowledged_ || !fresh(now) || now - accepted_at_ >= feedback_timeout_) return false;

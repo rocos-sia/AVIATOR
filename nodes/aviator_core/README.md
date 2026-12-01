@@ -332,6 +332,8 @@ Gateway 按钮请求和连续轴值走不同通道，首次按钮可能先于首
 请求拒绝的 result.reason 包括 GATEWAY_NOT_BOUND（尚无通过校验的输入）、CLOCK_DOMAIN_MISMATCH（时钟域不符）和 INVALID_PARAMETERS；应答保留 expected_clock_id。已取消 Gateway/Core 会话匹配及 server_session_id 必填要求，旧客户端提供此参数时忽略。
 ERROR 状态不会因摇杆输入恢复而自动退出；故障排除后按 RESET_ERROR，自动完成必要的松手撤离和回 home，成功进入 STANDBY。
 
+接近轨迹已经完整执行、仅双手接触验证失败（例如一侧实体手柄缺失）时，保留已确认的退离起点。设备反馈健康、执行器停稳后，RESET_ERROR 可在手柄仍缺失的情况下张手、沿已验证路径退离并回 home；不重试抓握，也不进入 FOLLOWING/CONTROL。接近或退离途中失败、设备故障未清除、急停锁存仍阻止复位；张手或恢复运动失败则留在 ERROR。
+
 ### 隔离联调
 
 ```bash
@@ -484,9 +486,9 @@ core_hand:
     right: [0, 0, 0, 0, 0, 0]
 ```
 
-`close` 缺失时跳过手部闭合并警告；超范围/非六元素等无效手部配置会禁用该手连接并警告。
-未配置 `core_hand` 或 `enabled: false` 保留旧的软件锁定行为。正常情况下，真机和 simulation
-均按 core_hand 配置发送手命令并等待反馈/ACK；手部失败或等待超时后继续 Core 流程，不代表手已到位或抓稳。
+`close` 缺失或手部配置无效会记录诊断，抓握时必须失败，不能继续软件锁定。
+未配置 `core_hand` 或 `enabled: false` 同样不能完成抓握。真机和 simulation
+均按 core_hand 配置发送手命令；真实手还必须完成下述双手触觉验证，模拟手需明确的模拟标记及有效 ACK/反馈。
 同一总线只启动一组设备节点。
 
 从仓库根目录，在独立终端依次启动（CAN 接口应已配置并启用）：
@@ -513,7 +515,7 @@ status
 
 - `enable`：先尝试发送张开目标并等待双手实际位置到位；手部失败/超时仅警告，继续使能机械臂。
 - `approach`：从 home 连续到达最终抓握位姿；各侧 tool 到目标进入 `grasp.json.hand_closing_distance`（默认 0.07 m）后，每侧闭合进度开始增加时，手指从 `core_hand.closing_start` 平滑闭合到 `core_hand.close`，跟随机械臂执行游标，与臂轨迹共用终点。`closing_start` 是左右各六个 `[0,1]` 位置值，缺省使用 `open`；当前配置为 `[0.5,1,0.6,0.6,0.6,0.6]`，拇指侧摆和弯曲沿用原起点，只有其余四指从 0.6 开始。进入闭合范围前仍保持 `open`，进入后目标直接跳至接近 `closing_start` 的位置，实际运动仍受手节点配置的速度和力阈值约束。它只改变闭合位置起点，不改变距离触发条件、平滑时间进度或松手姿态。没有预接近停靠。
-- `lock`：同步接近已提交闭合终点并收到本 Core 发布者、当前目标对应的 `accepted_command` 且实际反馈有效后，执行机械臂软件 lock，不再启动一段闭合动作。不会等待闭合位置全为 0，也不宣称已接触或抓稳方向盘。
+- `lock`：同步接近已提交闭合终点后，复用原闭合动作，执行双手抓握验证；真实双手同时通过后才执行机械臂软件 lock。无需闭合位置全为 0，也无需等待 10 秒自动暂停。验证失败抛出任务异常，Managed FSM 进入 ERROR。
 - `unlock`：持续发送张开目标，等待两手各六路实际位置距目标不超过 `open_tolerance`，再执行软件 unlock；手部失败/超时警告后仍执行软件 unlock。
 - `stop`：只停止机械臂运动，保持当前手目标；等运动停止后可输入 `unlock`、`disable`、`quit`。普通 `unlock` 不带机械臂撤离。
 - `disable`：若软件仍锁定，或同步接近已闭合手指但尚未 lock，先张开，再失能。正常退出也保持监督心跳直到清理动作结束。
@@ -556,7 +558,7 @@ origin 保留主线程的真实监督心跳。发送线程在取得手部锁后�
 
 手部消息持续在线时，Core 将无效反馈导致的完成未确认、动作/ACK 超时、动作未到位、只读模式、发布者冲突、缺少闭合目标及手部 IO 异常作为
 `Core hand warning` 输出，同一原因最多每 10 秒重复一次。等待返回未完成，继续后续流程；
-这些完成/ACK 警告本身不会触发 FSM ERROR；持续设备不可用则按下述恢复窗口升级为阻断故障。
+这些完成/ACK 警告本身不会触发 FSM ERROR；抓握完成另受强制触觉验证约束，验证失败直接触发 ERROR。持续设备不可用则按下述恢复窗口升级为阻断故障。
 本策略适用于 managed FSM、交互和 Servo 等共用 RemoteLink 的入口。
 
 启用 `core_hand` 后，Core 独立监测配置发布者的 `hand.state` 消息：从手部连接启动起，
@@ -587,7 +589,40 @@ Core 暂不确认动作完成。收到合法的 `error_recovery.phase=failed` �
 软件锁定或 FSM 继续运行不代表手部正常或抓握成功。通信线程退出后需重启 Core。
 不要同时运行 `hand_command.py` 或旧 `inspire_hand_node`；手节点仍绑定首个有效发布者和 control_epoch，Core 重启导致 epoch 变化时仍需
 重启手节点重新绑定。`flight.state.hands` 现在来自真实手节点，`freshness.hand` 报告实际反馈时效，
-`hand_control.error` 报告控制错误；`grasp_verified` 仍由手节点保持 false。
+`hand_control.error` 报告控制或抓握验证错误。原始 `hand.state.hands.<side>.grasp_verified` 仍为 false；
+Core 在 `flight.state.hands.<side>.grasp_verified` 中发布本轮真实双手验证结果。
+
+### 双手真实抓握验证
+
+抓握任务在接近终点之后、软件 lock 和 FOLLOWING 之前进入验证。默认最多等待 3000 ms，
+左右手必须在同一个连续 600 ms 窗口内同时满足：掌心至少 20 个点读数 >=100、总和 >=10000、
+峰值 >=500；食指/中指/无名指/小指中至少两根各有 8 个点读数 >=100 且总和 >=2000。
+这是原始刻度的接触判定，不是牛顿，也不证明物体身份或抗滑脱能力。电流为零、拇指触觉弱、
+实际位置未到空握终点都不会单独阻止通过。阈值来自正常握持样本，需以现场空握/半接触负样本继续验收。
+
+参数放在 `core_hand.grasp_verification`：`timeout_ms`、`stable_ms`、`freshness_ms`（默认 500，
+最大 500）、`palm_points`、`palm_sum`、`palm_peak`、`finger_count`、`finger_points`、`finger_sum`。
+触觉统计点阈值固定为 100；不提供关闭真实手验证的开关。无此配置块也执行默认判定。
+
+只接受配置发布者、本机时钟、当前 Core 会话/epoch/action_id、最终闭合目标序号对应的 ACK。
+位置和触觉采样都须晚于本轮验证开始；触觉具有独立时间戳和序号，重复消息不累计稳定时间。
+左右手交替通过、数据缺失/过期/越界、读取失败和单侧设备未配置均不能通过；会话重启、接触中断、
+设备故障或采样间隔过长会重置稳定窗口，但不延长总期限。触觉失效不伪造位置反馈失效。
+
+顶层 `hand.state.simulated=true` 且两侧位置来源为 `simulated` 或 `mujoco_joint_position` 时，
+Core 在核验当前 ACK 和双侧新鲜健康反馈后标记 `simulated`，跳过物理触觉要求。真实机械臂配合
+`--fake-hand` 也走此路径；缺标记按真实手处理，模拟/真实模式不能在同一验证中切换。
+旧 CAN 或其他不支持触觉的真实后端不能通过此关卡。
+
+`flight.state.hand_control.grasp_verification` 报告 `phase`（idle/waiting/verified/simulated/failed）、
+动作 ID、开始时间、已覆盖的双侧稳定时长、期限及左右手掌心指标、有效手指数、采样时间和失败原因。
+`flight.state.hands.<side>.grasp_verified=true` 仅表示本轮真实抓握已验证，模拟跳过仍为 false；
+它不是 FOLLOWING/CONTROL 阶段的持续防滑监测。新动作或正常撤销清除成功结果。
+
+验证失败通过抓握任务异常进入现有 ERROR 撤权/机械臂停止路径，不降级成手部 warning。
+失败原因保留左右手指标；接触恢复不会自动离开 ERROR，需要 RESET_ERROR 后重新抓握。
+健康设备在撤权后沿用原手节点安全张开行为；设备故障时仍执行既有保持/张开保护。
+本机制仅约束抓握任务准入，不改变正常松手、待机或抓握之后的运行判据。
 
 离线验证（模拟设备和 SocketCAN 写入，不驱动硬件）：
 

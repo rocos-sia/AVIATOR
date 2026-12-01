@@ -64,7 +64,7 @@ core_hand:
         clock = socket.gethostname() + '-' + Path('/proc/sys/kernel/random/boot_id').read_text().strip()
         seq = 0
         enabled = locked = False
-        ack = dict(publisher_id='', session_id='', sequence=0, sample_mono_us=0)
+        ack = dict(publisher_id='', session_id='', sequence=0, sample_mono_us=0, control_epoch='', action_id='')
         targets = dict(left=[.5, 1, 1, 1, 1, 1], right=[.5, 1, 1, 1, 1, 1])
         actual = dict(left=[0.2]*6, right=[0.2]*6)
         last_change = next_state = locked_at = last_arm = 0
@@ -223,6 +223,15 @@ core_hand:
                                  hands={side: dict(valid=True, sample_mono_us=m['sample_mono_us'],
                                                   drive_position_normalized=actual[side],
                                                   position_source='angle_act_register') for side in targets})
+                        # Deterministic physical tactile fixture; simulation is tested via the real fake nodes.
+                        for side, hand in m['hands'].items():
+                            contact = close_seen and mode != 'stuck_open'
+                            zones = {name: dict(points=112 if name == 'palm' else 185,
+                                               active_points=36 if contact else 0,
+                                               sum=23300 if contact else 0, peak=1480 if contact else 0)
+                                     for name in ('palm', 'index', 'middle', 'ring', 'little')}
+                            hand['tactile'] = dict(valid=True, sequence=seq, sample_mono_us=m['sample_mono_us'],
+                                                   point_threshold=100, zones=zones)
                         if (mode == 'invalid' or
                                 (mode == 'invalid_recovery' and locked_at and .1 < now - locked_at < 1.2)):
                             m['valid'] = False
@@ -241,6 +250,13 @@ core_hand:
                 assert child.returncode != 0 and 'No arm.state via bus' in output, output
                 assert not command_times, 'constructor failure published hand targets'
                 print('no_arm: constructor failure cleaned up both IO threads', flush=True)
+                return
+            expected_failure = mode in ('missing', 'readonly', 'foreign', 'invalid', 'stale',
+                                        'stuck_open', 'bad_config', 'no_close', 'synchronized_drop')
+            if expected_failure:
+                assert child.returncode != 0 and 'Grasp verification' in output, output
+                assert 'lock' not in operations, operations
+                print(mode + ': physical grasp rejected before software lock', flush=True)
                 return
             assert child.returncode == 0, output
             if fake_node:

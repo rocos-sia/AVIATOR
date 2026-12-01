@@ -463,6 +463,19 @@ Core 立即进入 ERROR。原始错误码始终保留，测量有效不代表故
 仍保留其能够计算的仿真关节量。CAN 后端 `aviator_hand` 的字段不变。
 握持、故障保护与反馈计数等诊断字段见 [RH56FTP 节点说明](../nodes/rh56ftp_hand/README.md)。manipulator 的 RS485 后端沿用这些字段，采样来源为 `host_rs485_read`；fake 后端为 `host_simulation`，并带 `simulated=true`。运行配置见 [manipulator](../nodes/manipulator/README.md)。
 
+RH56FTP / 独立 SDK 手节点新增顶层 `simulated` 布尔值和每侧 `tactile` 对象：
+`valid`、独立 `sample_mono_us` / `sequence`、`point_threshold=100`、`read_duration_ms`、
+`age_ms`、`error`，以及 `zones.palm/index/middle/ring/little` 的 `points/active_points/sum/peak`。
+掌心 112 点、四指各 185 点；采样最高 5 Hz，500 ms 失效。长度/量程错误或 I/O 失败不会清零冒充正常值。
+触觉有效性独立于原六路反馈 `valid`。详细字段见 [手节点说明](../nodes/rh56ftp_hand/README.md#抓握触觉反馈)。
+
+Core 用当前动作 ACK 和本次验证开始后的双侧新采样进行抓握准入，真实手最多等待 3000 ms，
+两手同时接触并持续 600 ms 才软件 lock；任一侧无法确认则抓握任务失败并进入 ERROR。
+`flight.state.hand_control.grasp_verification` 发布阶段、动作、时长及左右手诊断；
+Core 派生的 `flight.state.hands.<side>.grasp_verified` 为本轮验证结果，原始手节点字段仍是 false。
+模拟手须明确 `simulated=true` 并提供匹配的模拟位置来源、新鲜健康反馈和当前 ACK，跳过物理触觉时
+阶段为 `simulated`，不把 `grasp_verified` 伪造为 true。该结果不是持续防滑监测。
+
 ### 9.4 完整 Frame1 示例（CAN 后端）
 
 Frame0：`hand.state`。

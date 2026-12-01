@@ -28,6 +28,7 @@ public:
     uint64_t beginApproach();
     void approachProgress(uint64_t version, const std::array<double, 2>&);
     bool wait(uint64_t version, const std::atomic<bool>* cancel = nullptr);
+    void verifyGrasp(uint64_t version, const std::atomic<bool>* cancel = nullptr);
     void fail(const std::string&);
     std::string fault() const;
     std::string messageFault() const;

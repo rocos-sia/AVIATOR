@@ -16,6 +16,7 @@ NO_BROWSER=false
 LOGGER=false
 TTS=false
 WHEEL_TEST=false
+WHEEL_SINE=false
 REMOTE_UI=${AVIATOR_REMOTE_UI:-0}
 REMOTE_KEYBOARD=${AVIATOR_REMOTE_KEYBOARD:-0}
 [[ $REMOTE_UI == 0 || $REMOTE_UI == 1 ]] || { echo 'AVIATOR_REMOTE_UI 必须为 0 或 1' >&2; exit 2; }
@@ -31,8 +32,9 @@ for arg in "$@"; do
         --logger) LOGGER=true ;;
         --tts) TTS=true ;;
         --wheel-test) WHEEL_TEST=true ;;
+        --wheel-sine) WHEEL_TEST=true; WHEEL_SINE=true ;;
         -h|--help)
-            echo '用法: ./scripts/start_aviator.sh [--simulation | --fake-hand] [--headless] [--no-browser] [--rs422 | --wheel-test] [--logger] [--tts] [--dry-run]'
+            echo '用法: ./scripts/start_aviator.sh [--simulation | --fake-hand] [--headless] [--no-browser] [--rs422 | --wheel-test | --wheel-sine] [--logger] [--tts] [--dry-run]'
             echo '默认启动 Rokae + RH56FTP，加载 config/system.yaml。'
             echo '真机先启动 Bus 和 X1 光电节点，再启动设备和 Core；Core 收到有效 1 后才允许初始化。'
             echo '--simulation 使用单个仿真进程替代设备节点，加载 config/system-simulation.yaml。'
@@ -41,6 +43,7 @@ for arg in "$@"; do
             echo '--fake-hand 仅将 RH56FTP 替换为模拟双手，机械臂照常启动。'
             echo '真机在 --rs422 或 grasp_wheel.source=camera 时启动相机；RS422 使用视觉位置反馈。'
             echo '--wheel-test 打开轮盘五点精度测试 UI，独占网关输入；UI_PYTHON 可指定含 tkinter 的 Python。'
+            echo '--wheel-sine 打开正弦跟随测试 UI（幅值、频率、CSV、相位分析），独占网关输入。'
             echo '默认不开启 Logger；--logger 开启 MCAP 记录及相机图像录制通道。'
             echo '--tts 开启离线语音提醒；先生成音频包。TTS 退出不停止控制节点。'
             echo '环境变量: AVIATOR_BIN, CONDA_ROOT, CAMERA_PYTHON, HAND_PYTHON, MONITOR_BIN, TTS_CONFIG, PHOTOELECTRIC_CONFIG, START_DELAY, AVIATOR_RECORDING_DIR, DEVICE_READY_TIMEOUT'
@@ -88,6 +91,8 @@ hand_options=()
 $FAKE_HAND && hand_options+=(--fake-hand)
 CAMERA_PYTHON=${CAMERA_PYTHON:-$CONDA_ROOT/envs/apriltag_realsense/bin/python}
 UI_PYTHON=${UI_PYTHON:-/usr/bin/python3}
+WHEEL_UI=tools/wheel_accuracy/ui.py
+if $WHEEL_SINE; then WHEEL_UI=tools/wheel_sine/ui.py; fi
 MONITOR_BIN=${MONITOR_BIN:-$AVIATOR_BIN/aviator_monitor}
 TTS_CONFIG=${TTS_CONFIG:-$ROOT/config/tts.yaml}
 PHOTOELECTRIC_CONFIG=${PHOTOELECTRIC_CONFIG:-$ROOT/config/photoelectric.yaml}
@@ -332,7 +337,7 @@ if ! $DRY_RUN; then
     files=("$SYSTEM_CONFIG" "$FLIGHT_CONFIG" "$ROBOT_CONFIG")
     if $WHEEL_TEST; then
         executables+=("$UI_PYTHON")
-        files+=(tools/wheel_accuracy/ui.py)
+        files+=("$WHEEL_UI")
     fi
     if $TTS; then
         executables+=("$AVIATOR_BIN/aviator_tts")
@@ -374,6 +379,9 @@ if ! $DRY_RUN; then
         "$UI_PYTHON" -c 'import tkinter as tk; w=tk.Tk(); w.withdraw(); w.destroy()' || {
             echo '测试 UI 需要可用的桌面显示和 tkinter；可设置 UI_PYTHON。' >&2; exit 1;
         }
+        if $WHEEL_SINE; then
+            "$UI_PYTHON" -c 'import numpy, yaml' || { echo '正弦测试需要 numpy、PyYAML。' >&2; exit 1; }
+        fi
     fi
     # Validate recording storage before starting any node (including hardware).
     if $LOGGER; then
@@ -457,8 +465,10 @@ if $WHEEL_TEST; then
     wheel_test_mode='真机 + 真实双手'
     if $FAKE_HAND; then wheel_test_mode='真机 + fake-hand（模拟双手）'; fi
     if $SIMULATION; then wheel_test_mode='MuJoCo 仿真'; fi
-    start wheel_test_ui "$UI_PYTHON" "$ROOT/tools/wheel_accuracy/ui.py" \
-        --socket "$LOG_DIR/wheel-test.sock" --mode "$wheel_test_mode"
+    wheel_ui_options=()
+    if $WHEEL_SINE; then wheel_ui_options+=(--system-config "$SYSTEM_CONFIG"); fi
+    start wheel_test_ui "$UI_PYTHON" "$ROOT/$WHEEL_UI" \
+        --socket "$LOG_DIR/wheel-test.sock" --mode "$wheel_test_mode" "${wheel_ui_options[@]}"
 fi
 if $TTS; then
     start tts "$AVIATOR_BIN/aviator_tts" --config "$TTS_CONFIG" --system-config "$SYSTEM_CONFIG"

@@ -1,5 +1,6 @@
 #pragma once
 #include "motion.hpp"
+#include "GraspVerification.hpp"
 #include <optional>
 
 namespace aviator {
@@ -27,7 +28,11 @@ public:
     const Json& body() const { return body_; }
     uint64_t sample() const { return sample_; }
     uint64_t sequence() const { return state_sequence_; }
+    void beginGraspVerification(uint64_t now);
+    GraspVerification& graspVerification() { return grasp_verification_; }
+    const GraspVerification& graspVerification() const { return grasp_verification_; }
 private:
+    GraspVerification grasp_verification_;
     bool feedbackFresh(uint64_t now) const;
     bool event_delivery_ = false, delivery_ack_ = false, revoking_ = false;
     uint64_t delivery_first_ = 0, delivery_started_ = 0;

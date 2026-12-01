@@ -68,7 +68,7 @@ bool knownFault(uint16_t c) {
            (cat == 5 && (tail == 101 || tail == 102 || tail == 301)) ||
            (cat == 6 && tail >= 301 && tail <= 303) || (cat == 7 && tail >= 101 && tail <= 108) ||
            (cat == 8 &&
-            (tail == 1 || tail == 2 || (tail >= 201 && tail <= 208) || tail == 210 || tail == 211));
+            (tail == 1 || tail == 2 || (tail >= 201 && tail <= 208) || (tail >= 210 && tail <= 212)));
 }
 bool samePayload(const Downlink& a, const Downlink& b) {
     return a.operation == b.operation && a.roll == b.roll && a.pitch == b.pitch;

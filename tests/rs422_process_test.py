@@ -72,7 +72,7 @@ def main():
 
         def cycle(operation=0, a=True, b=True, roll=125, pitch=-250, malformed=False, core=True,
                   prefix_operation=0, camera=True, camera_valid=True, fk_valid=True, core_state='FOLLOWING',
-                  x1=None, x1_valid=True):
+                  x1=None, x1_valid=True, current_fault=0, last_fault=1203):
             nonlocal tick, sequence, next_tick
             now = time.monotonic()
             if next_tick > now:
@@ -102,7 +102,7 @@ def main():
                 msg = dict(msg_type='FlightState', version='1.0', sequence=sequence,
                            timestamp=time.time_ns()//1000, sample_mono_us=sampled,
                            publisher_id='aviator_core', session_id='test-core', clock_id=clock, valid=True,
-                           system=dict(state=core_state, current_error_code=0, last_error_code=1203,
+                           system=dict(state=core_state, current_error_code=current_fault, last_error_code=last_fault,
                                        source_authorized=True, input_source='FLIGHT'),
                            software_lock=True,
                            wheel_joint_measurement=dict(source="joint_fk", valid=fk_valid,
@@ -146,7 +146,7 @@ def main():
             for collection in received:
                 last = collection[-1]
                 assert last[3:5] == bytes([0, 0]), last.hex()
-                assert last[10] == 7 and last[11:13] == b'\xff\xff', last.hex()
+                assert last[10] == 7 and last[11:13] == b'\x00\xff', last.hex()
                 assert struct.unpack_from('<hh', last, 6) == (125, -250), 'echo must retain ICD signs'
                 assert struct.unpack_from('<hh', last, 13) == (-32767, -32767), last.hex()
                 assert struct.unpack_from('<hh', last, 26) == (-8192, 22937), last.hex()
@@ -245,7 +245,7 @@ def main():
             for value, expected in ((1, 0), (0, 1)):
                 for _ in range(12): cycle(core=False, x1=value)
                 for channel in received:
-                    assert channel[-1][11:13] == bytes([0xff, expected]), channel[-1].hex()
+                    assert channel[-1][11:13] == bytes([0, expected]), channel[-1].hex()
             for _ in range(12): cycle(core_state='EMERGENCY_STOP', x1=1)
             for channel in received:
                 assert channel[-1][10] == 0xff and channel[-1][12] == 0, channel[-1].hex()
@@ -255,6 +255,16 @@ def main():
             assert all(channel[-1][12] == 1 for channel in received)
             for _ in range(12): cycle()  # Sensor stops; Core remains fresh.
             assert all(channel[-1][12] == 0xff for channel in received)
+            # Actual Core diagnostic -> gateway -> both serial outputs, including
+            # successful reset with an unmapped historical code still present.
+            for phase, wire_state, fault in (('ERROR', 0x10, 28673), ('RELEASING', 0x14, 28673),
+                                            ('STANDBY', 0x05, 0), ('EMERGENCY_STOP', 0xff, 28673)):
+                for _ in range(12): cycle(core_state=phase, current_fault=fault, last_fault=28673)
+                for channel in received:
+                    last = channel[-1]
+                    assert last[10] == wire_state, last.hex()
+                    assert struct.unpack_from('<HH', last, 17) == (8212 if fault else 0, 8212), last.hex()
+                    assert last[21] == (0x30 if fault else 0), last.hex()
             print('PASS: real dual-PTY robot, operations, failover, stale Core, X1 high/low/invalid/stale handbrake feedback')
         except Exception:
             log.flush();log.seek(0);print(log.read(), file=sys.stderr)
