@@ -39,8 +39,9 @@ class Tests(unittest.TestCase):
         reader = h.tactile_reader(); reader.connect()
         zones = reader.read_grasp_touch()
         self.assertEqual({k: len(v) for k, v in zones.items()},
-                         dict(palm=112, index=185, middle=185, ring=185, little=185))
-        self.assertEqual(len(c.sent), 9)
+                         dict(palm=112, index=185, middle=185, ring=185))
+        self.assertEqual(len(c.sent), 7)
+        self.assertFalse(any(3000 <= int.from_bytes(tx[5:7], 'little') < 3370 for tx in c.sent))
         self.assertTrue(all(tx[4] == 0x11 for tx in c.sent))
         self.assertEqual(int.from_bytes(c.sent[0][5:7], 'little'), 4900)
         self.assertEqual(c.sent[0][7], 224)

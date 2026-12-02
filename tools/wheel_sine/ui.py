@@ -44,7 +44,7 @@ class App:
         self.settle, self.cycles = tk.StringVar(value='2'), tk.StringVar(value='3')
         self.inputs = []
         fields = [('运动轴', self.axis, ['滚转 / deg', '推拉 / mm']), ('幅值（° / mm）', self.amplitude, None),
-                  ('频率（Hz）', self.frequency, None), ('稳定周期', self.settle, None), ('测量周期', self.cycles, None),
+                  ('频率（0.05～6 Hz）', self.frequency, None), ('稳定周期', self.settle, None), ('测量周期', self.cycles, None),
                   ('反馈通道', self.feedback, ['关节 FK 估计', '轮盘实测 / 仿真'])]
         for i, (caption, variable, choices) in enumerate(fields):
             ttk.Label(form, text=caption).grid(row=0, column=i, sticky='w', padx=4)
@@ -77,6 +77,7 @@ class App:
                   '相位滞后为正表示反馈落后，负值表示超前；单频相位有整周期歧义。FK 估计不等同于轮盘外部实测。',
                   wraplength=1030).pack(anchor='w', pady=(8, 0))
         self.last_draw = 0
+        self.last_render = 0
         self.closed = False
         root.protocol('WM_DELETE_WINDOW', self.close)
         signal.signal(signal.SIGTERM, lambda *_: self.close())
@@ -153,7 +154,15 @@ class App:
         except OSError as error:
             e.message = f'文件保存失败：{error}；已停止输出'
             c.close()
-        busy = e.active or c.pending is not None or e.stop_deadline is not None
+        now = time.monotonic()
+        if now - self.last_render >= .05:
+            self.render()
+            self.last_render = now
+        self.root.after(5, self.update)
+
+    def render(self):
+        c, e = self.controller, self.experiment
+        busy = e.active or e.saving or c.pending is not None or e.stop_deadline is not None
         settled = c.state.get('system', {}).get('settled', False)
         self.status.set(f"{c.phase} · {'反馈正常' if c.fresh else '等待 / 反馈过期'} · {c.message}")
         enabled = dict(enter_standby=c.phase in ('READY', 'STANDBY', 'FOLLOWING'),
@@ -166,16 +175,17 @@ class App:
         for widget, normal in self.inputs:
             widget.configure(state='disabled' if busy else normal)
         self.browse.configure(state='disabled' if busy else 'normal')
-        self.message.set(e.message)
+        self.message.set(e.message + ('；正在保存 CSV…' if e.saving and not e.active else ''))
         if e.result:
             r = e.result
             text = (f"相位滞后 {r['phase_lag_deg']:+.2f}° · 等效延迟 {r['delay_ms']:+.2f} ms · 幅值比 {r['gain']:.3f}"
                     if r['valid'] else '相位不可用：' + r['reason'])
-            self.result.set(f'{text}\n数据：{e.directory}')
+            sampling = (f" · 反馈 {r['sample_rate_hz']:.1f} Hz / 每周期 {r['samples_per_cycle']:.1f} 点"
+                        if 'sample_rate_hz' in r else '')
+            self.result.set(f'{text}{sampling}\n数据：{e.directory}')
         if time.monotonic()-self.last_draw > .1:
             self.plot()
             self.last_draw = time.monotonic()
-        self.root.after(10, self.update)
 
     def close(self):
         if self.closed:
@@ -184,8 +194,8 @@ class App:
         try:
             self.experiment.finish(False, '窗口关闭 / 启动器停止')
         finally:
-            self.experiment.close_files()
             self.controller.close()
+            self.experiment.close_files()
             self.root.destroy()
 
 

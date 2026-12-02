@@ -72,6 +72,9 @@ def prepare_config(source, destination):
     system.setdefault("xcore_sdk_hand", {})["enabled"] = False
     hand = system.setdefault("rh56ftp_hand", {})
     hand["config"] = str((source.parent / hand.get("config", "rh56ftp_hand.yaml")).resolve())
+    core_hand = system.get("core_hand", {})
+    if "grasp_verification_config" in core_hand:
+        core_hand["grasp_verification_config"] = str((source.parent / core_hand["grasp_verification_config"]).resolve())
     system["robot"] = str(Path(destination).resolve() / "robot.yaml")
     return system, robot, robot_path
 

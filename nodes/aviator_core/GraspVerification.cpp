@@ -26,7 +26,7 @@ void metric(const Json& z, int count) {
 }
 void GraspVerification::configure(const YAML::Node& node) {
     if (!node) return;
-    if (!node.IsMap()) throw std::runtime_error("core_hand.grasp_verification must be a map");
+    if (!node.IsMap()) throw std::runtime_error("grasp_verification must be a map");
     const std::vector<std::string> keys = {"timeout_ms", "stable_ms", "freshness_ms", "palm_points",
         "palm_sum", "palm_peak", "finger_count", "finger_points", "finger_sum"};
     for (const auto& entry : node)
@@ -41,10 +41,10 @@ void GraspVerification::configure(const YAML::Node& node) {
     stable_ = 1000ULL * setting("stable_ms", 600, 400, 5000);
     freshness_ = 1000ULL * setting("freshness_ms", 500, 200, 500);
     if (stable_ >= timeout_) throw std::runtime_error("grasp stable_ms must be less than timeout_ms");
-    palm_points_ = setting("palm_points", 20, 1, 112);
-    palm_sum_ = setting("palm_sum", 10000, 1, 112 * 4095);
-    palm_peak_ = setting("palm_peak", 500, 100, 4095);
-    finger_count_ = setting("finger_count", 2, 2, 4);
+    palm_points_ = setting("palm_points", 20, 0, 112);
+    palm_sum_ = setting("palm_sum", 10000, 0, 112 * 4095);
+    palm_peak_ = setting("palm_peak", 500, 0, 4095);
+    finger_count_ = setting("finger_count", 2, 2, 3);
     finger_points_ = setting("finger_points", 8, 1, 185);
     finger_sum_ = setting("finger_sum", 2000, 1, 185 * 4095);
 }
@@ -111,12 +111,13 @@ void GraspVerification::observe(const Message& m, uint64_t now, bool command_mat
             const auto& palm = zones.at("palm");
             metric(palm, 112);
             int fingers = 0;
-            for (const char* name : {"index", "middle", "ring", "little"}) {
+            for (const char* name : {"index", "middle", "ring"}) {
                 const auto& z = zones.at(name); metric(z, 185);
                 if (z.at("active_points") >= finger_points_ && z.at("sum") >= finger_sum_) ++fingers;
             }
             sides_[side] = {{"palm", palm}, {"contact_fingers", fingers},
                             {"sample_mono_us", stamps[i]}, {"sequence", sequences[i]}};
+            // Metrics remain required and valid; zero disables only the corresponding minimum.
             if (palm.at("active_points") < palm_points_ || palm.at("sum") < palm_sum_ || palm.at("peak") < palm_peak_)
                 throw std::runtime_error("insufficient palm contact");
             if (fingers < finger_count_) throw std::runtime_error("fewer than required fingers in contact");
@@ -156,6 +157,11 @@ Json GraspVerification::status() const {
     auto sides = sides_;
     for (int i = 0; i < 2; ++i) sides[i ? "right" : "left"]["reason"] = reasons_[i];
     return {{"phase", phase_}, {"action_id", action_}, {"started_mono_us", began_},
+            {"thresholds", {{"finger_count", finger_count_}, {"palm_points", palm_points_},
+                {"palm_sum", palm_sum_}, {"palm_peak", palm_peak_},
+                {"finger_points", finger_points_}, {"finger_sum", finger_sum_},
+                {"stable_ms", stable_ / 1000}, {"freshness_ms", freshness_ / 1000},
+                {"timeout_ms", timeout_ / 1000}}},
             {"stable_ms", since_ && through_ >= since_ ? (through_ - since_) / 1000 : 0},
             {"timeout_ms", timeout_ / 1000}, {"hands", sides}};
 }

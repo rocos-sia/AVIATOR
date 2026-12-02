@@ -1,4 +1,5 @@
 #include "HandControl.hpp"
+#include "Logger.hpp"
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -11,7 +12,24 @@ void HandControl::configure(const std::filesystem::path& path) {
     event_delivery_ = root["xcore_sdk_hand"] && root["xcore_sdk_hand"]["enabled"].as<bool>(true);
     enabled_ = node && node["enabled"].as<bool>(false);
     if (!enabled_) return;
-    grasp_verification_.configure(node["grasp_verification"]);
+    if (node["grasp_verification_config"]) {
+        if (node["grasp_verification"])
+            throw std::runtime_error("Use only core_hand.grasp_verification_config; remove inline grasp_verification");
+        const auto name = node["grasp_verification_config"].as<std::string>();
+        if (name.empty()) throw std::runtime_error("Empty core_hand.grasp_verification_config");
+        const auto file = (path.parent_path() / name).lexically_normal();
+        const auto settings = YAML::LoadFile(file.string())["grasp_verification"];
+        if (!settings || !settings.IsMap())
+            throw std::runtime_error(file.string() + ": missing grasp_verification map");
+        for (const char* key : {"finger_count", "palm_points", "palm_sum", "palm_peak"})
+            if (!settings[key]) throw std::runtime_error(file.string() + ": missing grasp_verification." + key);
+        grasp_verification_.configure(settings);
+        Logger::info("Core grasp verification config={} thresholds={}", file.string(),
+                     grasp_verification_.status().at("thresholds").dump());
+    } else {
+        // Compatibility for older system files; deployed profiles migrate to the external file.
+        grasp_verification_.configure(node["grasp_verification"]);
+    }
     publisher_ = node["publisher_id"].as<std::string>("inspire_hand");
     const int timeout = node["completion_timeout_ms"].as<int>(5000);
     const int feedback = node["feedback_timeout_ms"].as<int>(500);

@@ -147,8 +147,9 @@ class HandLink:
         return HandLink(self.host, self.port, min(self.timeout, 0.1))
 
     def read_grasp_touch(self):
+        """Read only the palm, index, middle and ring used for grasp admission."""
         zones = (("palm", 4900, 112), ("index", 4110, 185),
-                 ("middle", 3740, 185), ("ring", 3370, 185), ("little", 3000, 185))
+                 ("middle", 3740, 185), ("ring", 3370, 185))
         result = {}
         for name, start, count in zones:
             values = []

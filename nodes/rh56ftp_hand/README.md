@@ -22,7 +22,7 @@ Modbus 寄存器实现，将 RH56FTP 接入 AVIATOR 的两帧 ZMQ 总线：
 
 - 订阅 `hand.command`，支持 `NORMALIZED_POSITION` 和 `GRASP_SETPOINT`；
 - 发布 `hand.state`，反馈角度、力、电流、错误码、状态码和温度；
-- 独立只读线程以最高 5 Hz 读取掌心与四指触觉，发布接触统计与采样时效；
+- 独立只读线程以最高 5 Hz 读取掌心与食指、中指、无名指触觉，发布接触统计与采样时效；
 - 正常启动/退出写入安全张开姿态（侧摆 `500`，其余五路 `1000`）；故障后按每手同轮六路故障证据决定保持或张开，超时/无效命令不会绕过该判定；
 - 支持右手单机，也可用 `--left-host` 接入第二台 RH56FTP。
 
@@ -49,13 +49,13 @@ AVIATOR 的 `[拇指侧摆, 拇指弯曲, 食指, 中指, 无名指, 小指]`。
 ## 抓握触觉反馈
 
 真实 Modbus 手每侧使用第三个独立 TCP 连接（100 ms 请求超时上限）及只读线程，
-最高 5 Hz 读取掌心 112 点和四指各 185 点；不读取拇指，不写触觉校准、位置或模式寄存器。
-手册地址按字节偏移，掌心从 4900 读 112 个寄存器；四指分段的后续地址为 `start + 2*offset`，
+最高 5 Hz 读取掌心 112 点和食指、中指、无名指各 185 点；不读取拇指和小指触觉，不写触觉校准、位置或模式寄存器。
+手册地址按字节偏移，掌心从 4900 读 112 个寄存器；三指分段的后续地址为 `start + 2*offset`，
 返回值直接使用，不再隔点抽取。原六路反馈/命令线程保持原有节奏。
 
 `hands.<side>.tactile` 包含 `valid`、`sample_mono_us`（本轮最早读请求）、`sequence`、
 `point_threshold=100`、`read_duration_ms`、`age_ms`、`error` 和 `zones`。
-`zones` 的 `palm/index/middle/ring/little` 各含 `points`、`active_points`、`sum`、`peak`。
+`zones` 的 `palm/index/middle/ring` 各含 `points`、`active_points`、`sum`、`peak`，不再发布 `little`。
 值为 0..4095 原始触觉刻度，不换算为 N；任何长度/数值异常使整侧触觉无效，不把坏点改为零。
 每侧完整读取后原子替换；读取失败立即发布无效结果，500 ms 未更新也失效，
 不会随 hand.state 心跳刷新旧采样时间，也不会影响六路位置的独立 valid。

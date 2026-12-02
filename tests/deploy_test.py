@@ -10,6 +10,7 @@ import tarfile
 import tempfile
 from types import SimpleNamespace
 import unittest
+import yaml
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,6 +26,80 @@ def module(name, path):
 remote = module('deploy_remote', ROOT / 'deploy/remote.py')
 release = module('deploy_release', ROOT / 'scripts/aviator_release.py')
 deploy = module('deploy_local', ROOT / 'deploy/deploy.py')
+grasp_migration = module('deploy_grasp_migration', ROOT / 'deploy/migrate_grasp_config.py')
+
+
+class GraspConfigMigrationTest(unittest.TestCase):
+    def test_zero_palm_thresholds_are_preserved(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = root / 'share/aviator/config'
+            cfg.mkdir(parents=True)
+            (cfg / 'inspire_hand.yaml').write_text(
+                'grasp_verification: {palm_points: 0, palm_sum: 0, palm_peak: 0}\n')
+            (cfg / 'system.yaml').write_text('core_hand: {grasp_verification: {palm_points: 20}}\n')
+            grasp_migration.migrate(root)
+            settings = yaml.safe_load((cfg / 'inspire_hand.yaml').read_text())['grasp_verification']
+            for key in ('palm_points', 'palm_sum', 'palm_peak'):
+                self.assertEqual(settings[key], 0)
+            self.assertEqual(settings['finger_count'], 2)
+
+    def test_preserves_field_values_completes_config_and_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = root / 'share/aviator/config'
+            cfg.mkdir(parents=True)
+            hand = cfg / 'inspire_hand.yaml'
+            hand.write_text('# field CAN settings\nhand: {left_id: 7}\n')
+            for name in ('system.yaml', 'system-rs422.yaml'):
+                (cfg / name).write_text('robot: field-robot.yaml\ncore_hand:\n  enabled: true\n'
+                                       '  close: {left: [0.5,0,0,0,0,0]}\n'
+                                       '  grasp_verification: {palm_points: 13, palm_sum: 4321}\n')
+            grasp_migration.migrate(root)
+            data = yaml.safe_load(hand.read_text())
+            self.assertEqual(data['hand']['left_id'], 7)
+            self.assertTrue(hand.read_text().startswith('# field CAN settings'))
+            self.assertEqual(data['grasp_verification'],
+                             {**grasp_migration.DEFAULTS, 'palm_points': 13, 'palm_sum': 4321})
+            for name in ('system.yaml', 'system-rs422.yaml'):
+                system = yaml.safe_load((cfg / name).read_text())
+                self.assertEqual(system['robot'], 'field-robot.yaml')
+                self.assertEqual(system['core_hand']['grasp_verification_config'], 'inspire_hand.yaml')
+                self.assertNotIn('grasp_verification', system['core_hand'])
+                self.assertEqual(system['core_hand']['close']['left'], [.5,0,0,0,0,0])
+            before = {p: p.read_bytes() for p in cfg.iterdir()}
+            grasp_migration.migrate(root)
+            self.assertEqual(before, {p: p.read_bytes() for p in cfg.iterdir()})
+
+    def test_external_values_win_and_legacy_conflicts_do_not_partially_write(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = root / 'share/aviator/config'
+            cfg.mkdir(parents=True)
+            hand = cfg / 'inspire_hand.yaml'
+            hand.write_text('hand: {}\n')
+            for name, points in (('system.yaml', 13), ('system-rs422.yaml', 18)):
+                (cfg / name).write_text(f'core_hand: {{grasp_verification: {{palm_points: {points}}}}}\n')
+            before = {p: p.read_bytes() for p in cfg.iterdir()}
+            with self.assertRaisesRegex(ValueError, 'Conflicting legacy'):
+                grasp_migration.migrate(root)
+            self.assertEqual(before, {p: p.read_bytes() for p in cfg.iterdir()})
+            hand.write_text('grasp_verification: {palm_points: 16}\n')
+            grasp_migration.migrate(root)
+            self.assertEqual(yaml.safe_load(hand.read_text())['grasp_verification']['palm_points'], 16)
+
+    def test_newly_shipped_hand_file_does_not_override_legacy_tuning(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            previous, new = Path(tmp) / 'previous', Path(tmp) / 'new'
+            cfg = new / 'share/aviator/config'
+            cfg.mkdir(parents=True)
+            (cfg / 'inspire_hand.yaml').write_text((ROOT / 'config/inspire_hand.yaml').read_text())
+            (cfg / 'system.yaml').write_text('core_hand: {grasp_verification: {palm_sum: 6000}}\n')
+            grasp_migration.migrate(new, previous)
+            settings = yaml.safe_load((cfg / 'inspire_hand.yaml').read_text())['grasp_verification']
+            self.assertEqual(settings['palm_sum'], 6000)
+            shipped = yaml.safe_load((ROOT / 'config/inspire_hand.yaml').read_text())['grasp_verification']
+            self.assertEqual(shipped, grasp_migration.DEFAULTS)
 
 
 class PythonWheelCacheTest(unittest.TestCase):

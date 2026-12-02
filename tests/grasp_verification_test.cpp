@@ -11,7 +11,7 @@ static Message sample(uint64_t time, uint64_t sequence) {
     for (const char* side : {"left", "right"}) {
         Json zones;
         zones["palm"] = {{"points", 112}, {"active_points", 36}, {"sum", 23300}, {"peak", 1480}};
-        for (const char* name : {"index", "middle", "ring", "little"})
+        for (const char* name : {"index", "middle", "ring"})
             zones[name] = {{"points", 185}, {"active_points", 10}, {"sum", 4400}, {"peak", 820}};
         m.body["hands"][side] = {{"sample_mono_us", time}, {"position_source", "angle_act_register"},
             {"tactile", {{"valid", true}, {"sample_mono_us", time}, {"sequence", sequence},
@@ -22,7 +22,9 @@ static Message sample(uint64_t time, uint64_t sequence) {
 int main() try {
     constexpr uint64_t start = 10000000;
     for (const char* config : {"{enabled: false}", "{timeout_ms: 600}", "{stable_ms: 3000}",
-                              "{freshness_ms: 501}", "{finger_count: 1}", "{palm_points: 0}",
+                              "{freshness_ms: 501}", "{finger_count: 1}", "{finger_count: 4}",
+                              "{palm_points: -1}", "{palm_sum: -1}", "{palm_peak: -1}",
+                              "{palm_points: 113}", "{palm_sum: 458641}", "{palm_peak: 4096}",
                               "{timeout_ms: invalid}", "{stable_ms: true}", "{palm_sum: null}"}) {
         bool rejected = false;
         try { GraspVerification v; v.configure(YAML::Load(config)); }
@@ -36,6 +38,73 @@ int main() try {
         normal.observe(sample(t, i + 1), t, true, {});
         check(normal.verified() == (i == 3), "wrong stable window");
     }
+    // Each palm minimum is independently optional. Zero-valued configuration
+    // must survive YAML parsing, while any enabled minimum still rejects an empty palm.
+    for (int mask = 0; mask < 8; ++mask) {
+        auto settings = YAML::Load("{palm_points: 20, palm_sum: 10000, palm_peak: 500}");
+        int bit = 1;
+        for (const char* key : {"palm_points", "palm_sum", "palm_peak"}) {
+            if (mask & bit) settings[key] = 0;
+            bit <<= 1;
+        }
+        GraspVerification v; v.configure(settings); v.begin(start, "zero-palm-thresholds");
+        for (int i = 0; i < 4; ++i) {
+            const auto t = start + 10000 + i * 200000;
+            auto m = sample(t, i + 1);
+            for (auto& hand : m.body["hands"])
+                hand["tactile"]["zones"]["palm"] =
+                    {{"points", 112}, {"active_points", 0}, {"sum", 0}, {"peak", 0}};
+            v.observe(m, t, true, {});
+            check(v.verified() == (mask == 7 && i == 3), "zero palm thresholds ignored enabled checks/stable window");
+        }
+    }
+    // The on-device 0/0/50 configuration accepts a low peak, but still applies its minimum.
+    for (int peak : {49, 50, 95}) {
+        GraspVerification v;
+        v.configure(YAML::Load("{palm_points: 0, palm_sum: 0, palm_peak: 50}"));
+        v.begin(start, "low-palm-peak");
+        for (int i = 0; i < 4; ++i) {
+            const auto t = start + 10000 + i * 200000;
+            auto m = sample(t, i + 1);
+            m.body["hands"]["left"]["tactile"]["zones"]["palm"] =
+                {{"points", 112}, {"active_points", 0}, {"sum", peak}, {"peak", peak}};
+            v.observe(m, t, true, {});
+            check(v.verified() == (peak >= 50 && i == 3), "low palm peak threshold not applied");
+        }
+    }
+    // Every combination of the three eligible fingers, on either hand. Missing,
+    // empty, contacting or malformed little-finger data never changes admission.
+    const Json empty_finger = {{"points", 185}, {"active_points", 0}, {"sum", 0}, {"peak", 0}};
+    for (int required : {2, 3}) for (const char* side : {"left", "right"})
+        for (int mask = 0; mask < 8; ++mask) for (int little = 0; little < 4; ++little) {
+            GraspVerification v;
+            if (required == 3) v.configure(YAML::Load("{finger_count: 3}"));
+            v.begin(start, "action");
+            const int contacts = (mask & 1) + ((mask >> 1) & 1) + ((mask >> 2) & 1);
+            for (int i = 0; i < 4; ++i) {
+                const auto t = start + 10000 + i * 200000;
+                auto m = sample(t, i + 1);
+                auto& zones = m.body["hands"][side]["tactile"]["zones"];
+                if (little == 1) zones["little"] = empty_finger;
+                if (little == 2) zones["little"] = zones["index"];
+                if (little == 3) zones["little"] = {{"points", 185}, {"peak", 5000}};
+                int bit = 1;
+                for (const char* name : {"index", "middle", "ring"}) {
+                    if (!(mask & bit)) zones[name] = empty_finger;
+                    bit <<= 1;
+                }
+                v.observe(m, t, true, {});
+                check(v.verified() == (contacts >= required && i == 3),
+                      "wrong admission with little finger excluded");
+                check(v.status()["hands"][side]["contact_fingers"] == contacts,
+                      "little finger affected contact count");
+            }
+            if (contacts < required) {
+                v.poll(start + 3000000);
+                check(v.failure().find("fewer than required fingers") != std::string::npos,
+                      "insufficient eligible fingers did not fail");
+            }
+        }
     for (const char* side : {"left", "right", "both"}) {
         GraspVerification v; v.begin(start, "action");
         for (int i = 1; i < 15; ++i) {
@@ -49,8 +118,9 @@ int main() try {
         check(v.failure().find(std::string(side) == "both" ? "left" : side) != std::string::npos, "missing side reason");
     }
     // Malformed/unsupported/missing/stale/future/restamped data fail closed.
-    for (int kind = 0; kind < 13; ++kind) {
+    for (bool zero_palm : {false, true}) for (int kind = 0; kind < 16; ++kind) {
         GraspVerification v; v.begin(start, "action");
+        if (zero_palm) v.configure(YAML::Load("{palm_points: 0, palm_sum: 0, palm_peak: 0}"));
         for (int i = 1; i < 15; ++i) {
             auto t = start + i * 200000; auto m = sample(t, i);
             auto& h = m.body["hands"]["right"]; auto& a = h["tactile"];
@@ -63,10 +133,13 @@ int main() try {
             if (kind == 6) a["zones"]["palm"]["peak"] = 5000;
             if (kind == 7) a["zones"]["palm"]["active_points"] = true;
             if (kind == 8) a["zones"]["palm"]["points"] = 224;
-            if (kind == 9) for (const char* f : {"middle", "ring", "little"})
+            if (kind == 9) for (const char* f : {"middle", "ring"})
                 a["zones"][f] = {{"points", 185}, {"active_points", 0}, {"sum", 0}, {"peak", 0}};
             if (kind == 10) m.body["simulated"] = "true";
             if (kind == 11) { a["sequence"] = 1; a["sample_mono_us"] = start + 200000; }
+            if (kind == 13) a["zones"].erase("ring");
+            if (kind == 14) a["zones"]["middle"]["peak"] = 5000;
+            if (kind == 15) a["zones"].erase("palm");
             v.observe(m, t, kind != 12, {});
             check(!v.done(), "bad sample admitted");
         }
@@ -111,7 +184,47 @@ int main() try {
 
     // Production HandControl binding: wrong session/epoch/action/endpoint ACK cannot admit contact.
     const auto path = std::filesystem::temp_directory_path() / ("grasp-" + new_session_id() + ".yaml");
-    struct Cleanup { std::filesystem::path path; ~Cleanup() { std::filesystem::remove(path); } } cleanup{path};
+    const auto hand_path = std::filesystem::path(path.string() + ".hand.yaml");
+    struct Cleanup {
+        std::filesystem::path path, hand;
+        ~Cleanup() { std::filesystem::remove(path); std::filesystem::remove(hand); }
+    } cleanup{path, hand_path};
+    auto external_config = [&] {
+        std::ofstream(path) << "core_hand:\n  enabled: true\n  grasp_verification_config: "
+                            << hand_path.filename().string() << '\n';
+    };
+    external_config();
+    for (const char* key : {"finger_count", "palm_points", "palm_sum", "palm_peak"}) {
+        for (bool strict : {false, true}) {
+            auto settings = YAML::Load("{finger_count: 2, palm_points: 30, palm_sum: 20000, palm_peak: 1000}");
+            if (strict) settings[key] = std::string(key) == "finger_count" ? 3 :
+                std::string(key) == "palm_points" ? 40 : std::string(key) == "palm_sum" ? 24000 : 1500;
+            YAML::Node document; document["grasp_verification"] = settings;
+            std::ofstream(hand_path) << document;
+            HandControl h; h.configure(path);
+            auto& v = h.graspVerification(); v.begin(start, "external-config");
+            check(v.status()["thresholds"][key] == settings[key].as<int>(), "external threshold not loaded");
+            for (int i = 0; i < 4; ++i) {
+                const auto t = start + 10000 + i * 200000;
+                auto m = sample(t, i + 1);
+                m.body["hands"]["left"]["tactile"]["zones"]["ring"] = empty_finger;
+                v.observe(m, t, true, {});
+            }
+            check(v.verified() == !strict, "external threshold did not affect admission");
+        }
+    }
+    for (int bad = 0; bad < 5; ++bad) {
+        external_config();
+        std::ofstream(hand_path) << "grasp_verification: {finger_count: 2, palm_points: 20, palm_sum: 10000, palm_peak: 500}\n";
+        if (bad == 0) std::filesystem::remove(hand_path);
+        if (bad == 1) std::ofstream(hand_path) << "hand: {}\n";
+        if (bad == 2) std::ofstream(hand_path) << "grasp_verification: {finger_count: 2}\n";
+        if (bad == 3) std::ofstream(hand_path) << "grasp_verification: {finger_count: 4, palm_points: 20, palm_sum: 10000, palm_peak: 500}\n";
+        if (bad == 4) std::ofstream(path, std::ios::app) << "  grasp_verification: {palm_points: 1}\n";
+        bool rejected = false;
+        try { HandControl h; h.configure(path); } catch (const std::exception&) { rejected = true; }
+        check(rejected, "invalid external grasp configuration accepted");
+    }
     std::ofstream(path) << "core_hand:\n  enabled: true\n  publisher_id: rh56ftp_hand\n  close:\n    left: [0.5,0,0,0,0,0]\n    right: [0.5,0,0,0,0,0]\n";
     for (int bad = 0; bad < 5; ++bad) {
         HandControl h; h.configure(path); h.request(true, start); h.beginGraspVerification(start);

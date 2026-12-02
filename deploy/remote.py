@@ -362,6 +362,9 @@ def check_runtime(root, account):
     for name in ('flight.yaml', 'flight-rs422.yaml', 'flight-simulator.yaml'):
         user_run(account, [root / 'bin/flight_gateway', '--config', resource / 'config' / name,
                            '--check-config'], env=env, stdout=subprocess.DEVNULL)
+    for name in ('system.yaml', 'system-rs422.yaml'):
+        user_run(account, [root / 'bin/aviator_core_managed', '--config', resource / 'config' / name,
+                           '--check-config'], env=env)
     # Validate the field RS422 config and bundled Python without touching serial ports.
     user_run(account, [python, resource / 'scripts/test_rs422_loss.py', '--dry-run'], env=env,
              stdout=subprocess.DEVNULL)
@@ -419,6 +422,10 @@ def install(args):
         migration = new / 'share/aviator/deploy/migrate_icd1120.py'
         if migration.is_file():
             user_run(account, [new / 'cache/python/bin/python', migration, new])
+        grasp_migration = new / 'share/aviator/deploy/migrate_grasp_config.py'
+        if grasp_migration.is_file():
+            user_run(account, [new / 'cache/python/bin/python', grasp_migration, new,
+                               *([previous] if previous else [])])
         check_runtime(new, account)
         record = {'format': 2, 'layout': 'fixed-directory', 'user': args.user,
                   'configuration_policy': 'preserve-existing',

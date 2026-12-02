@@ -353,6 +353,7 @@ class AnalysisTest(unittest.TestCase):
             self.assertTrue(Path(system["robot"]).is_absolute())
             self.assertFalse(system["xcore_sdk_hand"]["enabled"])
             self.assertEqual(Path(system["rh56ftp_hand"]["config"]), ROOT / "config/rh56ftp_hand.yaml")
+            self.assertEqual(Path(system["core_hand"]["grasp_verification_config"]), ROOT / "config/inspire_hand.yaml")
             for key in ("model", "urdf", "grasp", "posture"):
                 self.assertTrue(Path(robot[key]).is_absolute())
                 robot[key] = expected[key]

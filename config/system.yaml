@@ -25,16 +25,7 @@ core_hand:
   # 任一手持续无有效反馈或设备故障的恢复窗口；超时进入系统 ERROR。
   recovery_timeout_ms: 3000
   # 真实双手必须同时通过接触验证；模拟手由实际反馈标识，不能用缺失数据跳过。
-  grasp_verification:
-    timeout_ms: 3000
-    stable_ms: 600
-    freshness_ms: 500
-    palm_points: 20  # 触觉点读数 >=100 的个数
-    palm_sum: 10000
-    palm_peak: 500
-    finger_count: 2  # 食指、中指、无名指、小指至少两根
-    finger_points: 8
-    finger_sum: 2000
+  grasp_verification_config: inspire_hand.yaml  # 相对于本系统配置文件
   open_tolerance: 1.0
   # Order: thumb rotation, thumb flexion, index, middle, ring, pinky. Range [0,1].
   open:

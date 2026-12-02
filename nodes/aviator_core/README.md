@@ -596,13 +596,23 @@ Core 在 `flight.state.hands.<side>.grasp_verified` 中发布本轮真实双手�
 
 抓握任务在接近终点之后、软件 lock 和 FOLLOWING 之前进入验证。默认最多等待 3000 ms，
 左右手必须在同一个连续 600 ms 窗口内同时满足：掌心至少 20 个点读数 >=100、总和 >=10000、
-峰值 >=500；食指/中指/无名指/小指中至少两根各有 8 个点读数 >=100 且总和 >=2000。
+峰值 >=500；食指/中指/无名指中至少两根各有 8 个点读数 >=100 且总和 >=2000。
+小指触觉不参与采集、接触计数或指标校验；小指仍正常执行闭合和张开动作，设备健康检查继续生效。
 这是原始刻度的接触判定，不是牛顿，也不证明物体身份或抗滑脱能力。电流为零、拇指触觉弱、
 实际位置未到空握终点都不会单独阻止通过。阈值来自正常握持样本，需以现场空握/半接触负样本继续验收。
 
-参数放在 `core_hand.grasp_verification`：`timeout_ms`、`stable_ms`、`freshness_ms`（默认 500，
+参数集中在 `config/inspire_hand.yaml` 的 `grasp_verification`：`timeout_ms`、`stable_ms`、`freshness_ms`（默认 500，
 最大 500）、`palm_points`、`palm_sum`、`palm_peak`、`finger_count`、`finger_points`、`finger_sum`。
-触觉统计点阈值固定为 100；不提供关闭真实手验证的开关。无此配置块也执行默认判定。
+`finger_count` 默认 2，可配置为 2～3，只统计食指、中指、无名指。
+`palm_points`、`palm_sum`、`palm_peak` 分别允许 0～112、0～458640、0～4095；
+设为 0 仅跳过对应的掌心接触阈值，三项全为 0 时不要求掌心接触。
+掌心数据仍须存在且合法；手指接触要求、双手稳定窗口、ACK、设备健康及采样时效继续生效。
+`system.yaml` 和 `system-rs422.yaml` 通过 `core_hand.grasp_verification_config: inspire_hand.yaml` 引用，
+相对路径以系统配置文件所在目录为基准。修改后重启 Core 生效；启动日志和状态中的 `thresholds` 显示实际加载值。
+外部文件须包含 `finger_count`、`palm_points`、`palm_sum`、`palm_peak` 四项；文件缺失或参数非法会报告配置错误。
+可执行 `aviator_core_managed --config config/system.yaml --check-config` 离线校验手部配置，不连接设备。
+旧系统文件仍兼容内联 `core_hand.grasp_verification`，但不能与外部引用同时设置；部署会迁移到外部文件。
+触觉统计点阈值固定为 100；不提供关闭真实手验证的开关。旧文件没有配置块时使用默认判定。
 
 只接受配置发布者、本机时钟、当前 Core 会话/epoch/action_id、最终闭合目标序号对应的 ACK。
 位置和触觉采样都须晚于本轮验证开始；触觉具有独立时间戳和序号，重复消息不累计稳定时间。
