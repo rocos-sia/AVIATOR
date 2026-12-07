@@ -111,7 +111,7 @@ void RemoteLink::emergencyDisable() {
     if (emergency_requested_) return;
     emergency_requested_ = true;
     motion_allowed_ = publishing_ = false;
-    hand_.allow(false);
+    hand_.emergencyStop();
     changed_.notify_all();
 }
 void RemoteLink::emergencyIo() {

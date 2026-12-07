@@ -221,6 +221,21 @@ Core 根据当前反馈有效性、位置和 ACK 判断张开完成，保留 `ho
 正常启动、正常退出，以及无手部故障且反馈正常的普通指令超时仍安全张开。
 故障未确认恢复时，普通指令继续执行上述保护；故障恢复后可接受新的开合目标。
 
+普通 Core `ERROR` 不锁存光电禁写：在 X1 持续有效为 1、手设备及反馈正常时，
+Modbus 在 Core 撤销授权、停止目标流后按指令超时张开；SDK 在收到 Core 的
+`valid=false` 撤销后张开。手部自身故障或反馈异常仍使用上述设备保护规则。
+
+光电急停优先于上述全部写入策略。通过 `launch.py --system-config` 启动时，手节点
+读取同一 `photoelectric_emergency` 配置，独立订阅 `photoelectric.state`，避免仅靠
+Core 停发造成指令超时张开。启用联锁后，首次取得有效且新鲜的 X1=1 前禁止写入；
+X1=0 立即锁存，首次取得 1 后输入无效或过期也锁存。锁存后不再下发位置、速度、力、
+模式、暂停或清错指令，普通指令、超时保护和进程退出均不能触发张开。
+X1 恢复为 1 不解除锁存，需要重启控制程序及手节点。已发送的设备事务无法撤回，
+禁写也不等于物理停止或保证握持力；状态及触觉读取继续运行。
+`hand.state.photoelectric` 导出 `enabled/latched/write_allowed/reason`，禁写时
+`command_valid=false`。直接运行 `rh56ftp_node.py` 时须传
+`--photoelectric-system-config config/system.yaml` 才启用所选系统的联锁。
+
 `hands.<side>.fault_protection` 提供本轮故障通道、计数和张开请求；
 `hands.<side>.hold_control` 为兼容诊断保留各通道 `phase`，不再有减载步数或目标。
 `grasp_verified` 仍为 false；暂停是设备停止请求，不能据此保证电机断流或机械自锁。

@@ -159,8 +159,12 @@ class CoreClient {
     uint64_t sequence_ = 0;
     std::map<std::string, nlohmann::json> pending_;
 };
-std::string position(int16_t v, bool pitch = false) {
-    return v == invalid_position ? "unknown" : std::to_string(pitch ? rs422::decodePitch(v) : rs422::decodeRoll(v)) + (pitch ? " mm" : " deg");
+std::string position(int16_t v, bool pitch = false, bool feedback = false) {
+    if (v == rs422::invalid_position) return "unknown";
+    const double physical = feedback
+        ? (pitch ? rs422::decodeFeedbackPitch(v) : rs422::decodeFeedbackRoll(v))
+        : (pitch ? rs422::decodePitch(v) : rs422::decodeRoll(v));
+    return std::to_string(physical) + (pitch ? " mm" : " deg");
 }
 } // namespace
 void runRs422(const Config& config, int signals_fd) {
@@ -388,8 +392,8 @@ void runRs422(const Config& config, int signals_fd) {
                         "port={} rx_bytes={} tx_frames={} dropped={}",
                         i ? "B" : "A", fresh ? "LIVE" : "STALE", f.counter, f.selected,
                         f.communication, stateName(f.state), f.operation, position(f.roll_echo),
-                        position(f.pitch_echo, true), position(f.roll), position(f.pitch, true),
-                        position(f.joint_roll), position(f.joint_pitch, true), f.rear,
+                        position(f.pitch_echo, true), position(f.roll, false, true), position(f.pitch, true, true),
+                        position(f.joint_roll, false, true), position(f.joint_pitch, true, true), f.rear,
                         f.brake, f.fault, f.last_fault, f.severity, f.version, f.checksum,
                         parsers[i].rejected, ports[i].fd() >= 0 ? "open" : "closed",
                         ports[i].rx_bytes, ports[i].tx_frames, ports[i].dropped);

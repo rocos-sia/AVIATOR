@@ -1212,7 +1212,7 @@ public:
         return {machine_.state(), machine_.currentError(), machine_.lastError(), machine_.stateCode(),
                 machine_.generation(), machine_.acceptsControl() && !restoring_default_ && conditions.ready &&
                 conditions.following_authorized && conditions.source_authorized && conditions.input_ready,
-                brake_requested_, conditions};
+                brake_requested_, conditions, machine_.returningOnFault(), machine_.returningAfterGraspRejection()};
     }
     void init() {
         owner();
@@ -1248,6 +1248,9 @@ public:
             } else {
                 try { worker_.get(); completion_ = active_; }
                 catch (const MotionCancelled& e) { machine_.failed(active_->generation, e.what()); }
+                catch (const GraspNotConfirmed& e) {
+                    machine_.graspRejected(active_->generation, snapshot(), managedNow(), e.what());
+                }
                 catch (const std::exception& e) {
                     // An old task may be superseded by a standby request, but a
                     // genuine failure while it drains must still stop the return.

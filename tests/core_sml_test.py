@@ -26,7 +26,7 @@ run('done\nENTER_STANDBY\ndone\nGRASP_WHEEL\nfail\nlate_done\nset fault_cleared 
     'set fault_cleared 1\nRESET_ERROR\nENTER_STANDBY\nLEAVE_WHEEL\ndone\n',
     '[event] fail: GRASPING -> ERROR', '[event] late_done: ERROR -> ERROR',
     '[reply] RESET_ERROR INVALID_STATE', '[event] RESET_ERROR: ERROR -> RELEASING',
-    '[reply] ENTER_STANDBY BUSY', '[reply] LEAVE_WHEEL BUSY',
+    '[reply] ENTER_STANDBY ACCEPTED', '[reply] LEAVE_WHEEL ACCEPTED',
     '[event] done: RELEASING -> STANDBY')
 
 for commands, transition in [
@@ -46,7 +46,7 @@ run('emergency\nlate_done\nRESET_ERROR\nENTER_STANDBY\nGRASP_WHEEL\n',
     '[event] late_done: EMERGENCY_STOP -> EMERGENCY_STOP', '[reply] RESET_ERROR INVALID_STATE')
 run('set emergency_known 0\n', 'INITIALIZING -> EMERGENCY_STOP')
 run('fault\nRESET_ERROR\nENTER_STANDBY\ndone\n',
-    '[event] RESET_ERROR: ERROR -> RELEASING', '[reply] ENTER_STANDBY BUSY',
+    '[event] RESET_ERROR: ERROR -> RELEASING', '[reply] ENTER_STANDBY ACCEPTED',
     '[event] done: RELEASING -> STANDBY')
 for args in (['--config', 'config/system.yaml'], ['--safety-file', '/tmp/unused'], ['--fsm-simulation']):
     result = subprocess.run([exe, *args], capture_output=True, text=True, timeout=3)
@@ -66,3 +66,11 @@ run('done\nENTER_STANDBY\ndone\nGRASP_WHEEL\ndone\ndone\nSTART_CONTROL\n'
     '[event] advance 100: CONTROL -> ERROR', '[event] set input_ready 1: ERROR -> ERROR')
 run('set ready 0\ndone\nset ready 1\n',
     '[event] done: INITIALIZING -> INITIALIZING', '[event] set ready 1: INITIALIZING -> READY')
+
+# RS422 fault return retains the error and ignores normal requests until home.
+run('done\nENTER_STANDBY\ndone\nGRASP_WHEEL\ndone\ndone\nSTART_CONTROL\n'
+    'set rs422_input_lost 1\nset input_ready 0\nset input_timed_out 1\n'
+    'ENTER_STANDBY\nSTART_CONTROL\nset input_ready 1\nset rs422_input_lost 0\ndone\n',
+    '[event] set input_timed_out 1: CONTROL -> RELEASING',
+    '[reply] ENTER_STANDBY BUSY', '[reply] START_CONTROL BUSY',
+    '[event] done: RELEASING -> ERROR', 'RS422 communication lost')

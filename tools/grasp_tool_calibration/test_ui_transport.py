@@ -87,6 +87,8 @@ class ManagedNodesTests(unittest.TestCase):
         cases = [
             (["/a/aviator_core_managed"], True),
             (["/a/manipulator", "--config", "x"], True),
+            (["/a/aviator_photoelectric", "--config", "x"], True),
+            (["/a/aviator_photoelectric", "--check-config"], False),
             (["/a/change_stiffness_simple"], True),
             (["/a/aviator_grasp_tool_session"], True),
             (["/a/python3", "/a/rh56ftp_hand/rh56ftp_node.py"], True),
@@ -199,6 +201,16 @@ class HandCameraTests(unittest.TestCase):
         with patch.object(app, "_mono_us", return_value=status["state"]["sample_mono_us"] + 600_000):
             status = self.link.snapshot()
             self.assertFalse(status["ready"] or status["fresh"] or status["ack"]["valid"])
+
+    def test_optical_inhibition_reports_waiting_or_latched_reason(self):
+        for latched, message in ((False, "等待有效 X1=1"), (True, "光电急停已锁存")):
+            with self.subTest(latched=latched):
+                status = self.pump(predicate=lambda s: message in (s["fault"] or ""),
+                    transform=lambda s: s.update(command_valid=False,
+                        photoelectric=dict(enabled=True, latched=latched, write_allowed=False)))
+                self.assertFalse(status["ready"])
+                with self.assertRaisesRegex(RuntimeError, message):
+                    self.link.wait_ready(timeout=.1)
 
     def test_foreign_ack_latches_conflict_and_stops_publication(self):
         status = self.pump(predicate=lambda s: bool(s["conflict"]),

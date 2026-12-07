@@ -26,6 +26,8 @@ class FakeDeviceTest(unittest.TestCase):
                           core_hand=dict(enabled=True, publisher_id='test-hand', feedback_timeout_ms=500),
                           xcore_sdk_hand=dict(enabled=False),
                           rh56ftp_hand=dict(config='hand.yaml', fake_hand=True))
+            system['photoelectric_emergency'] = dict(enabled=True, publisher_id='test-optical',
+                                                     channel='X1', timeout_ms=150)
             config = root / 'system.yaml'
             config.write_text(yaml.safe_dump(system))
             options, fake = node_options(config)
@@ -38,6 +40,9 @@ class FakeDeviceTest(unittest.TestCase):
             node, commands, states, _ = run.call_args.args
             self.assertEqual((commands, states), (system['bus']['subscribe'], system['bus']['publish']))
             self.assertEqual(node.publisher_id, 'test-hand')
+            self.assertTrue(node.photoelectric.enabled)
+            self.assertEqual(node.photoelectric.publisher, 'test-optical')
+            self.assertEqual(node.photoelectric.endpoint, system['bus']['subscribe'])
             self.assertIsNone(node.links['left'])
             self.assertIsInstance(node.links['right'], FakeHandLink)
             system['xcore_sdk_hand']['enabled'] = True

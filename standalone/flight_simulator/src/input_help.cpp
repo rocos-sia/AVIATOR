@@ -181,7 +181,7 @@ struct InputHelp::Monitor {
                 y += 20;
             }
         }
-        font.text(canvas, 20, 661, "roll = raw×50/32767 deg；pitch = raw×75/32767−5 mm；−32768 无效。", muted, 16);
+        font.text(canvas, 20, 661, "回绕/反馈系数：滚转 50/53，俯仰 75/80；raw×系数/32767，俯仰再减5；−32768 无效。", muted, 16);
         font.text(canvas, 20, 687, notice.empty() ? "显示最近接纳帧；坏帧不更新。STALE / 暂停只供查看；操作回绕不代表完成。" : notice, amber, 16);
         font.text(canvas, 20, 718, std::string(focused ? "键盘已聚焦" : "键盘未聚焦") +
                   (attached ? " · 摇杆已连接" : " · 摇杆未连接") + " · 切页和暂停不改变收发及操作按键", muted, 16);

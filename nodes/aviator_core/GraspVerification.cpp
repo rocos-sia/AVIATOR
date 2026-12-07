@@ -53,6 +53,7 @@ void GraspVerification::reset() {
     stamps_ = sequences_ = {}; reasons_ = {}; sides_ = Json::object();
     seen_stamps_ = seen_sequences_ = {};
     action_.clear(); session_.clear(); mode_ = -1;
+    contact_evidence_ = {}; contact_failure_ = false;
 }
 void GraspVerification::begin(uint64_t now, const std::string& action) {
     reset(); began_ = now; action_ = action; phase_ = "waiting";
@@ -67,6 +68,7 @@ void GraspVerification::observe(const Message& m, uint64_t now, bool command_mat
         session_ = m.header.session_id; since_ = through_ = 0; stamps_ = sequences_ = {};
         seen_stamps_ = seen_sequences_ = {};
     }
+    contact_evidence_ = {};
     std::array<uint64_t, 2> stamps{}, sequences{};
     bool good = true;
     bool simulated = false;
@@ -117,6 +119,7 @@ void GraspVerification::observe(const Message& m, uint64_t now, bool command_mat
             }
             sides_[side] = {{"palm", palm}, {"contact_fingers", fingers},
                             {"sample_mono_us", stamps[i]}, {"sequence", sequences[i]}};
+            contact_evidence_[i] = true;
             // Metrics remain required and valid; zero disables only the corresponding minimum.
             if (palm.at("active_points") < palm_points_ || palm.at("sum") < palm_sum_ || palm.at("peak") < palm_peak_)
                 throw std::runtime_error("insufficient palm contact");
@@ -136,7 +139,13 @@ void GraspVerification::observe(const Message& m, uint64_t now, bool command_mat
 }
 void GraspVerification::poll(uint64_t now) {
     if (!waiting()) return;
-    if (now < began_ || now - began_ >= timeout_) { phase_ = "failed"; return; }
+    if (now < began_ || now - began_ >= timeout_) {
+        contact_failure_ = now >= began_ && mode_ == 0;
+        for (int i = 0; i < 2; ++i)
+            contact_failure_ = contact_failure_ && contact_evidence_[i] && seen_stamps_[i] &&
+                now >= seen_stamps_[i] && now - seen_stamps_[i] < freshness_;
+        phase_ = "failed"; return;
+    }
     for (int i = 0; i < 2; ++i)
         if (seen_stamps_[i] && (now < seen_stamps_[i] || now - seen_stamps_[i] >= freshness_)) {
             since_ = through_ = 0; reasons_[i] = "tactile feedback stale";

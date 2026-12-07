@@ -35,6 +35,7 @@ int runStateMachine(const MotionConfig& config, const volatile std::sig_atomic_t
         s.following_authorized = s.release_authorized = true;
         s.source_authorized = !gateway || gateway->bound();
         s.input_ready = !gateway || gateway->fresh();
+        s.rs422_input_lost = gateway && gateway->source() == "FLIGHT" && !s.input_ready;
         bool fresh = false, status_fresh = false;
         const auto device = connection->snapshot(fresh, &status_fresh);
         const auto phase = instance ? instance->GetState() : "UNINITIALIZED";
@@ -69,6 +70,8 @@ int runStateMachine(const MotionConfig& config, const volatile std::sig_atomic_t
             {"input_ready", s.input_ready}, {"source_authorized", s.source_authorized},
             {"current_error", status.current_error}, {"last_error", status.last_error},
             {"task_phase", instance->GetState()}, {"generation", status.generation},
+            {"returning_on_fault", status.returning_on_fault},
+            {"returning_after_grasp_rejection", status.returning_after_grasp_rejection},
             {"brake_requested", status.brake_requested}, {"brake_confirmed", false},
             {"brake_status", status.brake_requested ? "UNAVAILABLE" : "NOT_REQUESTED"}, {"emergency_power_off", power_off},
             {"photoelectric", {{"enabled", config.photoelectric.enabled}, {"healthy", safety.healthy},

@@ -1,0 +1,12 @@
+[2026-12-03 09:34:15.139] [aviator] [info] [thread 8301] READY input=tcp://127.0.0.1:53241 output=tcp://127.0.0.1:60871
+[2026-12-03 09:34:15.139] [aviator] [info] [thread 8301] 
+  +--- AVIATOR / aviator_bus ------------------------------------------------
+  | XSUB bind      tcp://127.0.0.1:53241  <- publishers connect here
+  | XPUB bind      tcp://127.0.0.1:60871  -> subscribers connect here
+  | Topics         Transparent forwarding of subscribed topics (no fixed list)
+  | State          Both local sockets bound; no peer health check.
+  | Lock file      /tmp/wheel-sine-wrist200-yuzwqwt6/bus.lock
+  | Exit           Ctrl+C
+  +--------------------------------------------------------------------------
+
+

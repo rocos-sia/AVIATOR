@@ -189,6 +189,13 @@ photoelectric_emergency:
 
 - 未收到有效输入时保持 INIT，等待新鲜的 X1=1，不提交初始化/上使能任务。
 - 收到有效 X1=0 立即锁存，包括刚启动时；收到一帧 0 后紧接着收到 1 也不会丢失急停。
+- 急停后 Core 停止所有手部命令（含事件撤销）。默认 Modbus 与独立 SDK 手节点直接
+  监听同一光电输入并锁存禁写，超时、故障处理及退出清理均不能因此松手；读取反馈继续。
+  X1 恢复为 1 不恢复写入，需要重启控制程序及手节点。
+  普通 `ERROR` 使用原有授权撤销，不进入此禁写路径：光电与手部状态正常时，
+  Modbus 经指令超时松手，SDK 经 `valid=false` 撤销松手。
+  `start_camera_servo.sh` 也启动光电采集供手节点使用；其直接执行器 Core 仍不具备
+  Managed Core 的整机急停状态机，手部禁写不能代替双臂急停。
 - 首次取得有效 1 后，`valid=false`、非法信号值、样本过期或发布中断均触发急停。
 - 校验发布者、通道、本机时钟、序号及原始采样时间；错误来源不作为信号输入，
   重复发送旧样本不能延长有效期。
@@ -629,9 +636,9 @@ Core 在核验当前 ACK 和双侧新鲜健康反馈后标记 `simulated`，跳�
 `flight.state.hands.<side>.grasp_verified=true` 仅表示本轮真实抓握已验证，模拟跳过仍为 false；
 它不是 FOLLOWING/CONTROL 阶段的持续防滑监测。新动作或正常撤销清除成功结果。
 
-验证失败通过抓握任务异常进入现有 ERROR 撤权/机械臂停止路径，不降级成手部 warning。
-失败原因保留左右手指标；接触恢复不会自动离开 ERROR，需要 RESET_ERROR 后重新抓握。
-健康设备在撤权后沿用原手节点安全张开行为；设备故障时仍执行既有保持/张开保护。
+当两手 ACK、设备健康和触觉数据均有效、新鲜，但掌心／手指接触不足或未达到稳定窗口而导致验证超时时，Core 自动从 GRASPING 进入 RELEASING：张开双手 → 撤离方向盘 → 回 home 并验证到位 → STANDBY。整个正常回程不进入 ERROR，不需要 RESET_ERROR，不自动再次抓握；回到 STANDBY 后可重新发送 GRASP_WHEEL。
+回程期间 `current_error` 为空，`last_error` 保留本次未抓握成功的具体原因，`returning_after_grasp_rejection=true`，Web 显示对应提示。接触恢复不会取消回程，普通操作在回程中返回 BUSY。
+若失败原因是通信中断、ACK 异常、设备故障、触觉缺失／损坏／过期，则仍走 ERROR 保护。自动回程中张手、撤离、回 home 失败或超时、反馈失效也进入 ERROR；急停优先。
 本机制仅约束抓握任务准入，不改变正常松手、待机或抓握之后的运行判据。
 
 离线验证（模拟设备和 SocketCAN 写入，不驱动硬件）：
@@ -729,3 +736,14 @@ Managed Core 现在可通过 system YAML 的 `flight_source: FLIGHT` 接受串�
 ACK 的原命令时间不再要求持续刷新，但每帧反馈仍必须新鲜。
 显式撤销发送 `valid=false`，手节点自主保持不再依赖 100 ms 动作续发。
 完整行为及诊断字段见 [SDK 手节点](../xCoreSDK_hand/README.md)。
+
+
+### CONTROL 下 RS422 通信故障回程
+
+`flight_source: FLIGHT` 且正在接收 CONTROL 控制目标时，有效输入丢失达到现有输入超时门限，Core 关闭控制目标入口并锁存通信故障，进入 `RELEASING`。复用现有单任务回程：伺服减速停稳 → 恢复默认阻抗 → 松手并撤离方向盘 → 回 home 并验证到位，完成后直接进入 `ERROR`，不经过 `STANDBY`。沿用现有 release 任务超时；不依赖失效的 RS422 输入规划回程。
+
+回程期间 `system.returning_on_fault=true`，Web 概览提示“RS422 通信故障，正在松手回 home；完成后进入 ERROR”，`task_phase` 显示执行器阶段。重复失联不重新派发任务，六个普通操作返回 BUSY；通信恢复也不会取消回程或自动恢复 CONTROL。到达 home 后保留原始故障，需按原流程显式 `RESET_ERROR` 才能恢复。
+
+启动回程必须有可用设备反馈和释放授权。回程中设备故障、反馈失效、释放授权丢失、动作失败或超时会停止运动进入 ERROR，保留通信故障及后续失败原因；急停优先进入 EMERGENCY_STOP。手柄输入超时及其他状态的故障行为不变。单路 RS422 异常而网关仍提供有效输入时，不触发该回程。
+
+离线验证：`robot_state_machine` / `core_sml_cli` 覆盖状态、超时、恢复、失败及急停；`managed_flight_process` 使用本地模拟器验证运动中丢失输入后，在持续断线条件下松手并回 home 后进入 ERROR。

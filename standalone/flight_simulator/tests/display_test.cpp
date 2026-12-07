@@ -40,25 +40,29 @@ int main(int argc, char** argv) try {
     check(fields[6].hex == "88 08" && fields[6].value == "2184 → -0.001068 mm", "pitch zero offset");
     check(fields[7].value == "EMERGENCY_STOP", "FF emergency stop");
     check(fields[9].value == "X1 信号无效 / 未接收 / 过期", "invalid X1 is not an asserted trigger");
-    check(fields[10].value == "32767 → 50.000000 deg", "camera roll");
-    check(fields[11].value == "-32767 → -80.000000 mm", "camera pitch");
+    check(fields[10].value == "32767 → 53.000000 deg", "camera roll");
+    check(fields[11].value == "-32767 → -85.000000 mm", "camera pitch");
     check(fields[12].value == "8201" && fields[13].value == "1301", "fault endianness");
     check(fields[15].value.find("2.1") == 0 && fields[16].value == "0xABCD", "software identity");
     check(fields[17].value.find("无效") != std::string::npos, "unknown axis must not be zero");
-    check(fields[18].value == "32767 → 70.000000 mm", "FK pitch");
+    check(fields[18].value == "32767 → 75.000000 mm", "FK pitch");
     check(fields[19].offset == "30–62" && fields[19].hex == "A5 00 00 00 …", "preserve reserved bytes");
     check(fields[20].offset == "63" && fields[20].value.find("通过") == 0, "frame checksum");
     rs422::Uplink startup;
     const auto startup_fields = describeUplink(rs422::encode(startup));
-    check(startup_fields[7].value == "未启动 / NOT_STARTED", "FE is normal startup waiting");
-    check(startup_fields[12].value == "0 → 无故障" && startup_fields[14].value == "正常", "startup must be healthy");
-    check(startup_fields[13].value == "0 → 本次网关运行尚无上一条记录", "history zero is no previous record");
+    check(startup_fields[7].value == "未知 / UNKNOWN", "FE is unavailable Core state");
+    check(startup_fields[12].value == "65535 → 未知 / unknown" && startup_fields[14].value == "未知 / unknown", "unknown must not appear healthy or dangerous");
+    check(startup_fields[13].value == "65535 → 未知 / unknown", "unknown history must be explicit");
+    startup.fault = startup.last_fault = 0; startup.severity = 0;
+    const auto healthy_fields = describeUplink(rs422::encode(startup));
+    check(healthy_fields[12].value == "0 → 无故障" && healthy_fields[14].value == "正常", "explicit healthy diagnostics");
+    check(healthy_fields[13].value == "0 → 无历史故障", "Core history zero");
     for (const uint8_t trigger : {0, 1}) {
         auto feedback = startup;
         feedback.brake = trigger;
         feedback.state = 0xff; // Current switch position is independent of sticky emergency state.
         const auto bytes = rs422::encode(feedback);
-        check(bytes[12] == trigger && bytes[11] == 0xff, "handbrake byte offset");
+        check(bytes[12] == trigger && bytes[11] == 0, "handbrake byte offset");
         const auto described = describeUplink(bytes);
         check(described[9].offset == "12" && described[9].value ==
                   (trigger ? "已触发（X1=0）" : "未触发（X1=1）"), "X1 polarity must not be inverted twice");

@@ -316,7 +316,28 @@ def main():
                  max(abs(v) for side in ("left", "right")
                      for v in m["arms"][side]["joint_velocity"]) > .02, 10)
         checking.clear()  # Keep increasing message sequence but freeze the device evidence.
-        state("ERROR", 5)
+        if flight_source == "FLIGHT":
+            returning = state("RELEASING", 5)
+            assert returning["system"]["returning_on_fault"], returning["system"]
+            assert "RS422" in returning["system"]["current_error"], returning["system"]
+            generation = returning["system"]["generation"]
+            # Keep communication stale throughout the local release/home trajectory.
+            # Inspect every state: no transient STANDBY or resumed CONTROL is allowed.
+            def returned_to_error(m):
+                system = m["system"]
+                assert system["state"] in ("RELEASING", "ERROR"), system
+                assert "RS422" in system["current_error"], system
+                if system["state"] == "RELEASING":
+                    assert system["generation"] == generation and system["returning_on_fault"], system
+                    return False
+                actual = m["arms"]["left"]["joint_position"] + m["arms"]["right"]["joint_position"]
+                assert max(abs(a-b) for a,b in zip(actual,home)) <= robot.get("home_position_tolerance", .02), m
+                assert not m["software_lock"], m
+                return True
+            wait_for(returned_to_error, 120, allow_error=True)
+            print("PASS: RS422 loss while moving releases and reaches home before ERROR, without fresh input", flush=True)
+        else:
+            state("ERROR", 5)
         stopped_state = wait_for(lambda m: m["system"]["state"] == "ERROR" and
                                 m["system"].get("settled"), 5, allow_error=True)
         # Stay beyond the old one-second enable/stop deadline. Inspect every update,

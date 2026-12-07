@@ -32,6 +32,9 @@ class EventHandNode(WholeHandPauseNode):
 
     def supervise(self, now=None):
         now = monotonic_us() if now is None else now
+        if not self.photoelectric.status()['write_allowed']:
+            self.command_valid = False
+            return
         if self.feedback_only:
             return
         self._observe_faults(now)

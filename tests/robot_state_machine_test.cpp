@@ -101,6 +101,107 @@ int main() try {
     check(input_lost.request(Operation::start_control, s, 8) == Reply::busy, "reset resumed control");
     finish(input_lost); state(input_lost, "STANDBY");
     check(input_lost.currentError().empty() && !input_lost.lastError().empty(), "recovery error history");
+    // Failed tactile admission returns to standby, without ever entering ERROR.
+    for (const std::string outcome : {"success", "failure", "timeout", "feedback", "emergency", "device"}) {
+        RobotStateMachine r; s = healthy(); r.boot(s, 1); finish(r);
+        r.request(Operation::enter_standby, s, 2); finish(r);
+        r.request(Operation::grasp_wheel, s, 3); auto grasp = r.takeTask();
+        check(bool(grasp), "grasp task absent");
+        s.clear_of_wheel = false;
+        r.graspRejected(grasp->generation+1, s, 4, "stale rejection"); state(r, "GRASPING");
+        r.graspRejected(grasp->generation, s, 5, "Grasp verification failed: empty hand");
+        state(r, "RELEASING");
+        check(r.returningAfterGraspRejection() && !r.returningOnFault() && r.currentError().empty(),
+              "grasp rejection used fault return/error state");
+        auto release = r.takeTask(); check(release && release->job == Job::release, "missing return task");
+        check(r.takeStop() && !r.acceptsControl(), "grasp return left control enabled");
+        check(r.request(Operation::start_control, s, 6) == Reply::busy, "return admitted control");
+        check(r.request(Operation::grasp_wheel, s, 6) == Reply::busy, "return retried grasp");
+        r.done(grasp->generation, s, 6); state(r, "RELEASING");
+        if (outcome == "success") {
+            check(!r.done(release->generation, s, 7), "return completed before clearance/home");
+            r.done(release->generation, healthy(), 8); state(r, "STANDBY");
+            check(!r.returningAfterGraspRejection() && r.currentError().empty() &&
+                  r.lastError().find("empty hand") != std::string::npos, "standby diagnostics incorrect");
+            check(r.request(Operation::grasp_wheel, healthy(), 9) == Reply::accepted, "retry needs reset");
+        } else {
+            if (outcome == "failure") r.failed(release->generation, "home failed");
+            if (outcome == "timeout") r.supervise(s, release->deadline);
+            if (outcome == "feedback") { s.ready = false; r.supervise(s, 7); }
+            if (outcome == "device") { s.fault = "device fault"; r.supervise(s, 7); }
+            if (outcome == "emergency") { s.emergency_latched = true; r.supervise(s, 7); }
+            r.done(release->generation, healthy(), 8);
+            state(r, outcome == "emergency" ? "EMERGENCY_STOP" : "ERROR");
+            check(r.takeStop() && !r.takeTask(), "failed return did not stop");
+        }
+    }
+    // Only confirmed RS422 input faults in active CONTROL initiate one local return.
+    for (bool lease_expiry : {false, true}) for (bool input_recovers : {false, true}) {
+        RobotStateMachine r; following(r); s = healthy();
+        r.request(Operation::start_control, s, 3);
+        s.input_ready = false; s.rs422_input_lost = true;
+        s.settled = s.executor_idle = s.clear_of_wheel = false;
+        r.supervise(s, 4); state(r, "CONTROL");
+        check(!r.takeTask() && !r.takeStop(), "transient input loss started return");
+        s.input_timed_out = lease_expiry;
+        const uint64_t now = lease_expiry ? 5 : 100004;
+        r.supervise(s, now); state(r, "RELEASING");
+        check(r.returningOnFault() && !r.acceptsControl() && r.takeStop(), "fault return gate/stop");
+        const auto task = r.takeTask();
+        check(task && task->job == Job::release, "RS422 fault must reuse release/home worker");
+        const auto cause = r.currentError();
+        check(cause.find("RS422") != std::string::npos, "fault cause missing during return");
+        for (auto op : {Operation::enter_standby, Operation::leave_wheel, Operation::start_control,
+                        Operation::exit_control, Operation::reset_error, Operation::grasp_wheel})
+            check(r.request(op, s, now+1) == Reply::busy, "ordinary request changed fault return");
+        if (input_recovers) { s.input_ready = true; s.rs422_input_lost = s.input_timed_out = false; }
+        r.supervise(s, now+200000);
+        check(r.generation() == task->generation && !r.takeTask() && !r.takeStop(), "return restarted after input change");
+        check(!r.done(task->generation, s, now+200001), "return completed without home evidence");
+        s.settled = s.executor_idle = s.clear_of_wheel = true;
+        check(r.done(task->generation, s, now+200002), "home completion rejected");
+        state(r, "ERROR");
+        check(!r.returningOnFault() && r.takeStop() && r.currentError() == cause && r.lastError() == cause,
+              "home completion cleared communication fault or failed to revoke motion");
+        r.supervise(healthy(), now+200003); state(r, "ERROR");
+        check(r.request(Operation::reset_error, healthy(), now+200004) == Reply::accepted, "explicit reset rejected");
+        finish(r); state(r, "STANDBY");
+        check(r.currentError().empty() && r.lastError() == cause, "reset lost fault history");
+    }
+    // Device faults and emergencies preempt the return, preserving both causes.
+    for (const std::string outcome : {"release", "home", "timeout", "feedback", "authorization", "device", "emergency"}) {
+        RobotStateMachine r; following(r); s = healthy(); r.request(Operation::start_control, s, 3);
+        s.input_ready = false; s.rs422_input_lost = s.input_timed_out = true;
+        r.supervise(s, 4); auto task = r.takeTask(); check(bool(task), "fault return task absent"); r.takeStop();
+        if (outcome == "timeout") r.supervise(s, task->deadline);
+        else if (outcome == "feedback") { s.ready = false; r.supervise(s, 5); }
+        else if (outcome == "authorization") { s.release_authorized = false; r.supervise(s, 5); }
+        else if (outcome == "device") { s.fault = "device failed"; r.supervise(s, 5); }
+        else if (outcome == "emergency") { s.emergency_latched = true; r.supervise(s, 5); }
+        else r.failed(task->generation, outcome + " failed");
+        check(r.takeStop(), "failed return did not stop");
+        check(r.currentError().find("RS422") != std::string::npos && r.currentError().find(';') != std::string::npos,
+              "return failure lost original or secondary cause");
+        r.done(task->generation, healthy(), 6);
+        state(r, outcome == "emergency" ? "EMERGENCY_STOP" : "ERROR");
+        check(!r.acceptsControl() && !r.takeTask(), "late completion restarted motion");
+    }
+    for (const std::string unavailable : {"device", "feedback", "authorization", "emergency"}) {
+        RobotStateMachine r; following(r); s = healthy(); r.request(Operation::start_control, s, 3);
+        s.rs422_input_lost = s.input_timed_out = true; s.input_ready = false;
+        if (unavailable == "device") s.fault = "device fault";
+        if (unavailable == "feedback") s.ready = false;
+        if (unavailable == "authorization") s.release_authorized = false;
+        if (unavailable == "emergency") s.emergency_latched = true;
+        r.supervise(s, 4); state(r, unavailable == "emergency" ? "EMERGENCY_STOP" : "ERROR");
+        check(!r.takeTask(), "unsafe return dispatched");
+    }
+    {
+        RobotStateMachine r; following(r); s = healthy();
+        s.rs422_input_lost = s.input_timed_out = true; s.input_ready = false;
+        r.supervise(s, 1000000); state(r, "FOLLOWING");
+        check(!r.takeTask(), "non-CONTROL communication loss started return");
+    }
     // Faults, timeout and emergency cancel recovery; late completion cannot escape.
     for (const std::string outcome : {"hand", "arm", "timeout", "emergency"}) {
         RobotStateMachine recovery; following(recovery); recovery.fault("original");

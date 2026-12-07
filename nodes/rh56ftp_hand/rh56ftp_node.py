@@ -30,6 +30,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 from tactile import TactileReader
+from photoelectric import PhotoelectricInterlock
 
 
 MAX_JSON_INTEGER = (1 << 53) - 1
@@ -518,6 +519,7 @@ class Rh56FtpNode:
         self._settings_applied: dict[str, tuple[bool, ...]] = {}
         self._angle_applied: dict[str, list[int]] = {}
         self.clock_id = clock_id or _clock_id()
+        self.photoelectric = PhotoelectricInterlock()
         self.session_id = session_id or f"run-{time.time_ns()}-{os.getpid()}"
         self.guard = CommandGuard()
         self.snapshots = {side: Snapshot() for side in SIDES}
@@ -556,6 +558,7 @@ class Rh56FtpNode:
         self.simulated = False
 
     def connect(self) -> None:
+        self.photoelectric.start()
         self.hold_control_error = ""
         self.fault_channels = {side: {} for side in SIDES}
         self._fault_open_sides.clear()
@@ -590,6 +593,7 @@ class Rh56FtpNode:
         self.tactile.start()
 
     def close(self) -> None:
+        self.photoelectric.close()
         self.tactile.close()
         self._settings_applied.clear()
         seen: set[int] = set()
@@ -699,6 +703,8 @@ class Rh56FtpNode:
                                    feedback_timeout_ms=self.feedback_timeout_us / 1000)
 
     def _write_call(self, side: str, phase: str, operation, target_raw: list[int] | None = None) -> None:
+        if not self.photoelectric.status()['write_allowed']:
+            raise RuntimeError('Photoelectric interlock inhibits hand writes')
         started = monotonic_us()
         stats = self.write_stats[side]
         stats["calls"] += 1
@@ -708,6 +714,8 @@ class Rh56FtpNode:
                                host=getattr(self.links[side], "host", None),
                                port=getattr(self.links[side], "port", None),
                                channel_names=CHANNEL_NAMES, target_raw=target_raw)
+            if not self.photoelectric.status()['write_allowed']:
+                raise RuntimeError('Photoelectric interlock inhibits hand writes')
             operation()
         except Exception as exc:
             stats["errors"] += 1
@@ -836,6 +844,9 @@ class Rh56FtpNode:
                                fault_channels=list(self.fault_channels[side]))
 
     def _safe_pose(self, *, force_open: bool = False, now: int | None = None) -> None:
+        if not self.photoelectric.status()['write_allowed']:
+            self.command_valid = False
+            return
         now = monotonic_us() if now is None else now
         if not force_open:
             self._observe_faults(now)
@@ -1002,6 +1013,9 @@ class Rh56FtpNode:
         now = monotonic_us() if now is None else now
         self.command_received += 1
         self.last_received_us = now
+        if not self.photoelectric.status()['write_allowed']:
+            self.command_valid = False
+            return False
         if self.feedback_only:
             self.diag.emit("command_ignored", reason="feedback-only mode", received=self.command_received)
             return False
@@ -1091,6 +1105,9 @@ class Rh56FtpNode:
 
     def supervise(self, now: int | None = None) -> None:
         now = monotonic_us() if now is None else now
+        if not self.photoelectric.status()['write_allowed']:
+            self.command_valid = False
+            return
         if self.feedback_only:
             return
         self._observe_faults(now)
@@ -1138,6 +1155,8 @@ class Rh56FtpNode:
         # concurrent read cannot look like a sample from the future.
         snapshots = dict(self.snapshots)
         now = monotonic_us() if now is None else now
+        photoelectric = self.photoelectric.status()
+        command_valid = self.command_valid and photoelectric['write_allowed']
         self.state_sequence += 1
         hands: dict[str, dict[str, Any]] = {}
         configured_fresh = []
@@ -1151,7 +1170,7 @@ class Rh56FtpNode:
                 if link is not None:
                     configured_fresh.append(measurement_valid)
                 error_codes = measured["error_codes"]
-                status = "ERROR" if any(error_codes) else ("ACTIVE" if self.command_valid else "READY")
+                status = "ERROR" if any(error_codes) else ("ACTIVE" if command_valid else "READY")
                 hand = {
                     "valid": measurement_valid,
                     "status": status,
@@ -1235,7 +1254,8 @@ class Rh56FtpNode:
             # Measurement validity recovers independently of latched motion protection.
             "valid": bool(configured_fresh) and all(configured_fresh),
             "hold_control_error": self.hold_control_error,
-            "command_valid": self.command_valid,
+            "command_valid": command_valid,
+            "photoelectric": photoelectric,
             "feedback_only": self.feedback_only,
             "simulated": self.simulated,
             "hands": hands,
@@ -1763,6 +1783,8 @@ def main(argv: list[str] | None = None, *, simulated: bool = False, transport_fa
     parser.add_argument("--log-format", choices=("text", "json"), default="text",
                         help="日志格式：默认 text 简洁中文；json 保留完整排障上下文")
     parser.add_argument("--feedback-only", action="store_true")
+    parser.add_argument("--photoelectric-system-config", type=Path,
+                        help="读取系统 photoelectric_emergency；急停后锁存禁止所有设备写入")
     args = parser.parse_args(argv)
     settings = {}
     if args.config:
@@ -1875,11 +1897,18 @@ def main(argv: list[str] | None = None, *, simulated: bool = False, transport_fa
                        closing_hold_ms=args.closing_hold_ms, closing_motion_raw=args.closing_motion_raw,
                        log_format=args.log_format)
     node.simulated = simulated
+    if args.photoelectric_system_config:
+        import yaml
+        system = yaml.safe_load(args.photoelectric_system_config.read_text(encoding='utf-8'))
+        node.photoelectric = PhotoelectricInterlock(system.get('photoelectric_emergency', {}),
+                                                  endpoint=args.endpoint, clock_id=node.clock_id)
     if not simulated:
         node.tactile = TactileReader({side: link.tactile_reader()
                                      if link is not None and hasattr(link, "tactile_reader") else None
                                      for side, link in command_links.items()})
     parameters = dict(vars(args))
+    parameters['photoelectric_system_config'] = (str(args.photoelectric_system_config.resolve())
+                                                if args.photoelectric_system_config else None)
     if simulated:
         parameters["simulated"] = True
     parameters.update(config=str(args.config.resolve()) if args.config else None,

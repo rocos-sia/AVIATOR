@@ -1,0 +1,26 @@
+[2026-12-03 09:34:20.227] [aviator] [info] [thread 8298] Simulation model=/home/sia/Documents/GitHub/AVIATOR/models/mjcf/aviator.xml hands=rh56ftp_hand
+[2026-12-03 09:34:20.228] [aviator] [info] [thread 8313] READY simulation session=run-1796261660227221-8298-2 service=tcp://127.0.0.1:45485
+[2026-12-03 09:34:24.196] [aviator] [info] [thread 8316] Impedance request profile=following mono_us=433898375 trajectory_id=3 tick=2172 target_rad=[-0.22707543488542536,1.8238690683340748,-1.6106418403896436,1.6795487084483534,0.297459114738422,0.04849895366419051,-0.08325983893641088,0.22695344113770452,1.802733228745909,1.4403533359980571,1.6007376633189916,-0.22448326505112726,0.08127797629804655,-0.38895614050048233] wheel_angle_rad=0 wheel_displacement_m=-0.08
+[2026-12-03 09:34:24.196] [aviator] [info] [thread 8316] Joint stiffness update profile=following values=[500.0,500.0,500.0,500.0,200.0,200.0,200.0]
+[2026-12-03 09:34:24.263] [aviator] [info] [thread 8316] Impedance request profile=default mono_us=433965215 trajectory_id=4 tick=2 target_rad=[-0.22633883125858187,1.8232980359158315,-1.6114402326938924,1.6817584907371548,0.2956681246132775,0.04568139531955491,-0.0876327728398691,0.2254636383084642,1.802458509551562,1.4419166877623848,1.6040417279168273,-0.22195990188057832,0.07764924816299322,-0.3824996384305948] wheel_angle_rad=-0.00021889209921957902 wheel_displacement_m=-0.07980367047596189
+[2026-12-03 09:34:24.263] [aviator] [info] [thread 8316] Joint stiffness update profile=default values=[500.0,500.0,500.0,500.0,200.0,200.0,200.0]
+[2026-12-03 09:34:24.320] [aviator] [info] [thread 8316] Servo joint takeover from held joints to absolute angle_rad=-0.00021889209921957902 displacement_m=-0.07980367047596187
+[2026-12-03 09:34:24.385] [aviator] [info] [thread 8316] Servo joint takeover complete angle_rad=-0.00021889209921957902 displacement_m=-0.07980367047596187
+[2026-12-03 09:34:25.319] [aviator] [info] [thread 8316] Servo timing trajectory=6 steps=1000 plan_mean_us=23.904 plan_max_us=103 input_age_ms=5.842
+[2026-12-03 09:34:26.319] [aviator] [info] [thread 8316] Servo timing trajectory=6 steps=1000 plan_mean_us=31.286 plan_max_us=75 input_age_ms=23.08
+[2026-12-03 09:34:27.319] [aviator] [info] [thread 8316] Servo timing trajectory=6 steps=1000 plan_mean_us=32.13 plan_max_us=93 input_age_ms=20.764
+[2026-12-03 09:34:28.319] [aviator] [info] [thread 8316] Servo timing trajectory=6 steps=1000 plan_mean_us=29.552 plan_max_us=82 input_age_ms=17.134
+[2026-12-03 09:34:29.320] [aviator] [info] [thread 8316] Servo timing trajectory=6 steps=1001 plan_mean_us=27.14985014985015 plan_max_us=85 input_age_ms=11.716
+[2026-12-03 09:34:30.320] [aviator] [info] [thread 8316] Servo timing trajectory=6 steps=1000 plan_mean_us=28.782 plan_max_us=86 input_age_ms=9.896
+[2026-12-03 09:34:31.320] [aviator] [info] [thread 8316] Servo timing trajectory=6 steps=1000 plan_mean_us=28.728 plan_max_us=78 input_age_ms=7.389
+[2026-12-03 09:34:32.321] [aviator] [info] [thread 8316] Servo timing trajectory=6 steps=1001 plan_mean_us=28.165834165834166 plan_max_us=88 input_age_ms=6.484
+[2026-12-03 09:34:33.321] [aviator] [info] [thread 8316] Servo timing trajectory=6 steps=996 plan_mean_us=28.697791164658636 plan_max_us=94 input_age_ms=20.138
+[2026-12-03 09:34:34.321] [aviator] [info] [thread 8316] Servo timing trajectory=6 steps=1000 plan_mean_us=31.876 plan_max_us=82 input_age_ms=17.531
+[2026-12-03 09:34:35.322] [aviator] [info] [thread 8316] Servo timing trajectory=6 steps=1001 plan_mean_us=32.896103896103895 plan_max_us=84 input_age_ms=9.701
+[2026-12-03 09:34:36.322] [aviator] [info] [thread 8316] Servo timing trajectory=6 steps=1000 plan_mean_us=30.687 plan_max_us=104 input_age_ms=7.566
+[2026-12-03 09:34:37.323] [aviator] [info] [thread 8316] Servo timing trajectory=6 steps=999 plan_mean_us=32.86286286286286 plan_max_us=106 input_age_ms=25.852
+[2026-12-03 09:34:38.323] [aviator] [info] [thread 8316] Servo timing trajectory=6 steps=1000 plan_mean_us=28.953 plan_max_us=100 input_age_ms=18.627
+[2026-12-03 09:34:38.951] [aviator] [info] [thread 8316] Impedance request profile=following mono_us=448653464 trajectory_id=6 tick=14614 target_rad=[-0.2264917454579773,1.824009542096426,-1.6106401325343966,1.6804146011508077,0.29775229307429113,0.04827914844981534,-0.08356509728401458,0.22622867661451768,1.8034665127468044,1.4409204722620188,1.6014556042876587,-0.22501358624479012,0.08136193909369374,-0.3882504085357] wheel_angle_rad=-0.0002189057627541369 wheel_displacement_m=-0.07980367047596187
+[2026-12-03 09:34:38.951] [aviator] [info] [thread 8316] Joint stiffness update profile=following values=[500.0,500.0,500.0,500.0,200.0,200.0,200.0]
+[2026-12-03 09:34:39.012] [aviator] [info] [thread 8316] Impedance request profile=default mono_us=448714318 trajectory_id=7 tick=2 target_rad=[-0.2265981524383054,1.8240348655463858,-1.6107149458001055,1.6806666863156439,0.29847124655353446,0.04804446694645033,-0.08405564695645773,0.22620393359699642,1.8035241080500997,1.440686725000046,1.6012387702579896,-0.22430199563066042,0.08160339831483418,-0.3886117465669744] wheel_angle_rad=-0.0010004134299191664 wheel_displacement_m=-0.07979537171026478
+[2026-12-03 09:34:39.012] [aviator] [info] [thread 8316] Joint stiffness update profile=default values=[500.0,500.0,500.0,500.0,200.0,200.0,200.0]

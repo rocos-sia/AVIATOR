@@ -147,7 +147,9 @@ function renderOverview() {
   text('connection', online ? '监控服务在线' : '监控服务不可用');
   $('connection').className = `badge ${online ? 'FRESH' : 'STALE'}`;
   text('notice', !online ? '连接中断 · 保留画面为旧快照' :
-    stateOf(overview?.system) === 'SOURCE_CONFLICT' ? '整机来源冲突，请核对部署' : '消息新鲜度与硬件状态分别判定');
+    stateOf(overview?.system) === 'SOURCE_CONFLICT' ? '整机来源冲突，请核对部署' :
+    sys?.returning_on_fault ? 'RS422 通信故障，正在松手回 home；完成后进入 ERROR' :
+    sys?.returning_after_grasp_rejection ? '未确认抓握成功，正在张手回 home；完成后进入 STANDBY' : '消息新鲜度与硬件状态分别判定');
   renderLights(); renderDevices();
   const yg = overview?.yoke_observation, y = live(yg) ? yg.current : null;
   badge($('yoke-state'),stateOf(yg));

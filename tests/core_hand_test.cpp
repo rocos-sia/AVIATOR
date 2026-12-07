@@ -632,6 +632,12 @@ int main(int argc, char** argv) {
             check(hand.complete(now + 20002), "release did not finish after writes and open feedback");
         }
         // SDK delivery is an acknowledged event, with stable retry identity.
+        {
+            auto hand = create(); hand.request(true, now);
+            check(hand.command(now, now, session).has_value(), "missing streaming grasp");
+            hand.emergencyStop(); hand.revoke();
+            check(!hand.command(now + 20000, now + 20000, session), "emergency streamed a command");
+        }
         std::ofstream(path) << "xcore_sdk_hand: {enabled: true}\ncore_hand:\n  enabled: true\n"
             "  close: {left: [0.5,0,0,0,0,0], right: [0.5,0,0,0,0,0]}\n";
         {
@@ -662,6 +668,10 @@ int main(int argc, char** argv) {
             revoked.body["accepted_command"]["control_epoch"] = revoke.body["control_epoch"];
             event.receive(revoked, now + 2040001, session);
             check(!event.command(now + 2060000, now + 2060000, session), "acknowledged revoke kept publishing");
+            event.request(true, now + 2080000);
+            event.emergencyStop();
+            event.revoke(); // shutdown / a later normal revoke cannot reopen the hand
+            check(!event.command(now + 2100000, now + 2100000, session), "emergency sent event invalidation");
             auto missing_ack = create(); missing_ack.request(true, now);
             check(missing_ack.command(now, now, session).has_value(), "event missing first command");
             check(!missing_ack.command(now + 6000000, now + 6000000, session), "event retries unbounded");

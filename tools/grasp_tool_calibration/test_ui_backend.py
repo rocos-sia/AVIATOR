@@ -102,7 +102,7 @@ class CalibrationControllerTests(unittest.TestCase):
                      posture=str(app.ROOT / "config/posture.json"))
         robot_path = self.directory / "robot.yaml"
         robot_path.write_text(yaml.safe_dump(robot))
-        for name in ("system.yaml", "camera.yaml", "rh56ftp_hand.yaml"):
+        for name in ("system.yaml", "camera.yaml", "rh56ftp_hand.yaml", "photoelectric.yaml"):
             (self.directory / name).write_bytes((app.ROOT / "config" / name).read_bytes())
         helper = self.directory / "fake-native"
         helper.write_text("#! unused test fixture\n")
@@ -111,6 +111,8 @@ class CalibrationControllerTests(unittest.TestCase):
                                        system_config=self.directory / "system.yaml",
                                        camera_config=self.directory / "camera.yaml",
                                        hand_config=self.directory / "rh56ftp_hand.yaml",
+                                       photoelectric_config=self.directory / "photoelectric.yaml",
+                                       photoelectric_helper=helper,
                                        session_helper=helper, hand_python=helper, log_dir=self.directory / "logs",
                                        camera_id="cockpit", lease_timeout=10)
         self.events = []
@@ -289,14 +291,78 @@ class CalibrationControllerTests(unittest.TestCase):
                     self.assertEqual(starts, [])
                     hand_starts = [c for c in nodes.call_args_list if c.args[0] == "hand"]
                     self.assertEqual(len(hand_starts), int(enabled and (left or right)))
-                    self.assertEqual(preflight.call_count, len(hand_starts))
+                    self.assertEqual(preflight.call_count, 2 * len(hand_starts))
+                    order = [c.args[0] for c in nodes.call_args_list]
+                    self.assertEqual("photoelectric" in order, bool(hand_starts))
                     if hand_starts:
                         command = hand_starts[0].args[1]
                         self.assertTrue(command[2].endswith("rh56ftp_hand/launch.py"))
                         self.assertIn(str(self.options.hand_config), command)
-                        preflight.assert_called_once_with([*command, "--check-config"], check=True)
+                        preflight.assert_any_call([*command, "--check-config"], check=True)
+                        self.assertLess(order.index("bus"), order.index("photoelectric"))
+                        self.assertLess(order.index("photoelectric"), order.index("hand"))
                     self.controller.link.wait_ready.assert_not_called()
                     self.action("stop")
+
+    def test_manual_and_fake_hand_start_optical_only_when_interlock_enabled(self):
+        self.options.bus_helper = self.options.session_helper
+        self.options.fake_hand = True
+        for enabled in (True, False):
+            with self.subTest(enabled=enabled):
+                system = yaml.safe_load(self.options.system_config.read_bytes())
+                system["photoelectric_emergency"]["enabled"] = enabled
+                self.options.system_config.write_text(yaml.safe_dump(system))
+                native = FakeNative(self.grasp, self.events)
+                with patch.object(self.options, "dry_run", False), \
+                        patch.object(self.controller.nodes, "start") as nodes, \
+                        patch.object(app.subprocess, "run") as preflight, \
+                        patch.object(self.controller, "native_factory", return_value=native), \
+                        patch.object(self.controller, "link_factory", return_value=app.DemoLink(
+                            {s: [.5, 1, 1, 1, 1, 1] for s in ("left", "right")},
+                            {s: [.5, 0, 0, 0, 0, 0] for s in ("left", "right")}, "cockpit")):
+                    status = self.action("prepare", wheel_source="manual")
+                    self.assertTrue(status["prepared"], status["error"])
+                    order = [c.args[0] for c in nodes.call_args_list]
+                    self.assertEqual(order, ["bus", "photoelectric", "hand"] if enabled else ["bus", "hand"])
+                    self.assertIn("--fake-hand", nodes.call_args_list[-1].args[1])
+                    self.assertEqual(preflight.call_count, 2 if enabled else 1)
+                    if enabled:
+                        optical = nodes.call_args_list[1].args[1]
+                        preflight.assert_any_call([*optical, "--check-config"], check=True)
+                    self.action("stop")
+
+    def test_bad_optical_config_fails_before_process_or_arm_connection(self):
+        self.options.bus_helper = self.options.session_helper
+        original = self.options.photoelectric_config.read_bytes()
+        for failure in ("missing", "publisher", "endpoint", "preflight"):
+            with self.subTest(failure=failure):
+                self.options.photoelectric_config.write_bytes(original)
+                if failure == "missing":
+                    self.options.photoelectric_config.unlink()
+                elif failure in ("publisher", "endpoint"):
+                    config = yaml.safe_load(original)
+                    config["publisher_id" if failure == "publisher" else "publish_endpoint"] = "wrong"
+                    self.options.photoelectric_config.write_text(yaml.safe_dump(config))
+                def preflight(command, **kwargs):
+                    if failure == "preflight" and command[0] == str(self.options.photoelectric_helper):
+                        raise app.subprocess.CalledProcessError(2, command)
+                with patch.object(self.options, "dry_run", False), \
+                        patch.object(self.controller.nodes, "start") as nodes, \
+                        patch.object(app.subprocess, "run", side_effect=preflight), \
+                        patch.object(self.controller, "native_factory") as native:
+                    status = self.action("prepare", wheel_source="manual")
+                    self.assertFalse(status["prepared"])
+                    self.assertTrue(status["error"])
+                    nodes.assert_not_called()
+                    native.assert_not_called()
+
+    def test_optical_process_exit_cleans_session(self):
+        native = self.prepare()
+        with patch.object(self.controller.nodes, "snapshot", return_value=[dict(
+                name="photoelectric", running=False, log_path="optical.log")]):
+            status = self.wait_for(lambda s: not s["prepared"])
+        self.assertIn("photoelectric 节点已退出", status["error"])
+        self.assertTrue(native.closed)
 
     def test_manual_sampling_keeps_core_coordinates_and_recovers_tool(self):
         native = self.prepare()

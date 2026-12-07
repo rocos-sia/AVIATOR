@@ -125,6 +125,11 @@ void HandControl::revoke() {
     }
     active_ = false; // Protective revocation is not itself a new device fault.
 }
+void HandControl::emergencyStop() {
+    emergency_stopped_ = true;
+    revoke();
+    revoking_ = false;
+}
 void HandControl::fail(const std::string& reason) {
     revoke();
     error_ = reason;
@@ -351,6 +356,7 @@ bool HandControl::waitExpired(uint64_t now) const {
            now >= completion_started_ && now - completion_started_ >= timeout_;
 }
 std::optional<Message> HandControl::command(uint64_t now, uint64_t heartbeat, const std::string& session) {
+    if (emergency_stopped_) return {};
     if (!enabled_ || (!active_ && !revoking_)) return {};
     if (!revoking_) {
         if (!heartbeat) fail("Core heartbeat missing");

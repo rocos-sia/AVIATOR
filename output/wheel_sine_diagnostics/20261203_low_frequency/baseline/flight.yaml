@@ -1,0 +1,31 @@
+buttons:
+- enter_standby
+- grasp_wheel
+- start_control
+- exit_control
+- leave_wheel
+- reset_error
+- none
+- none
+- none
+- none
+- none
+core_session: ''
+device: auto
+input_timeout_ms: 100
+invert_pitch: false
+invert_roll: false
+keyboard:
+  pitch_max_mm: 70.0
+  pitch_min_mm: -80.0
+  pitch_speed_mm_s: 75.0
+  roll_limit_deg: 50.0
+  roll_speed_deg_s: 50.0
+lock_file: /tmp/wheel-sine-diagnosis-s3p8zb36/gateway.lock
+pitch_axis: 1
+publish: tcp://127.0.0.1:60075
+roll_axis: 0
+service: tcp://127.0.0.1:44123
+service_timeout_ms: 1000
+source: joystick
+subscribe: tcp://127.0.0.1:38789

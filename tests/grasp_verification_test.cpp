@@ -115,6 +115,7 @@ int main() try {
             v.observe(m, t, true, {}); check(!v.done(), "empty hand admitted");
         }
         v.poll(start + 3000000); check(!v.failure().empty(), "missing grasp timeout");
+        check(v.contactNotConfirmed(), "fresh healthy empty grasp must allow local return");
         check(v.failure().find(std::string(side) == "both" ? "left" : side) != std::string::npos, "missing side reason");
     }
     // Malformed/unsupported/missing/stale/future/restamped data fail closed.
@@ -144,6 +145,22 @@ int main() try {
             check(!v.done(), "bad sample admitted");
         }
         v.poll(start + 3000000); check(!v.failure().empty(), "invalid data did not fail");
+        check(v.contactNotConfirmed() == (kind == 9),
+              "only valid insufficient contact may be treated as an unsuccessful grasp");
+    }
+    // A previous valid contact sample cannot authorize return after feedback stops.
+    {
+        GraspVerification v; v.begin(start, "lost-feedback");
+        auto m = sample(start + 2000000, 1);
+        m.body["hands"]["left"]["tactile"]["zones"]["palm"] =
+            {{"points", 112}, {"active_points", 0}, {"sum", 0}, {"peak", 0}};
+        v.observe(m, start + 2000000, true, {});
+        v.poll(start + 3000000);
+        check(!v.failure().empty() && !v.contactNotConfirmed(), "stale tactile failure was downgraded to empty grasp");
+        v.begin(start, "unhealthy");
+        v.observe(sample(start + 2900000, 2), start + 2900000, true, {"device fault", ""});
+        v.poll(start + 3000000);
+        check(!v.contactNotConfirmed(), "unhealthy hand failure was downgraded to empty grasp");
     }
     // Alternating hands cannot accumulate independent historical successes.
     GraspVerification alternating; alternating.begin(start, "action");

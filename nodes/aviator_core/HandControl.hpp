@@ -13,6 +13,7 @@ public:
     void beginApproach(uint64_t now);
     void approachProgress(const std::array<double, 2>&, uint64_t now);
     void revoke();
+    void emergencyStop(); // Sticky silence, including event invalidations and shutdown.
     void fail(const std::string& reason);
     void receive(const Message&, uint64_t now, const std::string& core_session);
     std::optional<Message> command(uint64_t now, uint64_t heartbeat, const std::string& session);
@@ -35,6 +36,7 @@ private:
     GraspVerification grasp_verification_;
     bool feedbackFresh(uint64_t now) const;
     bool event_delivery_ = false, delivery_ack_ = false, revoking_ = false;
+    bool emergency_stopped_ = false;
     uint64_t delivery_first_ = 0, delivery_started_ = 0;
     std::string action_id_;
     using Pose = std::array<std::array<double, 6>, 2>; // left, right

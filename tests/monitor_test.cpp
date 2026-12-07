@@ -132,6 +132,32 @@ int main(int argc, char** argv) {
         channel["last_operation"]["request_id"] = nullptr;
         check(ingest_saved()["last_operation"]["execution"]["status"] == "RECEIVED",
               "a later same-code operation does not inherit the previous reply");
+        // Captured standby command: pitch raw 0x0888 is approximately 0 mm,
+        // and must not be rejected by the former +/-1000 position limit.
+        auto& saved_bytes = channel["last_operation"]["raw_bytes"];
+        saved_bytes = nlohmann::json::array();
+        for (unsigned i = 0; i < 32; ++i) saved_bytes.push_back(0);
+        saved_bytes[0] = 235; saved_bytes[1] = 144; saved_bytes[2] = 3;
+        saved_bytes[3] = 16; saved_bytes[6] = 136; saved_bytes[7] = 8; saved_bytes[31] = 163;
+        held = ingest_saved();
+        check(held["last_operation"]["raw_bytes"] == saved_bytes &&
+              held["last_operation"]["execution"]["status"] == "RECEIVED",
+              "real zero-pitch standby frame must remain visible");
+        for (unsigned offset : {4u, 6u}) {
+            for (int raw : {-32768, -32767, -1001, 1001, 32767}) {
+                const unsigned word = static_cast<unsigned>(raw) & 0xffff;
+                saved_bytes[offset] = word & 255; saved_bytes[offset + 1] = word >> 8;
+                unsigned sum = 0;
+                for (unsigned i = 2; i < 31; ++i) sum += saved_bytes[i].get<unsigned>();
+                saved_bytes[31] = sum & 255;
+                held = ingest_saved();
+                check(held["last_operation"].contains("error") == (raw == -32768),
+                      "retained positions must match ICD 1120 signed range and invalid sentinel");
+                if (raw != -32768)
+                    check(held["last_operation"]["raw_bytes"] == saved_bytes,
+                          "valid retained frame bytes must be preserved");
+            }
+        }
         channel["last_operation"]["raw_bytes"][31] = 0;
         held = ingest_saved();
         check(held["last_operation"].contains("error") && held["status"] == "FRESH",

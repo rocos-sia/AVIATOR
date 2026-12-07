@@ -23,7 +23,7 @@ for arg in "$@"; do
             echo '默认二进制目录：源码运行 build/release/bin，安装运行使用安装目录 bin。'
             echo 'Ctrl+C 先停止 Core，再停止其他节点。'
             echo '环境变量: AVIATOR_BIN, CONDA_ROOT, CAMERA_PYTHON, HAND_PYTHON, MONITOR_BIN,'
-            echo '          CAMERA_TIMEOUT_MS (默认200), START_DELAY (默认2秒)'
+            echo '          PHOTOELECTRIC_CONFIG, CAMERA_TIMEOUT_MS (默认200), START_DELAY (默认2秒)'
             exit 0 ;;
         *) echo "未知参数: $arg" >&2; exit 2 ;;
     esac
@@ -51,6 +51,7 @@ CAMERA_TIMEOUT_MS=$((10#$CAMERA_TIMEOUT_MS))
     echo 'CAMERA_TIMEOUT_MS 必须为 20..1000 的整数' >&2; exit 2;
 }
 SYSTEM_CONFIG=config/system.yaml
+PHOTOELECTRIC_CONFIG=${PHOTOELECTRIC_CONFIG:-$ROOT/config/photoelectric.yaml}
 recording_options=()
 if $LOGGER; then recording_options+=(--recording-config config/recording.yaml); fi
 
@@ -191,9 +192,9 @@ if ! $DRY_RUN; then
     for command in setsid flock ps awk sudo google-chrome-stable curl; do
         command -v "$command" >/dev/null || { echo "缺少命令: $command" >&2; exit 1; }
     done
-    executables=("$AVIATOR_BIN/aviator_bus" "$AVIATOR_BIN/manipulator" "$HAND_PYTHON"
+    executables=("$AVIATOR_BIN/aviator_bus" "$AVIATOR_BIN/aviator_photoelectric" "$AVIATOR_BIN/manipulator" "$HAND_PYTHON"
         "$AVIATOR_BIN/aviator_core_camera_servo" "$CAMERA_PYTHON" "$MONITOR_BIN")
-    files=("$SYSTEM_CONFIG" config/robot.yaml config/camera.yaml config/monitor.yaml
+    files=("$SYSTEM_CONFIG" "$PHOTOELECTRIC_CONFIG" config/robot.yaml config/camera.yaml config/monitor.yaml
         config/rh56ftp_hand.yaml "$HAND_LAUNCHER" nodes/camera/main.py)
     if $LOGGER; then
         executables+=("$AVIATOR_BIN/aviator_logger")
@@ -205,6 +206,7 @@ if ! $DRY_RUN; then
     for file in "${files[@]}"; do
         [[ -r $file ]] || { echo "文件不可读: $file" >&2; exit 1; }
     done
+    "$AVIATOR_BIN/aviator_photoelectric" --config "$PHOTOELECTRIC_CONFIG" --check-config
     "$HAND_PYTHON" "$HAND_LAUNCHER" --system-config "$SYSTEM_CONFIG" "${hand_options[@]}" --check-config
     # Share the normal launcher's lock to exclude concurrent Core owners.
     exec 9>"${XDG_RUNTIME_DIR:-/tmp}/aviator-start-${UID}.lock"
@@ -225,6 +227,7 @@ else
 fi
 
 start bus "$AVIATOR_BIN/aviator_bus" --config "$SYSTEM_CONFIG"
+start photoelectric "$AVIATOR_BIN/aviator_photoelectric" --config "$PHOTOELECTRIC_CONFIG"
 start manipulator sudo -S -p '' "$AVIATOR_BIN/manipulator" --config "$SYSTEM_CONFIG"
 start hand "$HAND_PYTHON" "$HAND_LAUNCHER" --system-config "$SYSTEM_CONFIG" "${hand_options[@]}"
 if $LOGGER; then

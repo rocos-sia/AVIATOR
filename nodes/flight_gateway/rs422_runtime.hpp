@@ -19,7 +19,8 @@ class CameraTelemetry {
     uint64_t sample_ = 0;
     int16_t roll_ = rs422::invalid_position, pitch_ = rs422::invalid_position;
 };
-// Live X1 measurement, independent of Core freshness and its sticky emergency state.
+// X1 reporting only: debounce invalid notifications for 500 ms. Core emergency
+// handling remains independent and never uses this held telemetry value.
 class PhotoelectricTelemetry {
   public:
     explicit PhotoelectricTelemetry(std::string clock, std::string publisher = "aviator_photoelectric");
@@ -29,6 +30,7 @@ class PhotoelectricTelemetry {
     std::string publisher_;
     aviator::InputGuard guard_;
     uint64_t sample_ = 0;
+    std::optional<uint64_t> invalid_since_;
     int value_ = -1;
     uint8_t brake_ = rs422::unknown;
 };

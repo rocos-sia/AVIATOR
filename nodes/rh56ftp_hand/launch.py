@@ -5,11 +5,13 @@ import inspect
 from pathlib import Path
 
 import yaml
+from photoelectric import PhotoelectricInterlock
 
 
 def node_options(system_file, hand_file=None, fake=None):
     system_file = Path(system_file).resolve()
     system = yaml.safe_load(system_file.read_text())
+    PhotoelectricInterlock(system.get('photoelectric_emergency', {}))  # validate during --check-config too
     if system.get('xcore_sdk_hand', {}).get('enabled', False):
         raise ValueError('Modbus 手节点要求 xcore_sdk_hand.enabled=false（Core 必须持续发送命令）')
     section = system.get('rh56ftp_hand', {})
@@ -23,6 +25,7 @@ def node_options(system_file, hand_file=None, fake=None):
         raise ValueError('core_hand.feedback_timeout_ms 必须为 200..1000，避免 Core 禁用手控制')
     args = ['--config', str(hand_file), '--endpoint', system['bus']['subscribe'],
             '--state-endpoint', system['bus']['publish'],
+            '--photoelectric-system-config', str(system_file),
             '--publisher-id', core.get('publisher_id', 'rh56ftp_hand')]
     # The standalone Modbus node disables a side through its host, not SDK flags.
     for side in ('left', 'right'):

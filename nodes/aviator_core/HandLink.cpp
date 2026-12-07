@@ -51,8 +51,17 @@ void HandLink::stop() {
 }
 void HandLink::allow(bool allowed) {
     std::lock_guard<std::mutex> lock(mutex_);
+    if (allowed && emergency_stopped_) throw MotionCancelled();
     allowed_ = allowed;
     if (!allowed) { control_.revoke(); ++version_; }
+    changed_.notify_all();
+}
+void HandLink::emergencyStop() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    emergency_stopped_ = true;
+    allowed_ = false;
+    control_.emergencyStop();
+    ++version_;
     changed_.notify_all();
 }
 uint64_t HandLink::request(bool close) {
@@ -123,6 +132,10 @@ void HandLink::verifyGrasp(uint64_t version, const std::atomic<bool>* cancel) {
             throw std::runtime_error("Grasp verification interrupted: hand target/connection unavailable");
         verification.poll(monotonic_us());
         if (const auto error = verification.failure(); !error.empty()) {
+            if (verification.contactNotConfirmed()) {
+                Logger::warn("{}; requesting release and return to STANDBY", error);
+                throw GraspNotConfirmed(error);
+            }
             Logger::error("{}", error);
             throw std::runtime_error(error); // Propagate to managed task failure, never a hand warning.
         }

@@ -1,0 +1,41 @@
+[2026-12-03 09:34:15.143] [aviator] [info] [thread 8299] Configuration: /tmp/wheel-sine-wrist200-yuzwqwt6/flight.yaml
+[2026-12-03 09:34:15.143] [aviator] [info] [thread 8299] STARTED input=joystick source=JOYSTICK session=run-1796261655143231-8299-1 clock=sia-NUC12WSKi7-10f57d98-9061-49a1-8085-d0db9f04cbb5 feedback=WAITING
+[2026-12-03 09:34:15.143] [aviator] [info] [thread 8299] 
+  +--- AVIATOR / flight_gateway ------------------------------------------------
+  | Config         /tmp/wheel-sine-wrist200-yuzwqwt6/flight.yaml
+  | Input          joystick
+  | Device         auto
+  | PUB connect    tcp://127.0.0.1:53241
+  | PUB topics     flight.command (50 Hz); record.service.request / record.service.reply
+  | SUB connect    tcp://127.0.0.1:60871
+  | SUB topics     flight.state
+  | Feedback       Waiting for valid Core publisher status; no session pinning
+  | Session        run-1796261655143231-8299-1
+  | Transport      Async connect; bus connectivity is not yet confirmed.
+  | Exit           Ctrl+C
+  +--------------------------------------------------------------------------
+
+
+[2026-12-03 09:34:15.143] [aviator] [info] [thread 8299] Service DEALER connect=tcp://127.0.0.1:60519 timeout_ms=1000
+[2026-12-03 09:34:20.337] [aviator] [info] [thread 8299] Received aviator_core startup marker=run-1796261655150154-8300-1
+[2026-12-03 09:34:20.337] [aviator] [info] [thread 8299] feedback=INITIALIZING
+[2026-12-03 09:34:20.358] [aviator] [info] [thread 8299] feedback=READY
+[2026-12-03 09:34:20.358] [aviator] [info] [thread 8299] service_ready=1
+[2026-12-03 09:34:20.379] [aviator] [info] [thread 8299] button=1 operation=enter_standby request_id="c86e0e09-efbf-46ab-87e1-e361da8d1ffd" QUEUED
+[2026-12-03 09:34:20.384] [aviator] [info] [thread 8299] service reply={"client_id":"flight_gateway","client_session_id":"run-1796261655143231-8299-1","error_code":0,"msg_type":"ServiceReply","request_id":"c86e0e09-efbf-46ab-87e1-e361da8d1ffd","result":{"expected_clock_id":"sia-NUC12WSKi7-10f57d98-9061-49a1-8085-d0db9f04cbb5","generation":2,"reason":"ACCEPTED","state":"HOMING"},"server_id":"aviator_core","server_session_id":"run-1796261655150154-8300-1","status":"ACCEPTED","timestamp":1796261660383835,"version":"1.0"}
+[2026-12-03 09:34:20.400] [aviator] [info] [thread 8299] feedback=HOMING
+[2026-12-03 09:34:21.930] [aviator] [info] [thread 8299] feedback=STANDBY
+[2026-12-03 09:34:21.951] [aviator] [info] [thread 8299] button=2 operation=grasp_wheel request_id="c999614b-91ed-4d4c-93d8-94c66bee4125" QUEUED
+[2026-12-03 09:34:21.954] [aviator] [info] [thread 8299] service reply={"client_id":"flight_gateway","client_session_id":"run-1796261655143231-8299-1","error_code":0,"msg_type":"ServiceReply","request_id":"c999614b-91ed-4d4c-93d8-94c66bee4125","result":{"expected_clock_id":"sia-NUC12WSKi7-10f57d98-9061-49a1-8085-d0db9f04cbb5","generation":3,"reason":"ACCEPTED","state":"GRASPING"},"server_id":"aviator_core","server_session_id":"run-1796261655150154-8300-1","status":"ACCEPTED","timestamp":1796261661954555,"version":"1.0"}
+[2026-12-03 09:34:21.972] [aviator] [info] [thread 8299] feedback=GRASPING
+[2026-12-03 09:34:24.239] [aviator] [info] [thread 8299] feedback=FOLLOWING
+[2026-12-03 09:34:24.260] [aviator] [info] [thread 8299] button=3 operation=start_control request_id="2eb9699d-5636-4a8b-b2dc-4de7785b00d1" QUEUED
+[2026-12-03 09:34:24.262] [aviator] [info] [thread 8299] service reply={"client_id":"flight_gateway","client_session_id":"run-1796261655143231-8299-1","error_code":0,"msg_type":"ServiceReply","request_id":"2eb9699d-5636-4a8b-b2dc-4de7785b00d1","result":{"expected_clock_id":"sia-NUC12WSKi7-10f57d98-9061-49a1-8085-d0db9f04cbb5","generation":4,"reason":"COMPLETED","state":"CONTROL"},"server_id":"aviator_core","server_session_id":"run-1796261655150154-8300-1","status":"COMPLETED","timestamp":1796261664262438,"version":"1.0"}
+[2026-12-03 09:34:24.281] [aviator] [info] [thread 8299] feedback=CONTROL
+[2026-12-03 09:34:38.924] [aviator] [info] [thread 8299] button=4 operation=exit_control request_id="2f388315-79d6-4ae6-9e90-4ae995486b6a" QUEUED
+[2026-12-03 09:34:38.929] [aviator] [info] [thread 8299] service reply={"client_id":"flight_gateway","client_session_id":"run-1796261655143231-8299-1","error_code":0,"msg_type":"ServiceReply","request_id":"2f388315-79d6-4ae6-9e90-4ae995486b6a","result":{"expected_clock_id":"sia-NUC12WSKi7-10f57d98-9061-49a1-8085-d0db9f04cbb5","generation":5,"reason":"ACCEPTED","state":"CONTROL"},"server_id":"aviator_core","server_session_id":"run-1796261655150154-8300-1","status":"ACCEPTED","timestamp":1796261678929025,"version":"1.0"}
+[2026-12-03 09:34:38.989] [aviator] [info] [thread 8299] feedback=FOLLOWING
+[2026-12-03 09:34:39.009] [aviator] [info] [thread 8299] button=5 operation=leave_wheel request_id="7df75cd3-b146-41f5-adcd-8ee0d5782514" QUEUED
+[2026-12-03 09:34:39.011] [aviator] [info] [thread 8299] service reply={"client_id":"flight_gateway","client_session_id":"run-1796261655143231-8299-1","error_code":0,"msg_type":"ServiceReply","request_id":"7df75cd3-b146-41f5-adcd-8ee0d5782514","result":{"expected_clock_id":"sia-NUC12WSKi7-10f57d98-9061-49a1-8085-d0db9f04cbb5","generation":6,"reason":"ACCEPTED","state":"RELEASING"},"server_id":"aviator_core","server_session_id":"run-1796261655150154-8300-1","status":"ACCEPTED","timestamp":1796261679010990,"version":"1.0"}
+[2026-12-03 09:34:39.030] [aviator] [info] [thread 8299] feedback=RELEASING
+[2026-12-03 09:34:45.183] [aviator] [info] [thread 8299] feedback=STANDBY

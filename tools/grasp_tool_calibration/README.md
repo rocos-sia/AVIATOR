@@ -312,6 +312,15 @@ T_flange_tool     = inverse(T_aircraft_flange) × T_aircraft_grasp
 `--hand-python` / `HAND_PYTHON` 指定含 PyYAML、pyzmq、pymodbus==3.11.4 的 Python，
 启动前检查依赖，失败时不会连接机械臂。
 
+手节点启用且 `photoelectric_emergency.enabled=true` 时，准备环境会先校验光电配置，
+再按 Bus → 光电采集 → 手节点的顺序启动；退出时先停手节点，再停光电和 Bus。
+光电进程异常退出会触发会话清理。首次有效 X1=1 前手部禁写，X1=0 或输入失效后
+锁存禁写；界面显示等待信号或急停提示，恢复信号后须结束并重新准备环境。
+`--photoelectric-config`（或 `PHOTOELECTRIC_CONFIG`）可指定采集配置，默认位于
+所选 system 配置同目录；`--photoelectric-helper` 可指定采集程序，默认来自 `AVIATOR_BIN`。
+采集配置的总线发布地址和发布者必须匹配 system 配置。光电日志保存在本次会话的
+`photoelectric-*.log`。`--dry-run`、禁用双手或关闭光电联锁时不启动采集节点。
+
 ### 负载与电源切换
 
 UI native 会话连接每台机械臂并确认空闲后，使用与 `nodes/manipulator/rokae_sdk.cpp`

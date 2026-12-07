@@ -16,6 +16,16 @@ import ui_backend
 
 
 class InterpreterTests(unittest.TestCase):
+    def test_optical_config_follows_system_path_and_cli_overrides_environment(self):
+        with patch.dict(os.environ, {"PHOTOELECTRIC_CONFIG": "/tmp/env-optical.yaml", "AVIATOR_BIN": "/tmp/bin"}):
+            self.assertEqual(ui.parse_args([]).photoelectric_config, Path("/tmp/env-optical.yaml"))
+            options = ui.parse_args(["--photoelectric-config", "/tmp/custom.yaml"])
+            self.assertEqual(options.photoelectric_config, Path("/tmp/custom.yaml"))
+            self.assertEqual(options.photoelectric_helper, Path("/tmp/bin/aviator_photoelectric"))
+        with patch.dict(os.environ, {}, clear=True):
+            options = ui.parse_args(["--system-config", "/tmp/selected/system.yaml"])
+            self.assertEqual(options.photoelectric_config, Path("/tmp/selected/photoelectric.yaml"))
+
     def test_wheel_span_override_requires_finite_positive_value(self):
         self.assertIsNone(ui.parse_args([]).max_wheel_displacement_span_mm)
         self.assertEqual(ui.parse_args(["--max-wheel-displacement-span-mm", "4"])

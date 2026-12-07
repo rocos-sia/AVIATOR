@@ -36,6 +36,8 @@ struct SystemStatus {
     uint64_t generation = 0;
     bool accepts_control = false, brake_requested = false;
     fsm::Snapshot conditions;
+    bool returning_on_fault = false;
+    bool returning_after_grasp_rejection = false;
 };
 // Supplied by a trusted same-host runtime; no simulated defaults in managed mode.
 struct ManagedOptions {

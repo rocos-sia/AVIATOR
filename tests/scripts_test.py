@@ -54,7 +54,7 @@ class ScriptsTests(unittest.TestCase):
                 self.assertNotIn('rh56ftp_node.py',text)
                 self.assertNotIn('fake_rh56ftp_hand.py',text)
                 self.assertEqual('--fake-hand' in text,'--fake-hand' in options)
-                if name == 'start_aviator.sh':
+                if name in ('start_aviator.sh', 'start_camera_servo.sh'):
                     order = re.findall(r'^启动 ([^:]+):', text, re.M)
                     self.assertLess(order.index('bus'), order.index('photoelectric'))
                     self.assertLess(order.index('photoelectric'), order.index('manipulator'))

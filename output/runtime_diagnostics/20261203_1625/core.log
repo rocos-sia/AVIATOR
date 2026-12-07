@@ -1,0 +1,655 @@
+[2026-12-03 15:48:53.290] [aviator] [info] [thread 22357] Managed Gateway ROUTER bind=tcp://127.0.0.1:5559 source=flight_gateway (no session authorization)
+[2026-12-03 15:48:53.291] [aviator] [info] [thread 22357] Core grasp camera publisher=camera
+[2026-12-03 15:48:53.292] [aviator] [info] [thread 22357] Core grasp verification config=/opt/aviator/share/aviator/config/inspire_hand.yaml thresholds={"finger_count":2,"finger_points":8,"finger_sum":2000,"freshness_ms":500,"palm_peak":20,"palm_points":0,"palm_sum":0,"stable_ms":600,"timeout_ms":3000}
+[2026-12-03 15:48:53.292] [aviator] [info] [thread 22357] Core hand control: dedicated ZMQ worker (up to 50 Hz; SDK targets stop repeating after ACK)
+[2026-12-03 15:48:53.307] [aviator] [info] [thread 22357] Managed Core session=run-1796284133290480-22357-1
+[2026-12-03 15:48:53.307] [aviator] [info] [thread 22357] Waiting for fresh photoelectric X1=1 before initialization/power-on
+[2026-12-03 15:48:53.318] [aviator] [info] [thread 22357] Core FSM event=Boot state=INIT -> INITIALIZING generation=1 error=
+[2026-12-03 15:48:53.318] [aviator] [info] [thread 22357] system.state=INITIALIZING error=
+[2026-12-03 15:48:53.318] [aviator] [info] [thread 22357] Core FSM task dispatched job=1 generation=1 deadline_us=24719221937
+[2026-12-03 15:48:53.318] [aviator] [info] [thread 22357] Managed Aviator: ENTER_STANDBY | GRASP_WHEEL | START_CONTROL | EXIT_CONTROL | LEAVE_WHEEL | RESET_ERROR
+status | emergency | quit
+[2026-12-03 15:48:53.318] [aviator] [info] [thread 22370] Planning collision checks: disabled
+[2026-12-03 15:48:53.318] [aviator] [info] [thread 22370] Servo: latest target, device Ruckig at 1 ms, no prefill/lookahead
+[2026-12-03 15:48:53.330] [aviator] [info] [thread 22370] Core executor from=UNINITIALIZED to=INITIALIZED
+[2026-12-03 15:48:54.631] [aviator] [info] [thread 22370] Core executor from=INITIALIZED to=ENABLED
+[2026-12-03 15:48:54.631] [aviator] [info] [thread 22357] Core FSM event=Done state=INITIALIZING -> READY generation=1 error=
+[2026-12-03 15:48:54.632] [aviator] [info] [thread 22357] system.state=READY error=
+[2026-12-03 15:49:14.482] [aviator] [info] [thread 22357] Received valid flight_gateway input
+[2026-12-03 15:49:14.482] [aviator] [info] [thread 22357] Managed flight input=valid sample_mono_us=24710383016 timeout_us=100000
+[2026-12-03 15:49:19.757] [aviator] [info] [thread 22357] Core service request_id="35f97412-da92-4fcd-b412-051e3814a5e7" operation="enter_standby" status=UNKNOWN state=READY reason=DISPATCHING
+[2026-12-03 15:49:19.757] [aviator] [info] [thread 22357] Core FSM operation=ENTER_STANDBY reply=ACCEPTED state=HOMING generation=2 ready=true settled=true executor_idle=true clear_of_wheel=true following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 15:49:19.757] [aviator] [info] [thread 22357] Core FSM event=ENTER_STANDBY state=READY -> HOMING generation=2 error=
+[2026-12-03 15:49:19.757] [aviator] [info] [thread 22357] system.state=HOMING error=
+[2026-12-03 15:49:19.757] [aviator] [info] [thread 22357] Core FSM task dispatched job=2 generation=2 deadline_us=24895661422
+[2026-12-03 15:49:19.757] [aviator] [info] [thread 22357] Core service request_id="35f97412-da92-4fcd-b412-051e3814a5e7" operation="enter_standby" status=ACCEPTED state=HOMING reason=ACCEPTED
+[2026-12-03 15:49:19.757] [aviator] [info] [thread 22686] Core executor from=ENABLED to=HOMING
+[2026-12-03 15:49:19.757] [aviator] [info] [thread 22357] Gateway enter_standby ACCEPTED HOMING
+[2026-12-03 15:49:21.939] [aviator] [info] [thread 22686] Core executor from=HOMING to=ENABLED
+[2026-12-03 15:49:21.944] [aviator] [info] [thread 22357] Core FSM event=Done state=HOMING -> STANDBY generation=2 error=
+[2026-12-03 15:49:21.944] [aviator] [info] [thread 22357] system.state=STANDBY error=
+[2026-12-03 15:49:29.446] [aviator] [info] [thread 22357] Core service request_id="974e8f02-574d-4b75-bbab-f3d2bd66a3c8" operation="grasp_wheel" status=UNKNOWN state=STANDBY reason=DISPATCHING
+[2026-12-03 15:49:29.446] [aviator] [info] [thread 22357] Core FSM operation=GRASP_WHEEL reply=ACCEPTED state=GRASPING generation=3 ready=true settled=true executor_idle=true clear_of_wheel=true following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 15:49:29.446] [aviator] [info] [thread 22357] Core FSM event=GRASP_WHEEL state=STANDBY -> GRASPING generation=3 error=
+[2026-12-03 15:49:29.446] [aviator] [info] [thread 22357] system.state=GRASPING error=
+[2026-12-03 15:49:29.446] [aviator] [info] [thread 22357] Core FSM task dispatched job=3 generation=3 deadline_us=24905350292
+[2026-12-03 15:49:29.446] [aviator] [info] [thread 22357] Core service request_id="974e8f02-574d-4b75-bbab-f3d2bd66a3c8" operation="grasp_wheel" status=ACCEPTED state=GRASPING reason=ACCEPTED
+[2026-12-03 15:49:29.446] [aviator] [info] [thread 22728] Core executor from=ENABLED to=APPROACHING
+[2026-12-03 15:49:29.447] [aviator] [info] [thread 22357] Gateway grasp_wheel ACCEPTED GRASPING
+[2026-12-03 15:49:29.724] [aviator] [info] [thread 22728] Grasp camera=cockpit angle=-0.032008092540196584 rad displacement=-0.08737276408280291 m
+[2026-12-03 15:49:31.807] [aviator] [info] [thread 22728] Core executor from=APPROACHING to=APPROACHED
+[2026-12-03 15:49:33.101] [aviator] [info] [thread 22728] Core grasp verification: {"action_id":"d001178c-0903-4240-90fc-0c71248da8e3","hands":{"left":{"contact_fingers":3,"palm":{"active_points":45,"peak":1387,"points":112,"sum":24808},"reason":"","sample_mono_us":24728935316,"sequence":254},"right":{"contact_fingers":3,"palm":{"active_points":44,"peak":1510,"points":112,"sum":30553},"reason":"","sample_mono_us":24728936073,"sequence":254}},"phase":"verified","stable_ms":799,"started_mono_us":24727711860,"thresholds":{"finger_count":2,"finger_points":8,"finger_sum":2000,"freshness_ms":500,"palm_peak":20,"palm_points":0,"palm_sum":0,"stable_ms":600,"timeout_ms":3000},"timeout_ms":3000}
+[2026-12-03 15:49:33.114] [aviator] [info] [thread 22728] Core executor from=APPROACHED to=LOCKED
+[2026-12-03 15:49:33.116] [aviator] [info] [thread 22357] Core FSM task dispatched job=5 generation=4 deadline_us=24759020107
+[2026-12-03 15:49:33.116] [aviator] [info] [thread 22738] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 15:49:33.116] [aviator] [info] [thread 22738] Core impedance target profile=following target_rad=[-0.11563311522947947,1.7163849766614103,-1.6842233917220784,1.808247383386451,0.080349685341879057,0.14393662186149134,-0.26003513955151059,0.12667368175019841,1.7133201921583121,1.3537457150602774,1.7588965328449346,-0.24967121697164263,0.16178588847009398,-0.28725356972436089]
+[2026-12-03 15:49:35.248] [aviator] [info] [thread 22738] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 15:49:35.248] [aviator] [info] [thread 22357] Core FSM event=Done state=GRASPING -> FOLLOWING generation=4 error=
+[2026-12-03 15:49:35.248] [aviator] [info] [thread 22357] system.state=FOLLOWING error=
+[2026-12-03 15:49:44.868] [aviator] [info] [thread 22357] Core service request_id="d3f82d13-8d1d-4a74-aa18-19a0796fe21e" operation="start_control" status=UNKNOWN state=FOLLOWING reason=DISPATCHING
+[2026-12-03 15:49:44.868] [aviator] [info] [thread 22357] Core FSM operation=START_CONTROL reply=COMPLETED state=CONTROL generation=4 ready=true settled=true executor_idle=true clear_of_wheel=false following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 15:49:44.868] [aviator] [info] [thread 22357] Core FSM event=START_CONTROL state=FOLLOWING -> CONTROL generation=4 error=
+[2026-12-03 15:49:44.868] [aviator] [info] [thread 22357] system.state=CONTROL error=
+[2026-12-03 15:49:44.868] [aviator] [info] [thread 22357] Core service request_id="d3f82d13-8d1d-4a74-aa18-19a0796fe21e" operation="start_control" status=COMPLETED state=CONTROL reason=COMPLETED
+[2026-12-03 15:49:44.868] [aviator] [info] [thread 22758] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 15:49:44.868] [aviator] [info] [thread 22357] Gateway start_control COMPLETED CONTROL
+[2026-12-03 15:49:44.868] [aviator] [info] [thread 22758] Core impedance target profile=default target_rad=[-0.11384174764345369,1.715789069709007,-1.6840661872258667,1.8112128213592473,0.07595242218267835,0.16328194843700788,-0.2570966181566221,0.12364763993517995,1.7099397692697842,1.3542572019319783,1.7594344982866579,-0.2645788491340324,0.17506651615544122,-0.28500691922320515]
+[2026-12-03 15:49:46.669] [aviator] [info] [thread 22758] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 15:49:46.696] [aviator] [info] [thread 22357] Core executor from=LOCKED to=SERVO
+[2026-12-03 15:49:47.705] [aviator] [info] [thread 22357] Control timing input_hz=48.6 input_age_ms=13.02 requested_angle_rad=0.00000 reference_angle_rad=0.00000 requested_displacement_m=-0.08000 reference_displacement_m=-0.08000 speed_ratio=1.000
+[2026-12-03 15:49:48.708] [aviator] [info] [thread 22357] Control timing input_hz=42.9 input_age_ms=3.34 requested_angle_rad=0.00000 reference_angle_rad=0.00000 requested_displacement_m=-0.08000 reference_displacement_m=-0.08000 speed_ratio=1.000
+[2026-12-03 15:49:49.712] [aviator] [info] [thread 22357] Control timing input_hz=45.8 input_age_ms=19.89 requested_angle_rad=0.00000 reference_angle_rad=0.00000 requested_displacement_m=-0.08000 reference_displacement_m=-0.08000 speed_ratio=1.000
+[2026-12-03 15:49:49.805] [aviator] [info] [thread 22357] Core service request_id="bd0c80ce-b998-4019-adbb-726c13a4f6f2" operation="exit_control" status=UNKNOWN state=CONTROL reason=DISPATCHING
+[2026-12-03 15:49:49.805] [aviator] [info] [thread 22357] Core FSM operation=EXIT_CONTROL reply=ACCEPTED state=CONTROL generation=5 ready=true settled=false executor_idle=true clear_of_wheel=false following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 15:49:49.805] [aviator] [info] [thread 22357] Core FSM task dispatched job=5 generation=5 deadline_us=24775709593
+[2026-12-03 15:49:49.805] [aviator] [info] [thread 22357] Core service request_id="bd0c80ce-b998-4019-adbb-726c13a4f6f2" operation="exit_control" status=ACCEPTED state=CONTROL reason=ACCEPTED
+[2026-12-03 15:49:49.805] [aviator] [info] [thread 22357] Gateway exit_control ACCEPTED CONTROL
+[2026-12-03 15:49:49.818] [aviator] [info] [thread 22371] Core Servo from=SERVO to=LOCKED reason=
+[2026-12-03 15:49:49.820] [aviator] [info] [thread 22773] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 15:49:49.820] [aviator] [info] [thread 22773] Core impedance target profile=following target_rad=[-0.085675806479021385,1.7152103481979017,-1.6709084017311877,1.8178456233259357,0.051566797021938802,0.15937601091633355,-0.23826171044436295,0.10601874636620087,1.7068961506238693,1.3516600316946812,1.7947643888417391,-0.27482008604208158,0.14331996846833925,-0.27142835318867825]
+[2026-12-03 15:49:51.848] [aviator] [info] [thread 22773] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 15:49:51.851] [aviator] [info] [thread 22357] Core FSM event=Done state=CONTROL -> FOLLOWING generation=5 error=
+[2026-12-03 15:49:51.851] [aviator] [info] [thread 22357] system.state=FOLLOWING error=
+[2026-12-03 15:49:56.850] [aviator] [info] [thread 22357] Core service request_id="eac007a7-626f-4c40-8bde-d08761d9bc1e" operation="leave_wheel" status=UNKNOWN state=FOLLOWING reason=DISPATCHING
+[2026-12-03 15:49:56.850] [aviator] [info] [thread 22357] Core FSM operation=LEAVE_WHEEL reply=ACCEPTED state=RELEASING generation=6 ready=true settled=true executor_idle=true clear_of_wheel=false following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 15:49:56.850] [aviator] [info] [thread 22357] Core FSM event=LEAVE_WHEEL state=FOLLOWING -> RELEASING generation=6 error=
+[2026-12-03 15:49:56.850] [aviator] [info] [thread 22357] system.state=RELEASING error=
+[2026-12-03 15:49:56.850] [aviator] [info] [thread 22357] Core FSM task dispatched job=4 generation=6 deadline_us=24932754541
+[2026-12-03 15:49:56.850] [aviator] [info] [thread 22357] Core service request_id="eac007a7-626f-4c40-8bde-d08761d9bc1e" operation="leave_wheel" status=ACCEPTED state=RELEASING reason=ACCEPTED
+[2026-12-03 15:49:56.850] [aviator] [info] [thread 22787] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 15:49:56.850] [aviator] [info] [thread 22787] Core impedance target profile=default target_rad=[-0.091348156444426426,1.7148838612544892,-1.6710855938618787,1.8228101954846587,0.057590432467189111,0.17010720420510658,-0.23531912434310623,0.10958135568959942,1.7042934017056257,1.3532071441457711,1.7912823362881449,-0.27894793479555496,0.15230631589968613,-0.27014672002506113]
+[2026-12-03 15:49:56.850] [aviator] [info] [thread 22357] Gateway leave_wheel ACCEPTED RELEASING
+[2026-12-03 15:49:58.698] [aviator] [info] [thread 22787] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 15:49:58.698] [aviator] [info] [thread 22787] Core executor from=LOCKED to=RELEASING
+[2026-12-03 15:49:58.912] [aviator] [info] [thread 22787] Core executor from=RELEASING to=ENABLED
+[2026-12-03 15:49:58.912] [aviator] [info] [thread 22787] Core executor from=ENABLED to=HOMING
+[2026-12-03 15:50:01.099] [aviator] [info] [thread 22787] Core executor from=HOMING to=ENABLED
+[2026-12-03 15:50:01.101] [aviator] [info] [thread 22357] Core FSM event=Done state=RELEASING -> STANDBY generation=6 error=
+[2026-12-03 15:50:01.101] [aviator] [info] [thread 22357] system.state=STANDBY error=
+[2026-12-03 15:50:18.237] [aviator] [info] [thread 22357] Core service request_id="610d19cd-3bfb-45c8-ae0d-bd295643a347" operation="grasp_wheel" status=UNKNOWN state=STANDBY reason=DISPATCHING
+[2026-12-03 15:50:18.237] [aviator] [info] [thread 22357] Core FSM operation=GRASP_WHEEL reply=ACCEPTED state=GRASPING generation=7 ready=true settled=true executor_idle=true clear_of_wheel=true following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 15:50:18.237] [aviator] [info] [thread 22357] Core FSM event=GRASP_WHEEL state=STANDBY -> GRASPING generation=7 error=
+[2026-12-03 15:50:18.237] [aviator] [info] [thread 22357] system.state=GRASPING error=
+[2026-12-03 15:50:18.237] [aviator] [info] [thread 22357] Core FSM task dispatched job=3 generation=7 deadline_us=24954141780
+[2026-12-03 15:50:18.238] [aviator] [info] [thread 22357] Core service request_id="610d19cd-3bfb-45c8-ae0d-bd295643a347" operation="grasp_wheel" status=ACCEPTED state=GRASPING reason=ACCEPTED
+[2026-12-03 15:50:18.238] [aviator] [info] [thread 22822] Core executor from=ENABLED to=APPROACHING
+[2026-12-03 15:50:18.238] [aviator] [info] [thread 22357] Gateway grasp_wheel ACCEPTED GRASPING
+[2026-12-03 15:50:18.502] [aviator] [info] [thread 22822] Grasp camera=cockpit angle=-0.028251810600636255 rad displacement=-0.08815313189510723 m
+[2026-12-03 15:50:20.589] [aviator] [info] [thread 22822] Core executor from=APPROACHING to=APPROACHED
+[2026-12-03 15:50:21.521] [aviator] [info] [thread 22822] Core grasp verification: {"action_id":"1df6bacd-1391-4f38-878f-fb28c23d1742","hands":{"left":{"contact_fingers":3,"palm":{"active_points":61,"peak":1136,"points":112,"sum":36791},"reason":"","sample_mono_us":24777361335,"sequence":496},"right":{"contact_fingers":3,"palm":{"active_points":54,"peak":1911,"points":112,"sum":50151},"reason":"","sample_mono_us":24777362607,"sequence":496}},"phase":"verified","stable_ms":799,"started_mono_us":24776493189,"thresholds":{"finger_count":2,"finger_points":8,"finger_sum":2000,"freshness_ms":500,"palm_peak":20,"palm_points":0,"palm_sum":0,"stable_ms":600,"timeout_ms":3000},"timeout_ms":3000}
+[2026-12-03 15:50:21.533] [aviator] [info] [thread 22822] Core executor from=APPROACHED to=LOCKED
+[2026-12-03 15:50:21.536] [aviator] [info] [thread 22357] Core FSM task dispatched job=5 generation=8 deadline_us=24807440801
+[2026-12-03 15:50:21.537] [aviator] [info] [thread 22833] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 15:50:21.537] [aviator] [info] [thread 22833] Core impedance target profile=following target_rad=[-0.11732553400565456,1.7171726301644792,-1.6842977410391853,1.8034931061172483,0.078035282061450592,0.14665201043744364,-0.2585743010347441,0.12948141934818738,1.7119131338281262,1.3538867718650445,1.7572403987700584,-0.25110484744199763,0.16034250668971778,-0.28633259754057622]
+[2026-12-03 15:50:23.727] [aviator] [info] [thread 22833] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 15:50:23.729] [aviator] [info] [thread 22357] Core FSM event=Done state=GRASPING -> FOLLOWING generation=8 error=
+[2026-12-03 15:50:23.729] [aviator] [info] [thread 22357] system.state=FOLLOWING error=
+[2026-12-03 15:51:04.812] [aviator] [info] [thread 22357] Core service request_id="df98a4e9-93ff-41d2-8463-c1bc474fd5b5" operation="start_control" status=UNKNOWN state=FOLLOWING reason=DISPATCHING
+[2026-12-03 15:51:04.812] [aviator] [info] [thread 22357] Core FSM operation=START_CONTROL reply=COMPLETED state=CONTROL generation=8 ready=true settled=true executor_idle=true clear_of_wheel=false following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 15:51:04.812] [aviator] [info] [thread 22357] Core FSM event=START_CONTROL state=FOLLOWING -> CONTROL generation=8 error=
+[2026-12-03 15:51:04.812] [aviator] [info] [thread 22357] system.state=CONTROL error=
+[2026-12-03 15:51:04.812] [aviator] [info] [thread 22893] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 15:51:04.812] [aviator] [info] [thread 22357] Core service request_id="df98a4e9-93ff-41d2-8463-c1bc474fd5b5" operation="start_control" status=COMPLETED state=CONTROL reason=COMPLETED
+[2026-12-03 15:51:04.812] [aviator] [info] [thread 22893] Core impedance target profile=default target_rad=[-0.114054267898442,1.7158799500812061,-1.6853763026925201,1.8084552512085248,0.073416560192704899,0.17210329670534275,-0.25949250439970101,0.12746561425294478,1.7078131685603288,1.3550098112560349,1.7574417613693953,-0.26793922579749441,0.17326888241963775,-0.27884391172337647]
+[2026-12-03 15:51:04.812] [aviator] [info] [thread 22357] Gateway start_control COMPLETED CONTROL
+[2026-12-03 15:51:06.828] [aviator] [info] [thread 22893] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 15:51:06.863] [aviator] [info] [thread 22357] Core executor from=LOCKED to=SERVO
+[2026-12-03 15:51:07.870] [aviator] [info] [thread 22357] Control timing input_hz=49.6 input_age_ms=18.39 requested_angle_rad=0.00000 reference_angle_rad=0.00000 requested_displacement_m=-0.08000 reference_displacement_m=-0.08000 speed_ratio=1.000
+[2026-12-03 15:51:08.014] [aviator] [info] [thread 22357] Core service request_id="b7e8e2ad-79db-4994-9e6a-b7436f8a0cce" operation="exit_control" status=UNKNOWN state=CONTROL reason=DISPATCHING
+[2026-12-03 15:51:08.014] [aviator] [info] [thread 22357] Core FSM operation=EXIT_CONTROL reply=ACCEPTED state=CONTROL generation=9 ready=true settled=false executor_idle=true clear_of_wheel=false following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 15:51:08.014] [aviator] [info] [thread 22357] Core FSM task dispatched job=5 generation=9 deadline_us=24853918705
+[2026-12-03 15:51:08.014] [aviator] [info] [thread 22357] Core service request_id="b7e8e2ad-79db-4994-9e6a-b7436f8a0cce" operation="exit_control" status=ACCEPTED state=CONTROL reason=ACCEPTED
+[2026-12-03 15:51:08.014] [aviator] [info] [thread 22357] Gateway exit_control ACCEPTED CONTROL
+[2026-12-03 15:51:08.027] [aviator] [info] [thread 22371] Core Servo from=SERVO to=LOCKED reason=
+[2026-12-03 15:51:08.029] [aviator] [info] [thread 22905] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 15:51:08.029] [aviator] [info] [thread 22905] Core impedance target profile=following target_rad=[-0.085691486985864179,1.7153647135329984,-1.6710550731678315,1.8178456233259384,0.051653345159010773,0.15938519179634558,-0.23844172330880706,0.10658926840376268,1.7043718550109419,1.3492821232257426,1.7947643888417397,-0.27325416651416939,0.14251681323245033,-0.27431487216407829]
+[2026-12-03 15:51:10.148] [aviator] [info] [thread 22905] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 15:51:10.150] [aviator] [info] [thread 22357] Core FSM event=Done state=CONTROL -> FOLLOWING generation=9 error=
+[2026-12-03 15:51:10.150] [aviator] [info] [thread 22357] system.state=FOLLOWING error=
+[2026-12-03 15:51:18.535] [aviator] [info] [thread 22357] Core service request_id="107307fb-fa11-463a-9147-bfa5c783ac33" operation="leave_wheel" status=UNKNOWN state=FOLLOWING reason=DISPATCHING
+[2026-12-03 15:51:18.535] [aviator] [info] [thread 22357] Core FSM operation=LEAVE_WHEEL reply=ACCEPTED state=RELEASING generation=10 ready=true settled=true executor_idle=true clear_of_wheel=false following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 15:51:18.535] [aviator] [info] [thread 22357] Core FSM event=LEAVE_WHEEL state=FOLLOWING -> RELEASING generation=10 error=
+[2026-12-03 15:51:18.535] [aviator] [info] [thread 22357] system.state=RELEASING error=
+[2026-12-03 15:51:18.535] [aviator] [info] [thread 22357] Core FSM task dispatched job=4 generation=10 deadline_us=25014439622
+[2026-12-03 15:51:18.535] [aviator] [info] [thread 22357] Core service request_id="107307fb-fa11-463a-9147-bfa5c783ac33" operation="leave_wheel" status=ACCEPTED state=RELEASING reason=ACCEPTED
+[2026-12-03 15:51:18.535] [aviator] [info] [thread 22922] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 15:51:18.535] [aviator] [info] [thread 22357] Gateway leave_wheel ACCEPTED RELEASING
+[2026-12-03 15:51:18.535] [aviator] [info] [thread 22922] Core impedance target profile=default target_rad=[-0.088722812241826307,1.7144426420408903,-1.6717662978365029,1.8245553383153768,0.061724510690540919,0.17833820955460358,-0.23627043211609344,0.11139956234482377,1.7009603890223641,1.3513287367341056,1.7902464198873258,-0.28515959824849935,0.15287364910670573,-0.26858038182993099]
+[2026-12-03 15:51:20.528] [aviator] [info] [thread 22922] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 15:51:20.528] [aviator] [info] [thread 22922] Core executor from=LOCKED to=RELEASING
+[2026-12-03 15:51:20.753] [aviator] [info] [thread 22922] Core executor from=RELEASING to=ENABLED
+[2026-12-03 15:51:20.753] [aviator] [info] [thread 22922] Core executor from=ENABLED to=HOMING
+[2026-12-03 15:51:22.940] [aviator] [info] [thread 22922] Core executor from=HOMING to=ENABLED
+[2026-12-03 15:51:22.945] [aviator] [info] [thread 22357] Core FSM event=Done state=RELEASING -> STANDBY generation=10 error=
+[2026-12-03 15:51:22.945] [aviator] [info] [thread 22357] system.state=STANDBY error=
+[2026-12-03 15:51:27.063] [aviator] [info] [thread 22357] Core service request_id="a7da96fe-a250-4654-80e5-044cef147c20" operation="enter_standby" status=UNKNOWN state=STANDBY reason=DISPATCHING
+[2026-12-03 15:51:27.064] [aviator] [info] [thread 22357] Core FSM operation=ENTER_STANDBY reply=COMPLETED state=STANDBY generation=10 ready=true settled=true executor_idle=true clear_of_wheel=true following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 15:51:27.064] [aviator] [info] [thread 22357] Core service request_id="a7da96fe-a250-4654-80e5-044cef147c20" operation="enter_standby" status=COMPLETED state=STANDBY reason=COMPLETED
+[2026-12-03 15:51:27.064] [aviator] [info] [thread 22357] Gateway enter_standby COMPLETED STANDBY
+[2026-12-03 15:51:40.066] [aviator] [info] [thread 22357] Core service request_id="d9204b70-cedb-4607-988b-525f248c3466" operation="grasp_wheel" status=UNKNOWN state=STANDBY reason=DISPATCHING
+[2026-12-03 15:51:40.066] [aviator] [info] [thread 22357] Core FSM operation=GRASP_WHEEL reply=ACCEPTED state=GRASPING generation=11 ready=true settled=true executor_idle=true clear_of_wheel=true following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 15:51:40.066] [aviator] [info] [thread 22357] Core FSM event=GRASP_WHEEL state=STANDBY -> GRASPING generation=11 error=
+[2026-12-03 15:51:40.066] [aviator] [info] [thread 22357] system.state=GRASPING error=
+[2026-12-03 15:51:40.066] [aviator] [info] [thread 22357] Core FSM task dispatched job=3 generation=11 deadline_us=25035970149
+[2026-12-03 15:51:40.066] [aviator] [info] [thread 22357] Core service request_id="d9204b70-cedb-4607-988b-525f248c3466" operation="grasp_wheel" status=ACCEPTED state=GRASPING reason=ACCEPTED
+[2026-12-03 15:51:40.066] [aviator] [info] [thread 22954] Core executor from=ENABLED to=APPROACHING
+[2026-12-03 15:51:40.066] [aviator] [info] [thread 22357] Gateway grasp_wheel ACCEPTED GRASPING
+[2026-12-03 15:51:40.352] [aviator] [info] [thread 22954] Grasp camera=cockpit angle=-0.025983021105419394 rad displacement=-0.09050125071462109 m
+[2026-12-03 15:51:42.438] [aviator] [info] [thread 22954] Core executor from=APPROACHING to=APPROACHED
+[2026-12-03 15:51:43.540] [aviator] [info] [thread 22954] Core grasp verification: {"action_id":"3d4f9e4b-d6d3-47c0-880b-2311f4fce163","hands":{"left":{"contact_fingers":3,"palm":{"active_points":54,"peak":1095,"points":112,"sum":33416},"reason":"","sample_mono_us":24859409834,"sequence":906},"right":{"contact_fingers":3,"palm":{"active_points":49,"peak":1863,"points":112,"sum":45067},"reason":"","sample_mono_us":24859412547,"sequence":906}},"phase":"verified","stable_ms":798,"started_mono_us":24858342673,"thresholds":{"finger_count":2,"finger_points":8,"finger_sum":2000,"freshness_ms":500,"palm_peak":20,"palm_points":0,"palm_sum":0,"stable_ms":600,"timeout_ms":3000},"timeout_ms":3000}
+[2026-12-03 15:51:43.553] [aviator] [info] [thread 22954] Core executor from=APPROACHED to=LOCKED
+[2026-12-03 15:51:43.556] [aviator] [info] [thread 22357] Core FSM task dispatched job=5 generation=12 deadline_us=24889459665
+[2026-12-03 15:51:43.556] [aviator] [info] [thread 22964] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 15:51:43.556] [aviator] [info] [thread 22964] Core impedance target profile=following target_rad=[-0.12413387234425863,1.7171917059994994,-1.68473226518431,1.7938179904059475,0.077002177142889774,0.14932536949745431,-0.2572110193063365,0.13693802128093913,1.711290121847407,1.3553370288111304,1.7494751010340461,-0.25087094490650935,0.16067297883255466,-0.28569706043421389]
+[2026-12-03 15:51:45.758] [aviator] [info] [thread 22964] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 15:51:45.759] [aviator] [info] [thread 22357] Core FSM event=Done state=GRASPING -> FOLLOWING generation=12 error=
+[2026-12-03 15:51:45.759] [aviator] [info] [thread 22357] system.state=FOLLOWING error=
+[2026-12-03 15:51:50.497] [aviator] [info] [thread 22357] Core service request_id="a78d1493-137b-4641-84c6-ec05caa91347" operation="start_control" status=UNKNOWN state=FOLLOWING reason=DISPATCHING
+[2026-12-03 15:51:50.497] [aviator] [info] [thread 22357] Core FSM operation=START_CONTROL reply=COMPLETED state=CONTROL generation=12 ready=true settled=true executor_idle=true clear_of_wheel=false following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 15:51:50.497] [aviator] [info] [thread 22357] Core FSM event=START_CONTROL state=FOLLOWING -> CONTROL generation=12 error=
+[2026-12-03 15:51:50.497] [aviator] [info] [thread 22357] system.state=CONTROL error=
+[2026-12-03 15:51:50.497] [aviator] [info] [thread 22978] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 15:51:50.497] [aviator] [info] [thread 22357] Core service request_id="a78d1493-137b-4641-84c6-ec05caa91347" operation="start_control" status=COMPLETED state=CONTROL reason=COMPLETED
+[2026-12-03 15:51:50.497] [aviator] [info] [thread 22978] Core impedance target profile=default target_rad=[-0.12012567597257741,1.7154177584740227,-1.6859906140611687,1.7988386297754704,0.075252064079209313,0.17671674392490883,-0.25947428837784486,0.13554318157623688,1.7076292107080315,1.3565766288201611,1.7500901584434532,-0.26465075448346459,0.17329548739892764,-0.27916988264080217]
+[2026-12-03 15:51:50.497] [aviator] [info] [thread 22357] Gateway start_control COMPLETED CONTROL
+[2026-12-03 15:51:52.509] [aviator] [info] [thread 22978] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 15:51:52.525] [aviator] [info] [thread 22357] Core executor from=LOCKED to=SERVO
+[2026-12-03 15:51:53.532] [aviator] [info] [thread 22357] Control timing input_hz=47.6 input_age_ms=11.24 requested_angle_rad=0.00000 reference_angle_rad=0.00000 requested_displacement_m=-0.08000 reference_displacement_m=-0.08000 speed_ratio=1.000
+[2026-12-03 15:51:54.539] [aviator] [info] [thread 22357] Control timing input_hz=45.7 input_age_ms=16.97 requested_angle_rad=0.00000 reference_angle_rad=0.00000 requested_displacement_m=-0.08000 reference_displacement_m=-0.08000 speed_ratio=1.000
+[2026-12-03 15:51:54.560] [aviator] [info] [thread 22357] Core service request_id="fd1b2cf0-2324-4e8b-9509-8461aa01c021" operation="exit_control" status=UNKNOWN state=CONTROL reason=DISPATCHING
+[2026-12-03 15:51:54.560] [aviator] [info] [thread 22357] Core FSM operation=EXIT_CONTROL reply=ACCEPTED state=CONTROL generation=13 ready=true settled=false executor_idle=true clear_of_wheel=false following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 15:51:54.560] [aviator] [info] [thread 22357] Core FSM task dispatched job=5 generation=13 deadline_us=24900464598
+[2026-12-03 15:51:54.560] [aviator] [info] [thread 22357] Core service request_id="fd1b2cf0-2324-4e8b-9509-8461aa01c021" operation="exit_control" status=ACCEPTED state=CONTROL reason=ACCEPTED
+[2026-12-03 15:51:54.560] [aviator] [info] [thread 22357] Gateway exit_control ACCEPTED CONTROL
+[2026-12-03 15:51:54.579] [aviator] [info] [thread 22371] Core Servo from=SERVO to=LOCKED reason=
+[2026-12-03 15:51:54.579] [aviator] [info] [thread 22992] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 15:51:54.579] [aviator] [info] [thread 22992] Core impedance target profile=following target_rad=[-0.085669957470801972,1.7151527089418099,-1.670853637364456,1.8178456233259415,0.051534480304471372,0.15937258679977528,-0.23819449506914001,0.10654474193162176,1.7045678867078518,1.3494668552654796,1.7947643888417502,-0.27337587994426904,0.14257903968437158,-0.27409062222527325]
+[2026-12-03 15:51:56.758] [aviator] [info] [thread 22992] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 15:51:56.760] [aviator] [info] [thread 22357] Core FSM event=Done state=CONTROL -> FOLLOWING generation=13 error=
+[2026-12-03 15:51:56.760] [aviator] [info] [thread 22357] system.state=FOLLOWING error=
+[2026-12-03 15:52:00.038] [aviator] [info] [thread 22357] Core service request_id="6128f468-e9bd-47a2-804e-1a02cdfb9e31" operation="leave_wheel" status=UNKNOWN state=FOLLOWING reason=DISPATCHING
+[2026-12-03 15:52:00.039] [aviator] [info] [thread 22357] Core FSM operation=LEAVE_WHEEL reply=ACCEPTED state=RELEASING generation=14 ready=true settled=true executor_idle=true clear_of_wheel=false following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 15:52:00.039] [aviator] [info] [thread 22357] Core FSM event=LEAVE_WHEEL state=FOLLOWING -> RELEASING generation=14 error=
+[2026-12-03 15:52:00.039] [aviator] [info] [thread 22357] system.state=RELEASING error=
+[2026-12-03 15:52:00.039] [aviator] [info] [thread 22357] Core FSM task dispatched job=4 generation=14 deadline_us=25055942945
+[2026-12-03 15:52:00.039] [aviator] [info] [thread 22357] Core service request_id="6128f468-e9bd-47a2-804e-1a02cdfb9e31" operation="leave_wheel" status=ACCEPTED state=RELEASING reason=ACCEPTED
+[2026-12-03 15:52:00.039] [aviator] [info] [thread 23005] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 15:52:00.039] [aviator] [info] [thread 23005] Core impedance target profile=default target_rad=[-0.088300368313912483,1.7146018324950496,-1.6712440253151275,1.824343217534552,0.062319886983839029,0.18252573742103326,-0.23534189437042641,0.11149224035075853,1.7018182597885059,1.3512072166935654,1.7911725607880118,-0.2821424497863268,0.15282043914812593,-0.26952713559745417]
+[2026-12-03 15:52:00.039] [aviator] [info] [thread 22357] Gateway leave_wheel ACCEPTED RELEASING
+[2026-12-03 15:52:01.958] [aviator] [info] [thread 23005] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 15:52:01.958] [aviator] [info] [thread 23005] Core executor from=LOCKED to=RELEASING
+[2026-12-03 15:52:02.214] [aviator] [info] [thread 23005] Core executor from=RELEASING to=ENABLED
+[2026-12-03 15:52:02.214] [aviator] [info] [thread 23005] Core executor from=ENABLED to=HOMING
+[2026-12-03 15:52:04.390] [aviator] [info] [thread 23005] Core executor from=HOMING to=ENABLED
+[2026-12-03 15:52:04.393] [aviator] [info] [thread 22357] Core FSM event=Done state=RELEASING -> STANDBY generation=14 error=
+[2026-12-03 15:52:04.393] [aviator] [info] [thread 22357] system.state=STANDBY error=
+[2026-12-03 15:52:20.650] [aviator] [warning] [thread 22357] Managed flight input=stale/invalid sample_mono_us=24896501154 timeout_us=100000
+[2026-12-03 15:53:25.060] [aviator] [info] [thread 22357] Managed flight input=valid sample_mono_us=24960962314 timeout_us=100000
+[2026-12-03 15:53:26.649] [aviator] [info] [thread 22357] Core service request_id="aaed4390-38d8-4e86-8962-c233ea6446a1" operation="grasp_wheel" status=UNKNOWN state=STANDBY reason=DISPATCHING
+[2026-12-03 15:53:26.649] [aviator] [info] [thread 22357] Core FSM operation=GRASP_WHEEL reply=ACCEPTED state=GRASPING generation=15 ready=true settled=true executor_idle=true clear_of_wheel=true following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 15:53:26.649] [aviator] [info] [thread 22357] Core FSM event=GRASP_WHEEL state=STANDBY -> GRASPING generation=15 error=
+[2026-12-03 15:53:26.649] [aviator] [info] [thread 22357] system.state=GRASPING error=
+[2026-12-03 15:53:26.649] [aviator] [info] [thread 22357] Core FSM task dispatched job=3 generation=15 deadline_us=25142553278
+[2026-12-03 15:53:26.649] [aviator] [info] [thread 22357] Core service request_id="aaed4390-38d8-4e86-8962-c233ea6446a1" operation="grasp_wheel" status=ACCEPTED state=GRASPING reason=ACCEPTED
+[2026-12-03 15:53:26.649] [aviator] [info] [thread 23111] Core executor from=ENABLED to=APPROACHING
+[2026-12-03 15:53:26.649] [aviator] [info] [thread 22357] Gateway grasp_wheel ACCEPTED GRASPING
+[2026-12-03 15:53:26.913] [aviator] [info] [thread 23111] Grasp camera=cockpit angle=-0.04368742561990199 rad displacement=-0.08672850025922284 m
+[2026-12-03 15:53:28.998] [aviator] [info] [thread 23111] Core executor from=APPROACHING to=APPROACHED
+[2026-12-03 15:53:30.041] [aviator] [info] [thread 23111] Core grasp verification: {"action_id":"92b7328a-0812-488d-81b5-3bd5822a7b7f","hands":{"left":{"contact_fingers":3,"palm":{"active_points":56,"peak":1299,"points":112,"sum":34727},"reason":"","sample_mono_us":24965869338,"sequence":1438},"right":{"contact_fingers":3,"palm":{"active_points":52,"peak":1755,"points":112,"sum":47673},"reason":"","sample_mono_us":24965873891,"sequence":1438}},"phase":"verified","stable_ms":795,"started_mono_us":24964902987,"thresholds":{"finger_count":2,"finger_points":8,"finger_sum":2000,"freshness_ms":500,"palm_peak":20,"palm_points":0,"palm_sum":0,"stable_ms":600,"timeout_ms":3000},"timeout_ms":3000}
+[2026-12-03 15:53:30.053] [aviator] [info] [thread 23111] Core executor from=APPROACHED to=LOCKED
+[2026-12-03 15:53:30.058] [aviator] [info] [thread 22357] Core FSM task dispatched job=5 generation=16 deadline_us=24995961920
+[2026-12-03 15:53:30.058] [aviator] [info] [thread 23122] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 15:53:30.058] [aviator] [info] [thread 23122] Core impedance target profile=following target_rad=[-0.11591705699533852,1.7135568031258059,-1.684384576346299,1.8165784602872821,0.087930150542038635,0.13644803088835458,-0.26423245853096594,0.12342643040730049,1.7179420345913334,1.3546252961864045,1.757653665360682,-0.24417147389055055,0.16738602482249706,-0.28996340214430161]
+[2026-12-03 15:53:32.249] [aviator] [info] [thread 23122] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 15:53:32.250] [aviator] [info] [thread 22357] Core FSM event=Done state=GRASPING -> FOLLOWING generation=16 error=
+[2026-12-03 15:53:32.250] [aviator] [info] [thread 22357] system.state=FOLLOWING error=
+[2026-12-03 15:53:56.121] [aviator] [info] [thread 22357] Core service request_id="caace2f1-52ce-4b6b-85f5-d903e64fd790" operation="start_control" status=UNKNOWN state=FOLLOWING reason=DISPATCHING
+[2026-12-03 15:53:56.121] [aviator] [info] [thread 22357] Core FSM operation=START_CONTROL reply=COMPLETED state=CONTROL generation=16 ready=true settled=true executor_idle=true clear_of_wheel=false following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 15:53:56.121] [aviator] [info] [thread 22357] Core FSM event=START_CONTROL state=FOLLOWING -> CONTROL generation=16 error=
+[2026-12-03 15:53:56.121] [aviator] [info] [thread 22357] system.state=CONTROL error=
+[2026-12-03 15:53:56.121] [aviator] [info] [thread 23156] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 15:53:56.121] [aviator] [info] [thread 23156] Core impedance target profile=default target_rad=[-0.11282109115568081,1.7133940223616717,-1.6853590454086567,1.8218900466964254,0.085221501093477328,0.16250632940113324,-0.26347102738378125,0.12024392032497692,1.7134585374390787,1.3558647658607828,1.7581622529707053,-0.26533337593407369,0.17964041543281961,-0.28125873304180582]
+[2026-12-03 15:53:56.122] [aviator] [info] [thread 22357] Core service request_id="caace2f1-52ce-4b6b-85f5-d903e64fd790" operation="start_control" status=COMPLETED state=CONTROL reason=COMPLETED
+[2026-12-03 15:53:56.122] [aviator] [info] [thread 22357] Gateway start_control COMPLETED CONTROL
+[2026-12-03 15:53:58.168] [aviator] [info] [thread 23156] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 15:53:58.199] [aviator] [info] [thread 22357] Core executor from=LOCKED to=SERVO
+[2026-12-03 15:53:59.211] [aviator] [info] [thread 22357] Control timing input_hz=48.4 input_age_ms=9.80 requested_angle_rad=0.00000 reference_angle_rad=0.00000 requested_displacement_m=-0.08000 reference_displacement_m=-0.08000 speed_ratio=1.000
+[2026-12-03 15:54:00.237] [aviator] [info] [thread 22357] Control timing input_hz=44.8 input_age_ms=3.40 requested_angle_rad=0.00000 reference_angle_rad=0.00000 requested_displacement_m=-0.08000 reference_displacement_m=-0.08000 speed_ratio=1.000
+[2026-12-03 15:54:01.256] [aviator] [info] [thread 22357] Control timing input_hz=42.2 input_age_ms=10.54 requested_angle_rad=0.00000 reference_angle_rad=0.00000 requested_displacement_m=-0.08000 reference_displacement_m=-0.08000 speed_ratio=1.000
+[2026-12-03 15:54:02.264] [aviator] [info] [thread 22357] Control timing input_hz=46.6 input_age_ms=2.31 requested_angle_rad=0.00000 reference_angle_rad=0.00000 requested_displacement_m=-0.08000 reference_displacement_m=-0.08000 speed_ratio=1.000
+[2026-12-03 15:54:02.933] [aviator] [info] [thread 22357] Core service request_id="275a5b55-610a-4b87-8c65-aa471204f259" operation="exit_control" status=UNKNOWN state=CONTROL reason=DISPATCHING
+[2026-12-03 15:54:02.934] [aviator] [info] [thread 22357] Core FSM operation=EXIT_CONTROL reply=ACCEPTED state=CONTROL generation=17 ready=true settled=false executor_idle=true clear_of_wheel=false following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 15:54:02.934] [aviator] [info] [thread 22357] Core FSM task dispatched job=5 generation=17 deadline_us=25028837930
+[2026-12-03 15:54:02.934] [aviator] [info] [thread 22357] Core service request_id="275a5b55-610a-4b87-8c65-aa471204f259" operation="exit_control" status=ACCEPTED state=CONTROL reason=ACCEPTED
+[2026-12-03 15:54:02.934] [aviator] [info] [thread 22357] Gateway exit_control ACCEPTED CONTROL
+[2026-12-03 15:54:02.948] [aviator] [info] [thread 22371] Core Servo from=SERVO to=LOCKED reason=
+[2026-12-03 15:54:02.948] [aviator] [info] [thread 23170] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 15:54:02.948] [aviator] [info] [thread 23170] Core impedance target profile=following target_rad=[-0.085519619062838684,1.7136599720854566,-1.6694357358401932,1.8178456233255533,0.050697531547590415,0.1592846627565222,-0.23645385873137106,0.10529142476520752,1.7101545034304955,1.3547266519753949,1.7947643888417391,-0.27683694444978713,0.14436265224014069,-0.26770608513175703]
+[2026-12-03 15:54:05.078] [aviator] [info] [thread 23170] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 15:54:05.082] [aviator] [info] [thread 22357] Core FSM event=Done state=CONTROL -> FOLLOWING generation=17 error=
+[2026-12-03 15:54:05.082] [aviator] [info] [thread 22357] system.state=FOLLOWING error=
+[2026-12-03 15:54:10.220] [aviator] [info] [thread 22357] Core service request_id="317fbf49-5b68-4f87-8a10-f72cc747f4fc" operation="leave_wheel" status=UNKNOWN state=FOLLOWING reason=DISPATCHING
+[2026-12-03 15:54:10.220] [aviator] [info] [thread 22357] Core FSM operation=LEAVE_WHEEL reply=ACCEPTED state=RELEASING generation=18 ready=true settled=true executor_idle=true clear_of_wheel=false following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 15:54:10.220] [aviator] [info] [thread 22357] Core FSM event=LEAVE_WHEEL state=FOLLOWING -> RELEASING generation=18 error=
+[2026-12-03 15:54:10.220] [aviator] [info] [thread 22357] system.state=RELEASING error=
+[2026-12-03 15:54:10.220] [aviator] [info] [thread 22357] Core FSM task dispatched job=4 generation=18 deadline_us=25186124231
+[2026-12-03 15:54:10.220] [aviator] [info] [thread 22357] Core service request_id="317fbf49-5b68-4f87-8a10-f72cc747f4fc" operation="leave_wheel" status=ACCEPTED state=RELEASING reason=ACCEPTED
+[2026-12-03 15:54:10.220] [aviator] [info] [thread 23187] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 15:54:10.220] [aviator] [info] [thread 23187] Core impedance target profile=default target_rad=[-0.090396009775695826,1.7134677253448394,-1.6697886610426209,1.8243436969035483,0.062264759549274393,0.17894940502477677,-0.23245273743024306,0.10960372624275608,1.7066504990074274,1.3567137283530784,1.7897517110832328,-0.28869206838160227,0.15419455037577412,-0.26220453449578318]
+[2026-12-03 15:54:10.220] [aviator] [info] [thread 22357] Gateway leave_wheel ACCEPTED RELEASING
+[2026-12-03 15:54:12.198] [aviator] [info] [thread 23187] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 15:54:12.198] [aviator] [info] [thread 23187] Core executor from=LOCKED to=RELEASING
+[2026-12-03 15:54:12.413] [aviator] [info] [thread 23187] Core executor from=RELEASING to=ENABLED
+[2026-12-03 15:54:12.413] [aviator] [info] [thread 23187] Core executor from=ENABLED to=HOMING
+[2026-12-03 15:54:14.699] [aviator] [info] [thread 23187] Core executor from=HOMING to=ENABLED
+[2026-12-03 15:54:14.700] [aviator] [info] [thread 22357] Core FSM event=Done state=RELEASING -> STANDBY generation=18 error=
+[2026-12-03 15:54:14.700] [aviator] [info] [thread 22357] system.state=STANDBY error=
+[2026-12-03 15:54:24.073] [aviator] [info] [thread 22357] Core service request_id="32d04e29-e83a-4edb-ac1b-600d6629abaa" operation="grasp_wheel" status=UNKNOWN state=STANDBY reason=DISPATCHING
+[2026-12-03 15:54:24.073] [aviator] [info] [thread 22357] Core FSM operation=GRASP_WHEEL reply=ACCEPTED state=GRASPING generation=19 ready=true settled=true executor_idle=true clear_of_wheel=true following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 15:54:24.073] [aviator] [info] [thread 22357] Core FSM event=GRASP_WHEEL state=STANDBY -> GRASPING generation=19 error=
+[2026-12-03 15:54:24.073] [aviator] [info] [thread 22357] system.state=GRASPING error=
+[2026-12-03 15:54:24.073] [aviator] [info] [thread 22357] Core FSM task dispatched job=3 generation=19 deadline_us=25199977315
+[2026-12-03 15:54:24.073] [aviator] [info] [thread 22357] Core service request_id="32d04e29-e83a-4edb-ac1b-600d6629abaa" operation="grasp_wheel" status=ACCEPTED state=GRASPING reason=ACCEPTED
+[2026-12-03 15:54:24.073] [aviator] [info] [thread 23210] Core executor from=ENABLED to=APPROACHING
+[2026-12-03 15:54:24.073] [aviator] [info] [thread 22357] Gateway grasp_wheel ACCEPTED GRASPING
+[2026-12-03 15:54:24.314] [aviator] [info] [thread 23210] Grasp camera=cockpit angle=-0.018245381178424263 rad displacement=-0.08792936585224584 m
+[2026-12-03 15:54:26.508] [aviator] [info] [thread 23210] Core executor from=APPROACHING to=APPROACHED
+[2026-12-03 15:54:27.461] [aviator] [info] [thread 23210] Core grasp verification: {"action_id":"becb31d8-2cb3-41a7-a76d-784758014f3f","hands":{"left":{"contact_fingers":3,"palm":{"active_points":55,"peak":1157,"points":112,"sum":32897},"reason":"","sample_mono_us":25023301139,"sequence":1725},"right":{"contact_fingers":3,"palm":{"active_points":50,"peak":1914,"points":112,"sum":45537},"reason":"","sample_mono_us":25023305210,"sequence":1725}},"phase":"verified","stable_ms":796,"started_mono_us":25022412733,"thresholds":{"finger_count":2,"finger_points":8,"finger_sum":2000,"freshness_ms":500,"palm_peak":20,"palm_points":0,"palm_sum":0,"stable_ms":600,"timeout_ms":3000},"timeout_ms":3000}
+[2026-12-03 15:54:27.474] [aviator] [info] [thread 23210] Core executor from=APPROACHED to=LOCKED
+[2026-12-03 15:54:27.477] [aviator] [info] [thread 22357] Core FSM task dispatched job=5 generation=20 deadline_us=25053380886
+[2026-12-03 15:54:27.477] [aviator] [info] [thread 23220] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 15:54:27.477] [aviator] [info] [thread 23220] Core impedance target profile=following target_rad=[-0.11476271597749152,1.7197493544914146,-1.683929701787229,1.7991179694749975,0.071373886787105101,0.15265464402830978,-0.2552308591564757,0.12989608671294567,1.707905292811484,1.3525775460081104,1.7610805619125556,-0.25629105637054234,0.15507629933492453,-0.28393030418781467]
+[2026-12-03 15:54:29.738] [aviator] [info] [thread 23220] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 15:54:29.740] [aviator] [info] [thread 22357] Core FSM event=Done state=GRASPING -> FOLLOWING generation=20 error=
+[2026-12-03 15:54:29.741] [aviator] [info] [thread 22357] system.state=FOLLOWING error=
+[2026-12-03 15:54:33.198] [aviator] [info] [thread 22357] Core service request_id="1d1fe49e-e8a4-4fff-8a89-ba5511f132fc" operation="start_control" status=UNKNOWN state=FOLLOWING reason=DISPATCHING
+[2026-12-03 15:54:33.198] [aviator] [info] [thread 22357] Core FSM operation=START_CONTROL reply=COMPLETED state=CONTROL generation=20 ready=true settled=true executor_idle=true clear_of_wheel=false following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 15:54:33.198] [aviator] [info] [thread 22357] Core FSM event=START_CONTROL state=FOLLOWING -> CONTROL generation=20 error=
+[2026-12-03 15:54:33.198] [aviator] [info] [thread 23233] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 15:54:33.198] [aviator] [info] [thread 22357] system.state=CONTROL error=
+[2026-12-03 15:54:33.198] [aviator] [info] [thread 22357] Core service request_id="1d1fe49e-e8a4-4fff-8a89-ba5511f132fc" operation="start_control" status=COMPLETED state=CONTROL reason=COMPLETED
+[2026-12-03 15:54:33.198] [aviator] [info] [thread 23233] Core impedance target profile=default target_rad=[-0.11035893214887531,1.7171726484743306,-1.6851097735306251,1.8042022894741117,0.069531993531882608,0.180301225594101,-0.25692380563348682,0.12673637416745384,1.7041012546329763,1.3538427874347512,1.7622865041296347,-0.26954055792934817,0.17288131258619852,-0.27641063469859284]
+[2026-12-03 15:54:33.198] [aviator] [info] [thread 22357] Gateway start_control COMPLETED CONTROL
+[2026-12-03 15:54:35.229] [aviator] [info] [thread 23233] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 15:54:35.264] [aviator] [info] [thread 22357] Core executor from=LOCKED to=SERVO
+[2026-12-03 15:54:36.274] [aviator] [info] [thread 22357] Control timing input_hz=49.5 input_age_ms=23.40 requested_angle_rad=0.00000 reference_angle_rad=0.00000 requested_displacement_m=-0.08000 reference_displacement_m=-0.08000 speed_ratio=1.000
+[2026-12-03 15:54:37.294] [aviator] [info] [thread 22357] Control timing input_hz=47.1 input_age_ms=7.54 requested_angle_rad=0.00000 reference_angle_rad=0.00000 requested_displacement_m=-0.08000 reference_displacement_m=-0.08000 speed_ratio=1.000
+[2026-12-03 15:54:38.303] [aviator] [info] [thread 22357] Control timing input_hz=43.6 input_age_ms=17.47 requested_angle_rad=0.00000 reference_angle_rad=0.00000 requested_displacement_m=-0.08000 reference_displacement_m=-0.08000 speed_ratio=1.000
+[2026-12-03 15:54:39.303] [aviator] [info] [thread 22357] Control timing input_hz=47.0 input_age_ms=14.49 requested_angle_rad=0.00000 reference_angle_rad=0.00000 requested_displacement_m=-0.08000 reference_displacement_m=-0.08000 speed_ratio=1.000
+[2026-12-03 15:54:40.307] [aviator] [info] [thread 22357] Control timing input_hz=44.8 input_age_ms=19.18 requested_angle_rad=0.00000 reference_angle_rad=0.00000 requested_displacement_m=-0.08000 reference_displacement_m=-0.08000 speed_ratio=1.000
+[2026-12-03 15:54:41.317] [aviator] [info] [thread 22357] Control timing input_hz=45.6 input_age_ms=9.46 requested_angle_rad=0.00000 reference_angle_rad=0.00000 requested_displacement_m=-0.08000 reference_displacement_m=-0.08000 speed_ratio=1.000
+[2026-12-03 15:54:42.323] [aviator] [info] [thread 22357] Control timing input_hz=44.7 input_age_ms=16.77 requested_angle_rad=0.00000 reference_angle_rad=0.00000 requested_displacement_m=-0.08000 reference_displacement_m=-0.08000 speed_ratio=1.000
+[2026-12-03 15:54:43.332] [aviator] [info] [thread 22357] Control timing input_hz=47.6 input_age_ms=23.40 requested_angle_rad=0.00000 reference_angle_rad=0.00000 requested_displacement_m=-0.08000 reference_displacement_m=-0.08000 speed_ratio=1.000
+[2026-12-03 15:54:43.930] [aviator] [info] [thread 22357] Core service request_id="e567b653-b2a4-4fe7-b2be-534bffd9baea" operation="exit_control" status=UNKNOWN state=CONTROL reason=DISPATCHING
+[2026-12-03 15:54:43.930] [aviator] [info] [thread 22357] Core FSM operation=EXIT_CONTROL reply=ACCEPTED state=CONTROL generation=21 ready=true settled=false executor_idle=true clear_of_wheel=false following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 15:54:43.930] [aviator] [info] [thread 22357] Core FSM task dispatched job=5 generation=21 deadline_us=25069834446
+[2026-12-03 15:54:43.930] [aviator] [info] [thread 22357] Core service request_id="e567b653-b2a4-4fe7-b2be-534bffd9baea" operation="exit_control" status=ACCEPTED state=CONTROL reason=ACCEPTED
+[2026-12-03 15:54:43.930] [aviator] [info] [thread 22357] Gateway exit_control ACCEPTED CONTROL
+[2026-12-03 15:54:43.949] [aviator] [info] [thread 22371] Core Servo from=SERVO to=LOCKED reason=
+[2026-12-03 15:54:43.949] [aviator] [info] [thread 23250] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 15:54:43.949] [aviator] [info] [thread 23250] Core impedance target profile=following target_rad=[-0.085755498797125934,1.7159924917590379,-1.6716516431783757,1.8178456233259368,0.052005319290092937,0.15942268880027724,-0.23917382762484382,0.10737468982029036,1.7009405266900626,1.3460466807006506,1.7947643888417391,-0.27112077307389709,0.14143156560019862,-0.27824256471319636]
+[2026-12-03 15:54:46.269] [aviator] [info] [thread 23250] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 15:54:46.273] [aviator] [info] [thread 22357] Core FSM event=Done state=CONTROL -> FOLLOWING generation=21 error=
+[2026-12-03 15:54:46.273] [aviator] [info] [thread 22357] system.state=FOLLOWING error=
+[2026-12-03 15:54:53.292] [aviator] [info] [thread 22357] Core service request_id="ac1bcbdc-2661-4479-be1f-63cce521e23b" operation="leave_wheel" status=UNKNOWN state=FOLLOWING reason=DISPATCHING
+[2026-12-03 15:54:53.292] [aviator] [info] [thread 22357] Core FSM operation=LEAVE_WHEEL reply=ACCEPTED state=RELEASING generation=22 ready=true settled=true executor_idle=true clear_of_wheel=false following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 15:54:53.292] [aviator] [info] [thread 22357] Core FSM event=LEAVE_WHEEL state=FOLLOWING -> RELEASING generation=22 error=
+[2026-12-03 15:54:53.292] [aviator] [info] [thread 22357] system.state=RELEASING error=
+[2026-12-03 15:54:53.292] [aviator] [info] [thread 22357] Core FSM task dispatched job=4 generation=22 deadline_us=25229196538
+[2026-12-03 15:54:53.292] [aviator] [info] [thread 22357] Core service request_id="ac1bcbdc-2661-4479-be1f-63cce521e23b" operation="leave_wheel" status=ACCEPTED state=RELEASING reason=ACCEPTED
+[2026-12-03 15:54:53.292] [aviator] [info] [thread 23268] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 15:54:53.292] [aviator] [info] [thread 22357] Gateway leave_wheel ACCEPTED RELEASING
+[2026-12-03 15:54:53.292] [aviator] [info] [thread 23268] Core impedance target profile=default target_rad=[-0.088863027673218978,1.7148043658959504,-1.6723218865031155,1.8216029046676931,0.062719201357685508,0.18070892892538123,-0.23717883636391948,0.11195263432420596,1.697817725778016,1.3482315336495652,1.7906148149609167,-0.27857163013352676,0.15399585192684331,-0.27250617422442769]
+[2026-12-03 15:54:55.348] [aviator] [info] [thread 23268] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 15:54:55.348] [aviator] [info] [thread 23268] Core executor from=LOCKED to=RELEASING
+[2026-12-03 15:54:55.551] [aviator] [info] [thread 23268] Core executor from=RELEASING to=ENABLED
+[2026-12-03 15:54:55.551] [aviator] [info] [thread 23268] Core executor from=ENABLED to=HOMING
+[2026-12-03 15:54:58.291] [aviator] [info] [thread 23268] Core executor from=HOMING to=ENABLED
+[2026-12-03 15:54:58.293] [aviator] [info] [thread 22357] Core FSM event=Done state=RELEASING -> STANDBY generation=22 error=
+[2026-12-03 15:54:58.293] [aviator] [info] [thread 22357] system.state=STANDBY error=
+[2026-12-03 15:55:09.802] [aviator] [info] [thread 22357] Core service request_id="5499ca2a-5559-46e7-8b75-9b101fb81a81" operation="grasp_wheel" status=UNKNOWN state=STANDBY reason=DISPATCHING
+[2026-12-03 15:55:09.802] [aviator] [info] [thread 22357] Core FSM operation=GRASP_WHEEL reply=ACCEPTED state=GRASPING generation=23 ready=true settled=true executor_idle=true clear_of_wheel=true following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 15:55:09.802] [aviator] [info] [thread 22357] Core FSM event=GRASP_WHEEL state=STANDBY -> GRASPING generation=23 error=
+[2026-12-03 15:55:09.802] [aviator] [info] [thread 22357] system.state=GRASPING error=
+[2026-12-03 15:55:09.802] [aviator] [info] [thread 22357] Core FSM task dispatched job=3 generation=23 deadline_us=25245706386
+[2026-12-03 15:55:09.802] [aviator] [info] [thread 22357] Core service request_id="5499ca2a-5559-46e7-8b75-9b101fb81a81" operation="grasp_wheel" status=ACCEPTED state=GRASPING reason=ACCEPTED
+[2026-12-03 15:55:09.802] [aviator] [info] [thread 23296] Core executor from=ENABLED to=APPROACHING
+[2026-12-03 15:55:09.802] [aviator] [info] [thread 22357] Gateway grasp_wheel ACCEPTED GRASPING
+[2026-12-03 15:55:10.025] [aviator] [info] [thread 23296] Grasp camera=cockpit angle=-0.04362457773923948 rad displacement=-0.0852928023549248 m
+[2026-12-03 15:55:12.678] [aviator] [info] [thread 23296] Core executor from=APPROACHING to=APPROACHED
+[2026-12-03 15:55:13.661] [aviator] [info] [thread 23296] Core grasp verification: {"action_id":"6a6bad70-9121-4943-bc1d-3427c191447d","hands":{"left":{"contact_fingers":3,"palm":{"active_points":59,"peak":1301,"points":112,"sum":33392},"reason":"","sample_mono_us":25069527788,"sequence":1956},"right":{"contact_fingers":3,"palm":{"active_points":52,"peak":1838,"points":112,"sum":46296},"reason":"","sample_mono_us":25069533039,"sequence":1956}},"phase":"verified","stable_ms":795,"started_mono_us":25068582563,"thresholds":{"finger_count":2,"finger_points":8,"finger_sum":2000,"freshness_ms":500,"palm_peak":20,"palm_points":0,"palm_sum":0,"stable_ms":600,"timeout_ms":3000},"timeout_ms":3000}
+[2026-12-03 15:55:13.673] [aviator] [info] [thread 23296] Core executor from=APPROACHED to=LOCKED
+[2026-12-03 15:55:13.677] [aviator] [info] [thread 22357] Core FSM task dispatched job=5 generation=24 deadline_us=25099581264
+[2026-12-03 15:55:13.677] [aviator] [info] [thread 23308] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 15:55:13.677] [aviator] [info] [thread 23308] Core impedance target profile=following target_rad=[-0.11149249216251735,1.7139466656336984,-1.6841393112621073,1.8217063319834652,0.087618683887496412,0.13574081019948955,-0.26462406120957149,0.11901240790438535,1.7177344266594885,1.3535295662895215,1.7627894754617641,-0.24504922642723131,0.16650097916930542,-0.29003577602347913]
+[2026-12-03 15:55:16.138] [aviator] [info] [thread 23308] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 15:55:16.141] [aviator] [info] [thread 22357] Core FSM event=Done state=GRASPING -> FOLLOWING generation=24 error=
+[2026-12-03 15:55:16.141] [aviator] [info] [thread 22357] system.state=FOLLOWING error=
+[2026-12-03 15:55:28.837] [aviator] [info] [thread 22357] Core service request_id="075313c6-a79a-4026-9745-e43fd83b643a" operation="start_control" status=UNKNOWN state=FOLLOWING reason=DISPATCHING
+[2026-12-03 15:55:28.837] [aviator] [info] [thread 22357] Core FSM operation=START_CONTROL reply=COMPLETED state=CONTROL generation=24 ready=true settled=true executor_idle=true clear_of_wheel=false following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 15:55:28.837] [aviator] [info] [thread 22357] Core FSM event=START_CONTROL state=FOLLOWING -> CONTROL generation=24 error=
+[2026-12-03 15:55:28.837] [aviator] [info] [thread 22357] system.state=CONTROL error=
+[2026-12-03 15:55:28.837] [aviator] [info] [thread 23330] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 15:55:28.837] [aviator] [info] [thread 22357] Core service request_id="075313c6-a79a-4026-9745-e43fd83b643a" operation="start_control" status=COMPLETED state=CONTROL reason=COMPLETED
+[2026-12-03 15:55:28.837] [aviator] [info] [thread 23330] Core impedance target profile=default target_rad=[-0.10882754794305249,1.7138701955645776,-1.6851893487839968,1.8288387399810495,0.082336658474259888,0.16067106519912691,-0.26397412514530816,0.11475434636999658,1.7126118519495153,1.3548950023814412,1.7633329666483704,-0.26795887992633921,0.17551784206537696,-0.27981487362520846]
+[2026-12-03 15:55:28.837] [aviator] [info] [thread 22357] Gateway start_control COMPLETED CONTROL
+[2026-12-03 15:55:31.067] [aviator] [info] [thread 23330] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 15:55:31.091] [aviator] [info] [thread 22357] Core executor from=LOCKED to=SERVO
+[2026-12-03 15:55:32.100] [aviator] [info] [thread 22357] Control timing input_hz=48.5 input_age_ms=8.94 requested_angle_rad=0.00000 reference_angle_rad=0.00000 requested_displacement_m=-0.08000 reference_displacement_m=-0.08000 speed_ratio=1.000
+[2026-12-03 15:55:32.676] [aviator] [info] [thread 22357] Core service request_id="0ba3384c-fb20-4037-b380-9dd89cf8117b" operation="exit_control" status=UNKNOWN state=CONTROL reason=DISPATCHING
+[2026-12-03 15:55:32.676] [aviator] [info] [thread 22357] Core FSM operation=EXIT_CONTROL reply=ACCEPTED state=CONTROL generation=25 ready=true settled=false executor_idle=true clear_of_wheel=false following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 15:55:32.676] [aviator] [info] [thread 22357] Core FSM task dispatched job=5 generation=25 deadline_us=25118580283
+[2026-12-03 15:55:32.676] [aviator] [info] [thread 22357] Core service request_id="0ba3384c-fb20-4037-b380-9dd89cf8117b" operation="exit_control" status=ACCEPTED state=CONTROL reason=ACCEPTED
+[2026-12-03 15:55:32.676] [aviator] [info] [thread 22357] Gateway exit_control ACCEPTED CONTROL
+[2026-12-03 15:55:32.698] [aviator] [info] [thread 22371] Core Servo from=SERVO to=LOCKED reason=
+[2026-12-03 15:55:32.699] [aviator] [info] [thread 23341] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 15:55:32.699] [aviator] [info] [thread 23341] Core impedance target profile=following target_rad=[-0.085567206111796676,1.7141348330511168,-1.6698867111568851,1.8178456233259748,0.050963779625846195,0.1593124753052067,-0.2370075588249721,0.10553388633501001,1.7090631767417654,1.353699885844871,1.7947643888417395,-0.27616198911100676,0.1440126754297604,-0.26895233699108534]
+[2026-12-03 15:55:35.108] [aviator] [info] [thread 23341] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 15:55:35.113] [aviator] [info] [thread 22357] Core FSM event=Done state=CONTROL -> FOLLOWING generation=25 error=
+[2026-12-03 15:55:35.113] [aviator] [info] [thread 22357] system.state=FOLLOWING error=
+[2026-12-03 15:55:38.548] [aviator] [info] [thread 22357] Core service request_id="bb4c2173-743b-4559-8f09-ebb04aad224f" operation="leave_wheel" status=UNKNOWN state=FOLLOWING reason=DISPATCHING
+[2026-12-03 15:55:38.548] [aviator] [info] [thread 22357] Core FSM operation=LEAVE_WHEEL reply=ACCEPTED state=RELEASING generation=26 ready=true settled=true executor_idle=true clear_of_wheel=false following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 15:55:38.548] [aviator] [info] [thread 22357] Core FSM event=LEAVE_WHEEL state=FOLLOWING -> RELEASING generation=26 error=
+[2026-12-03 15:55:38.548] [aviator] [info] [thread 22357] system.state=RELEASING error=
+[2026-12-03 15:55:38.548] [aviator] [info] [thread 22357] Core FSM task dispatched job=4 generation=26 deadline_us=25274452798
+[2026-12-03 15:55:38.549] [aviator] [info] [thread 22357] Core service request_id="bb4c2173-743b-4559-8f09-ebb04aad224f" operation="leave_wheel" status=ACCEPTED state=RELEASING reason=ACCEPTED
+[2026-12-03 15:55:38.549] [aviator] [info] [thread 23354] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 15:55:38.549] [aviator] [info] [thread 23354] Core impedance target profile=default target_rad=[-0.091881454452714797,1.7140787210779311,-1.6701858182559846,1.8261693737256304,0.062491980453479951,0.17657317291054267,-0.23232258874777087,0.10894858861459659,1.7051612593258552,1.3556981851345984,1.7887977667807664,-0.28880208356623344,0.14970166445875593,-0.26250342106492275]
+[2026-12-03 15:55:38.549] [aviator] [info] [thread 22357] Gateway leave_wheel ACCEPTED RELEASING
+[2026-12-03 15:55:40.759] [aviator] [info] [thread 23354] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 15:55:40.759] [aviator] [info] [thread 23354] Core executor from=LOCKED to=RELEASING
+[2026-12-03 15:55:40.972] [aviator] [info] [thread 23354] Core executor from=RELEASING to=ENABLED
+[2026-12-03 15:55:40.972] [aviator] [info] [thread 23354] Core executor from=ENABLED to=HOMING
+[2026-12-03 15:55:44.150] [aviator] [info] [thread 23354] Core executor from=HOMING to=ENABLED
+[2026-12-03 15:55:44.152] [aviator] [info] [thread 22357] Core FSM event=Done state=RELEASING -> STANDBY generation=26 error=
+[2026-12-03 15:55:44.152] [aviator] [info] [thread 22357] system.state=STANDBY error=
+[2026-12-03 15:56:05.390] [aviator] [warning] [thread 22357] Managed flight input=stale/invalid sample_mono_us=25121243763 timeout_us=100000
+[2026-12-03 16:05:26.655] [aviator] [info] [thread 22357] Managed flight input=valid sample_mono_us=25682555379 timeout_us=100000
+[2026-12-03 16:05:34.340] [aviator] [info] [thread 22357] Core service request_id="15e51dd1-f376-4222-8eeb-b277cb0959b6" operation="grasp_wheel" status=UNKNOWN state=STANDBY reason=DISPATCHING
+[2026-12-03 16:05:34.340] [aviator] [info] [thread 22357] Core FSM operation=GRASP_WHEEL reply=ACCEPTED state=GRASPING generation=27 ready=true settled=true executor_idle=true clear_of_wheel=true following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 16:05:34.340] [aviator] [info] [thread 22357] Core FSM event=GRASP_WHEEL state=STANDBY -> GRASPING generation=27 error=
+[2026-12-03 16:05:34.340] [aviator] [info] [thread 22357] system.state=GRASPING error=
+[2026-12-03 16:05:34.340] [aviator] [info] [thread 22357] Core FSM task dispatched job=3 generation=27 deadline_us=25870244818
+[2026-12-03 16:05:34.341] [aviator] [info] [thread 22357] Core service request_id="15e51dd1-f376-4222-8eeb-b277cb0959b6" operation="grasp_wheel" status=ACCEPTED state=GRASPING reason=ACCEPTED
+[2026-12-03 16:05:34.341] [aviator] [info] [thread 24153] Core executor from=ENABLED to=APPROACHING
+[2026-12-03 16:05:34.341] [aviator] [info] [thread 22357] Gateway grasp_wheel ACCEPTED GRASPING
+[2026-12-03 16:05:34.580] [aviator] [info] [thread 24153] Grasp camera=cockpit angle=-0.017117587720923283 rad displacement=-0.08570675010955296 m
+[2026-12-03 16:05:37.668] [aviator] [info] [thread 24153] Core executor from=APPROACHING to=APPROACHED
+[2026-12-03 16:05:38.621] [aviator] [info] [thread 24153] Core grasp verification: {"action_id":"91ad00f6-90b7-4585-a023-3cff63214a78","hands":{"left":{"contact_fingers":3,"palm":{"active_points":47,"peak":1179,"points":112,"sum":22208},"reason":"","sample_mono_us":25694463786,"sequence":5079},"right":{"contact_fingers":3,"palm":{"active_points":51,"peak":1422,"points":112,"sum":43453},"reason":"","sample_mono_us":25694472433,"sequence":5079}},"phase":"verified","stable_ms":791,"started_mono_us":25693572572,"thresholds":{"finger_count":2,"finger_points":8,"finger_sum":2000,"freshness_ms":500,"palm_peak":20,"palm_points":0,"palm_sum":0,"stable_ms":600,"timeout_ms":3000},"timeout_ms":3000}
+[2026-12-03 16:05:38.633] [aviator] [info] [thread 24153] Core executor from=APPROACHED to=LOCKED
+[2026-12-03 16:05:38.637] [aviator] [info] [thread 22357] Core FSM task dispatched job=5 generation=28 deadline_us=25724541085
+[2026-12-03 16:05:38.637] [aviator] [info] [thread 24165] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 16:05:38.637] [aviator] [info] [thread 24165] Core impedance target profile=following target_rad=[-0.10764744580216808,1.7202171620248006,-1.683073127521477,1.8065198924070256,0.069986716493040002,0.15217271454294612,-0.25500520345140254,0.12320216116081656,1.7071881957117414,1.3508438769924218,1.7693702944759249,-0.25818821711563217,0.1531366767948546,-0.28374229687934449]
+[2026-12-03 16:05:45.028] [aviator] [info] [thread 24165] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 16:05:45.031] [aviator] [info] [thread 22357] Core FSM event=Done state=GRASPING -> FOLLOWING generation=28 error=
+[2026-12-03 16:05:45.031] [aviator] [info] [thread 22357] system.state=FOLLOWING error=
+[2026-12-03 16:05:51.191] [aviator] [warning] [thread 22357] Managed flight input=stale/invalid sample_mono_us=25707030196 timeout_us=100000
+[2026-12-03 16:06:02.845] [aviator] [info] [thread 22357] Managed flight input=valid sample_mono_us=25718746974 timeout_us=100000
+[2026-12-03 16:06:36.280] [aviator] [info] [thread 22357] Core service request_id="84a5936f-2f52-4aac-b2ca-1a55c54c7e4b" operation="start_control" status=UNKNOWN state=FOLLOWING reason=DISPATCHING
+[2026-12-03 16:06:36.280] [aviator] [info] [thread 22357] Core FSM operation=START_CONTROL reply=COMPLETED state=CONTROL generation=28 ready=true settled=true executor_idle=true clear_of_wheel=false following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 16:06:36.280] [aviator] [info] [thread 22357] Core FSM event=START_CONTROL state=FOLLOWING -> CONTROL generation=28 error=
+[2026-12-03 16:06:36.280] [aviator] [info] [thread 22357] system.state=CONTROL error=
+[2026-12-03 16:06:36.280] [aviator] [info] [thread 24243] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 16:06:36.280] [aviator] [info] [thread 22357] Core service request_id="84a5936f-2f52-4aac-b2ca-1a55c54c7e4b" operation="start_control" status=COMPLETED state=CONTROL reason=COMPLETED
+[2026-12-03 16:06:36.280] [aviator] [info] [thread 24243] Core impedance target profile=default target_rad=[-0.10786641310564289,1.7182242642097756,-1.6832196215785522,1.8182571487586157,0.058977486657735084,0.19257954337863498,-0.25344598356595238,0.11975955790171876,1.7033150894791851,1.3517625656756795,1.7715440781845246,-0.28154227980306656,0.16494152390190167,-0.27616040408256898]
+[2026-12-03 16:06:36.280] [aviator] [info] [thread 22357] Gateway start_control COMPLETED CONTROL
+[2026-12-03 16:06:38.708] [aviator] [info] [thread 24243] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 16:06:38.736] [aviator] [info] [thread 22357] Core executor from=LOCKED to=SERVO
+[2026-12-03 16:06:39.727] [aviator] [warning] [thread 22357] Managed flight input=stale/invalid sample_mono_us=25755576135 timeout_us=100000
+[2026-12-03 16:06:39.773] [aviator] [error] [thread 22357] Core FSM fault state=CONTROL job=0 generation=28 deadline_us=25724541085 reason=Control input deadline exceeded
+[2026-12-03 16:06:39.773] [aviator] [info] [thread 22357] Core FSM event=Fault state=CONTROL -> ERROR generation=29 error=Control input deadline exceeded
+[2026-12-03 16:06:39.773] [aviator] [info] [thread 22357] system.state=ERROR error=Control input deadline exceeded
+[2026-12-03 16:06:39.774] [aviator] [error] [thread 22371] Core executor state=SERVO motion failed: Core motion authorization revoked
+[2026-12-03 16:06:39.797] [aviator] [info] [thread 22371] Core Servo from=SERVO to=LOCKED reason=
+[2026-12-03 16:06:43.350] [aviator] [info] [thread 22357] Managed flight input=valid sample_mono_us=25759252972 timeout_us=100000
+[2026-12-03 16:06:52.058] [aviator] [info] [thread 22357] Core service request_id="947dda88-8120-42b6-a57d-1a7d5f7208c7" operation="reset_error" status=UNKNOWN state=ERROR reason=DISPATCHING
+[2026-12-03 16:06:52.058] [aviator] [info] [thread 22357] Core FSM operation=RESET_ERROR reply=ACCEPTED state=RELEASING generation=30 ready=true settled=true executor_idle=true clear_of_wheel=false following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 16:06:52.058] [aviator] [info] [thread 22357] Core FSM event=RESET_ERROR state=ERROR -> RELEASING generation=30 error=Control input deadline exceeded
+[2026-12-03 16:06:52.058] [aviator] [info] [thread 22357] system.state=RELEASING error=Control input deadline exceeded
+[2026-12-03 16:06:52.058] [aviator] [info] [thread 22357] Core FSM task dispatched job=6 generation=30 deadline_us=25947962194
+[2026-12-03 16:06:52.058] [aviator] [info] [thread 22357] Core service request_id="947dda88-8120-42b6-a57d-1a7d5f7208c7" operation="reset_error" status=ACCEPTED state=RELEASING reason=ACCEPTED
+[2026-12-03 16:06:52.058] [aviator] [info] [thread 24270] Core executor from=LOCKED to=RELEASING
+[2026-12-03 16:06:52.058] [aviator] [info] [thread 22357] Gateway reset_error ACCEPTED RELEASING
+[2026-12-03 16:06:52.312] [aviator] [info] [thread 24270] Core executor from=RELEASING to=ENABLED
+[2026-12-03 16:06:52.312] [aviator] [info] [thread 24270] Core executor from=ENABLED to=HOMING
+[2026-12-03 16:06:55.700] [aviator] [info] [thread 24270] Core executor from=HOMING to=ENABLED
+[2026-12-03 16:06:55.703] [aviator] [info] [thread 22357] Core FSM event=Done state=RELEASING -> STANDBY generation=30 error=
+[2026-12-03 16:06:55.703] [aviator] [info] [thread 22357] system.state=STANDBY error=
+[2026-12-03 16:08:44.387] [aviator] [info] [thread 22357] Core service request_id="03d6ba61-7b3f-4b1b-92e7-81cbe48ab903" operation="grasp_wheel" status=UNKNOWN state=STANDBY reason=DISPATCHING
+[2026-12-03 16:08:44.388] [aviator] [info] [thread 22357] Core FSM operation=GRASP_WHEEL reply=ACCEPTED state=GRASPING generation=31 ready=true settled=true executor_idle=true clear_of_wheel=true following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 16:08:44.388] [aviator] [info] [thread 22357] Core FSM event=GRASP_WHEEL state=STANDBY -> GRASPING generation=31 error=
+[2026-12-03 16:08:44.388] [aviator] [info] [thread 22357] system.state=GRASPING error=
+[2026-12-03 16:08:44.388] [aviator] [info] [thread 22357] Core FSM task dispatched job=3 generation=31 deadline_us=26060292056
+[2026-12-03 16:08:44.388] [aviator] [info] [thread 22357] Core service request_id="03d6ba61-7b3f-4b1b-92e7-81cbe48ab903" operation="grasp_wheel" status=ACCEPTED state=GRASPING reason=ACCEPTED
+[2026-12-03 16:08:44.388] [aviator] [info] [thread 24447] Core executor from=ENABLED to=APPROACHING
+[2026-12-03 16:08:44.388] [aviator] [info] [thread 22357] Gateway grasp_wheel ACCEPTED GRASPING
+[2026-12-03 16:08:44.646] [aviator] [info] [thread 24447] Grasp camera=cockpit angle=0.0015797842605810289 rad displacement=-0.08635525084000795 m
+[2026-12-03 16:08:47.948] [aviator] [info] [thread 24447] Core executor from=APPROACHING to=APPROACHED
+[2026-12-03 16:08:48.941] [aviator] [info] [thread 24447] Core grasp verification: {"action_id":"4964e008-56bf-48fe-887c-769276b3d4e8","hands":{"left":{"contact_fingers":3,"palm":{"active_points":61,"peak":1111,"points":112,"sum":35944},"reason":"","sample_mono_us":25884763918,"sequence":6030},"right":{"contact_fingers":3,"palm":{"active_points":56,"peak":1810,"points":112,"sum":47907},"reason":"","sample_mono_us":25884775173,"sequence":6030}},"phase":"verified","stable_ms":789,"started_mono_us":25883852580,"thresholds":{"finger_count":2,"finger_points":8,"finger_sum":2000,"freshness_ms":500,"palm_peak":20,"palm_points":0,"palm_sum":0,"stable_ms":600,"timeout_ms":3000},"timeout_ms":3000}
+[2026-12-03 16:08:48.952] [aviator] [info] [thread 24447] Core executor from=APPROACHED to=LOCKED
+[2026-12-03 16:08:48.954] [aviator] [info] [thread 22357] Core FSM task dispatched job=5 generation=32 deadline_us=25914858496
+[2026-12-03 16:08:48.954] [aviator] [info] [thread 24459] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 16:08:48.954] [aviator] [info] [thread 24459] Core impedance target profile=following target_rad=[-0.10789215602960996,1.7382947397941504,-1.6956561090651239,1.7944346028440452,0.065589560059782351,0.16493722595995658,-0.26444251922919271,0.1273011219876766,1.6999554773579146,1.3492918856240463,1.7727342288549908,-0.26731435779147505,0.14395337180972148,-0.27891585734130259]
+[2026-12-03 16:08:52.548] [aviator] [info] [thread 24459] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 16:08:52.552] [aviator] [info] [thread 22357] Core FSM event=Done state=GRASPING -> FOLLOWING generation=32 error=
+[2026-12-03 16:08:52.552] [aviator] [info] [thread 22357] system.state=FOLLOWING error=
+[2026-12-03 16:11:18.902] [aviator] [info] [thread 22357] Core service request_id="b37c65d9-6e7f-4517-bb2e-6ec717999227" operation="enter_standby" status=UNKNOWN state=FOLLOWING reason=DISPATCHING
+[2026-12-03 16:11:18.902] [aviator] [info] [thread 22357] Core FSM operation=ENTER_STANDBY reply=ACCEPTED state=RELEASING generation=33 ready=true settled=true executor_idle=true clear_of_wheel=false following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 16:11:18.902] [aviator] [info] [thread 22357] Core FSM event=ENTER_STANDBY state=FOLLOWING -> RELEASING generation=33 error=
+[2026-12-03 16:11:18.902] [aviator] [info] [thread 22357] system.state=RELEASING error=
+[2026-12-03 16:11:18.902] [aviator] [info] [thread 22357] Core FSM task dispatched job=4 generation=33 deadline_us=26214806583
+[2026-12-03 16:11:18.902] [aviator] [info] [thread 22357] Core service request_id="b37c65d9-6e7f-4517-bb2e-6ec717999227" operation="enter_standby" status=ACCEPTED state=RELEASING reason=ACCEPTED
+[2026-12-03 16:11:18.902] [aviator] [info] [thread 24630] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 16:11:18.902] [aviator] [info] [thread 24630] Core impedance target profile=default target_rad=[-0.10576497926848863,1.7362892848321101,-1.6966987586986031,1.8031855478331411,0.058179576963536442,0.18964220985433211,-0.26631080931735451,0.12329090950716383,1.696090199757909,1.3503779083301146,1.7745981380594058,-0.28539329063415386,0.15650438988403254,-0.27181540350088296]
+[2026-12-03 16:11:18.902] [aviator] [info] [thread 22357] Gateway enter_standby ACCEPTED RELEASING
+[2026-12-03 16:11:22.357] [aviator] [info] [thread 24630] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 16:11:22.357] [aviator] [info] [thread 24630] Core executor from=LOCKED to=RELEASING
+[2026-12-03 16:11:22.614] [aviator] [info] [thread 24630] Core executor from=RELEASING to=ENABLED
+[2026-12-03 16:11:22.614] [aviator] [info] [thread 24630] Core executor from=ENABLED to=HOMING
+[2026-12-03 16:11:26.239] [aviator] [info] [thread 24630] Core executor from=HOMING to=ENABLED
+[2026-12-03 16:11:26.241] [aviator] [info] [thread 22357] Core FSM event=Done state=RELEASING -> STANDBY generation=33 error=
+[2026-12-03 16:11:26.241] [aviator] [info] [thread 22357] system.state=STANDBY error=
+[2026-12-03 16:12:37.532] [aviator] [info] [thread 22357] Core service request_id="8386312b-74e2-4b92-88ac-ea387c2f01de" operation="grasp_wheel" status=UNKNOWN state=STANDBY reason=DISPATCHING
+[2026-12-03 16:12:37.533] [aviator] [info] [thread 22357] Core FSM operation=GRASP_WHEEL reply=ACCEPTED state=GRASPING generation=34 ready=true settled=true executor_idle=true clear_of_wheel=true following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 16:12:37.533] [aviator] [info] [thread 22357] Core FSM event=GRASP_WHEEL state=STANDBY -> GRASPING generation=34 error=
+[2026-12-03 16:12:37.533] [aviator] [info] [thread 22357] system.state=GRASPING error=
+[2026-12-03 16:12:37.533] [aviator] [info] [thread 22357] Core FSM task dispatched job=3 generation=34 deadline_us=26293436942
+[2026-12-03 16:12:37.533] [aviator] [info] [thread 22357] Core service request_id="8386312b-74e2-4b92-88ac-ea387c2f01de" operation="grasp_wheel" status=ACCEPTED state=GRASPING reason=ACCEPTED
+[2026-12-03 16:12:37.533] [aviator] [info] [thread 24726] Core executor from=ENABLED to=APPROACHING
+[2026-12-03 16:12:37.533] [aviator] [info] [thread 22357] Gateway grasp_wheel ACCEPTED GRASPING
+[2026-12-03 16:12:37.760] [aviator] [info] [thread 24726] Grasp camera=cockpit angle=-0.00826600455642405 rad displacement=-0.08961773699491694 m
+[2026-12-03 16:12:41.299] [aviator] [info] [thread 24726] Core executor from=APPROACHING to=APPROACHED
+[2026-12-03 16:12:42.220] [aviator] [info] [thread 24726] Core grasp verification: {"action_id":"7f3ead8d-5c1c-4754-a5a3-adda3ab5b3d0","hands":{"left":{"contact_fingers":3,"palm":{"active_points":58,"peak":1108,"points":112,"sum":34951},"reason":"","sample_mono_us":26118089718,"sequence":7196},"right":{"contact_fingers":3,"palm":{"active_points":56,"peak":1902,"points":112,"sum":48968},"reason":"","sample_mono_us":26118107678,"sequence":7196}},"phase":"verified","stable_ms":782,"started_mono_us":26117203336,"thresholds":{"finger_count":2,"finger_points":8,"finger_sum":2000,"freshness_ms":500,"palm_peak":20,"palm_points":0,"palm_sum":0,"stable_ms":600,"timeout_ms":3000},"timeout_ms":3000}
+[2026-12-03 16:12:42.232] [aviator] [info] [thread 24726] Core executor from=APPROACHED to=LOCKED
+[2026-12-03 16:12:42.233] [aviator] [info] [thread 22357] Core FSM task dispatched job=5 generation=35 deadline_us=26148137144
+[2026-12-03 16:12:42.233] [aviator] [info] [thread 24738] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 16:12:42.233] [aviator] [info] [thread 24738] Core impedance target profile=following target_rad=[-0.11798204485935233,1.720308689825113,-1.6824381571232674,1.7878309472131264,0.064192355623563041,0.15954617992485287,-0.24966600009590756,0.13618172678207965,1.7041687629681039,1.3526511905718213,1.7580363964850594,-0.26034244463841927,0.15104083882627811,-0.28139000314814228]
+[2026-12-03 16:12:45.588] [aviator] [info] [thread 24738] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 16:12:45.589] [aviator] [info] [thread 22357] Core FSM event=Done state=GRASPING -> FOLLOWING generation=35 error=
+[2026-12-03 16:12:45.589] [aviator] [info] [thread 22357] system.state=FOLLOWING error=
+[2026-12-03 16:12:58.423] [aviator] [info] [thread 22357] Core service request_id="ac668dc4-1118-4867-b797-1c359667069e" operation="enter_standby" status=UNKNOWN state=FOLLOWING reason=DISPATCHING
+[2026-12-03 16:12:58.423] [aviator] [info] [thread 22357] Core FSM operation=ENTER_STANDBY reply=ACCEPTED state=RELEASING generation=36 ready=true settled=true executor_idle=true clear_of_wheel=false following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 16:12:58.423] [aviator] [info] [thread 22357] Core FSM event=ENTER_STANDBY state=FOLLOWING -> RELEASING generation=36 error=
+[2026-12-03 16:12:58.423] [aviator] [info] [thread 22357] system.state=RELEASING error=
+[2026-12-03 16:12:58.423] [aviator] [info] [thread 22357] Core FSM task dispatched job=4 generation=36 deadline_us=26314327718
+[2026-12-03 16:12:58.423] [aviator] [info] [thread 22357] Core service request_id="ac668dc4-1118-4867-b797-1c359667069e" operation="enter_standby" status=ACCEPTED state=RELEASING reason=ACCEPTED
+[2026-12-03 16:12:58.423] [aviator] [info] [thread 24762] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 16:12:58.423] [aviator] [info] [thread 24762] Core impedance target profile=default target_rad=[-0.11455141349493254,1.7189998432982339,-1.6834468424827578,1.7942167935984705,0.058897671719865402,0.18255881388177206,-0.24994563115559582,0.1327626416611124,1.6999648994068925,1.3539746139087101,1.7592228568748294,-0.27853591714330878,0.16529505853660967,-0.27282998798137043]
+[2026-12-03 16:12:58.424] [aviator] [info] [thread 22357] Gateway enter_standby ACCEPTED RELEASING
+[2026-12-03 16:13:00.888] [aviator] [info] [thread 24762] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 16:13:00.888] [aviator] [info] [thread 24762] Core executor from=LOCKED to=RELEASING
+[2026-12-03 16:13:01.134] [aviator] [info] [thread 24762] Core executor from=RELEASING to=ENABLED
+[2026-12-03 16:13:01.134] [aviator] [info] [thread 24762] Core executor from=ENABLED to=HOMING
+[2026-12-03 16:13:04.749] [aviator] [warning] [thread 22357] Managed flight input=stale/invalid sample_mono_us=26140598837 timeout_us=100000
+[2026-12-03 16:13:05.019] [aviator] [info] [thread 24762] Core executor from=HOMING to=ENABLED
+[2026-12-03 16:13:05.021] [aviator] [info] [thread 22357] Core FSM event=Done state=RELEASING -> STANDBY generation=36 error=
+[2026-12-03 16:13:05.021] [aviator] [info] [thread 22357] system.state=STANDBY error=
+[2026-12-03 16:13:10.317] [aviator] [info] [thread 22357] Managed flight input=valid sample_mono_us=26146217227 timeout_us=100000
+[2026-12-03 16:13:18.766] [aviator] [info] [thread 22357] Core service request_id="06ecd103-38be-43ca-9fc4-6a5ef9c5f1f6" operation="grasp_wheel" status=UNKNOWN state=STANDBY reason=DISPATCHING
+[2026-12-03 16:13:18.766] [aviator] [info] [thread 22357] Core FSM operation=GRASP_WHEEL reply=ACCEPTED state=GRASPING generation=37 ready=true settled=true executor_idle=true clear_of_wheel=true following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 16:13:18.766] [aviator] [info] [thread 22357] Core FSM event=GRASP_WHEEL state=STANDBY -> GRASPING generation=37 error=
+[2026-12-03 16:13:18.766] [aviator] [info] [thread 22357] system.state=GRASPING error=
+[2026-12-03 16:13:18.766] [aviator] [info] [thread 22357] Core FSM task dispatched job=3 generation=37 deadline_us=26334670211
+[2026-12-03 16:13:18.766] [aviator] [info] [thread 22357] Core service request_id="06ecd103-38be-43ca-9fc4-6a5ef9c5f1f6" operation="grasp_wheel" status=ACCEPTED state=GRASPING reason=ACCEPTED
+[2026-12-03 16:13:18.766] [aviator] [info] [thread 24794] Core executor from=ENABLED to=APPROACHING
+[2026-12-03 16:13:18.766] [aviator] [info] [thread 22357] Gateway grasp_wheel ACCEPTED GRASPING
+[2026-12-03 16:13:19.029] [aviator] [info] [thread 24794] Grasp camera=cockpit angle=-0.017282685133308277 rad displacement=-0.09148265969500037 m
+[2026-12-03 16:13:22.818] [aviator] [info] [thread 24794] Core executor from=APPROACHING to=APPROACHED
+[2026-12-03 16:13:23.860] [aviator] [info] [thread 24794] Core grasp verification: {"action_id":"c0085245-af2e-49a3-a111-4f0fdcf6ada4","hands":{"left":{"contact_fingers":3,"palm":{"active_points":42,"peak":1063,"points":112,"sum":20146},"reason":"","sample_mono_us":26159711280,"sequence":7404},"right":{"contact_fingers":3,"palm":{"active_points":60,"peak":1762,"points":112,"sum":48852},"reason":"","sample_mono_us":26159729998,"sequence":7404}},"phase":"verified","stable_ms":781,"started_mono_us":26158722129,"thresholds":{"finger_count":2,"finger_points":8,"finger_sum":2000,"freshness_ms":500,"palm_peak":20,"palm_points":0,"palm_sum":0,"stable_ms":600,"timeout_ms":3000},"timeout_ms":3000}
+[2026-12-03 16:13:23.872] [aviator] [info] [thread 24794] Core executor from=APPROACHED to=LOCKED
+[2026-12-03 16:13:23.875] [aviator] [info] [thread 22357] Core FSM task dispatched job=5 generation=38 deadline_us=26189778992
+[2026-12-03 16:13:23.875] [aviator] [info] [thread 24806] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 16:13:23.875] [aviator] [info] [thread 24806] Core impedance target profile=following target_rad=[-0.12552222429407453,1.7189013138511453,-1.6844425725921848,1.785747892348944,0.07128960826408276,0.15516624977346702,-0.25373627675629801,0.14089795614739828,1.7079437825153247,1.3550161000582213,1.7485620300086728,-0.25468333357434003,0.15686776854541923,-0.28357460788409239]
+[2026-12-03 16:13:27.159] [aviator] [info] [thread 24806] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 16:13:27.163] [aviator] [info] [thread 22357] Core FSM event=Done state=GRASPING -> FOLLOWING generation=38 error=
+[2026-12-03 16:13:27.163] [aviator] [info] [thread 22357] system.state=FOLLOWING error=
+[2026-12-03 16:13:55.778] [aviator] [warning] [thread 22357] Managed flight input=stale/invalid sample_mono_us=26191630805 timeout_us=100000
+[2026-12-03 16:13:55.957] [aviator] [info] [thread 22357] Managed flight input=valid sample_mono_us=26191860679 timeout_us=100000
+[2026-12-03 16:16:51.112] [aviator] [info] [thread 22357] Core service request_id="6cdc12ff-bd1c-4b6e-b2b5-0cb11244e1e1" operation="enter_standby" status=UNKNOWN state=FOLLOWING reason=DISPATCHING
+[2026-12-03 16:16:51.112] [aviator] [info] [thread 22357] Core FSM operation=ENTER_STANDBY reply=ACCEPTED state=RELEASING generation=39 ready=true settled=true executor_idle=true clear_of_wheel=false following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 16:16:51.112] [aviator] [info] [thread 22357] Core FSM event=ENTER_STANDBY state=FOLLOWING -> RELEASING generation=39 error=
+[2026-12-03 16:16:51.112] [aviator] [info] [thread 22357] system.state=RELEASING error=
+[2026-12-03 16:16:51.112] [aviator] [info] [thread 22357] Core FSM task dispatched job=4 generation=39 deadline_us=26547016235
+[2026-12-03 16:16:51.112] [aviator] [info] [thread 22357] Core service request_id="6cdc12ff-bd1c-4b6e-b2b5-0cb11244e1e1" operation="enter_standby" status=ACCEPTED state=RELEASING reason=ACCEPTED
+[2026-12-03 16:16:51.112] [aviator] [info] [thread 25036] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 16:16:51.112] [aviator] [info] [thread 25036] Core impedance target profile=default target_rad=[-0.12631412997662178,1.7186223402137153,-1.6849053226537396,1.7981119063772095,0.066166583493960388,0.19692238679983812,-0.25256921767187651,0.13873358198312455,1.7041777539352887,1.3560145686720997,1.7528491667011645,-0.28540815107303646,0.18113724512349866,-0.27627856854013583]
+[2026-12-03 16:16:51.112] [aviator] [info] [thread 22357] Gateway enter_standby ACCEPTED RELEASING
+[2026-12-03 16:16:55.597] [aviator] [info] [thread 25036] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 16:16:55.597] [aviator] [info] [thread 25036] Core executor from=LOCKED to=RELEASING
+[2026-12-03 16:16:55.854] [aviator] [info] [thread 25036] Core executor from=RELEASING to=ENABLED
+[2026-12-03 16:16:55.854] [aviator] [info] [thread 25036] Core executor from=ENABLED to=HOMING
+[2026-12-03 16:16:59.980] [aviator] [info] [thread 25036] Core executor from=HOMING to=ENABLED
+[2026-12-03 16:16:59.983] [aviator] [info] [thread 22357] Core FSM event=Done state=RELEASING -> STANDBY generation=39 error=
+[2026-12-03 16:16:59.983] [aviator] [info] [thread 22357] system.state=STANDBY error=
+[2026-12-03 16:17:10.411] [aviator] [warning] [thread 22357] Managed flight input=stale/invalid sample_mono_us=26386253114 timeout_us=100000
+[2026-12-03 16:17:10.591] [aviator] [info] [thread 22357] Managed flight input=valid sample_mono_us=26386491966 timeout_us=100000
+[2026-12-03 16:17:29.876] [aviator] [info] [thread 22357] Core service request_id="7a28a4a4-bc59-4a43-b91e-41191dec9560" operation="grasp_wheel" status=UNKNOWN state=STANDBY reason=DISPATCHING
+[2026-12-03 16:17:29.876] [aviator] [info] [thread 22357] Core FSM operation=GRASP_WHEEL reply=ACCEPTED state=GRASPING generation=40 ready=true settled=true executor_idle=true clear_of_wheel=true following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 16:17:29.876] [aviator] [info] [thread 22357] Core FSM event=GRASP_WHEEL state=STANDBY -> GRASPING generation=40 error=
+[2026-12-03 16:17:29.876] [aviator] [info] [thread 22357] system.state=GRASPING error=
+[2026-12-03 16:17:29.876] [aviator] [info] [thread 22357] Core FSM task dispatched job=3 generation=40 deadline_us=26585780686
+[2026-12-03 16:17:29.876] [aviator] [info] [thread 22357] Core service request_id="7a28a4a4-bc59-4a43-b91e-41191dec9560" operation="grasp_wheel" status=ACCEPTED state=GRASPING reason=ACCEPTED
+[2026-12-03 16:17:29.876] [aviator] [info] [thread 25092] Core executor from=ENABLED to=APPROACHING
+[2026-12-03 16:17:29.877] [aviator] [info] [thread 22357] Gateway grasp_wheel ACCEPTED GRASPING
+[2026-12-03 16:17:30.149] [aviator] [info] [thread 25092] Grasp camera=cockpit angle=-0.018336624514942907 rad displacement=-0.09214246180560486 m
+[2026-12-03 16:17:34.169] [aviator] [info] [thread 25092] Core executor from=APPROACHING to=APPROACHED
+[2026-12-03 16:17:35.200] [aviator] [info] [thread 25092] Core grasp verification: {"action_id":"4f0f23ba-b73c-4138-aed6-e0ce2878b534","hands":{"left":{"contact_fingers":3,"palm":{"active_points":49,"peak":1127,"points":112,"sum":25311},"reason":"","sample_mono_us":26411045552,"sequence":8660},"right":{"contact_fingers":3,"palm":{"active_points":58,"peak":1938,"points":112,"sum":49721},"reason":"","sample_mono_us":26411067755,"sequence":8660}},"phase":"verified","stable_ms":778,"started_mono_us":26410072976,"thresholds":{"finger_count":2,"finger_points":8,"finger_sum":2000,"freshness_ms":500,"palm_peak":20,"palm_points":0,"palm_sum":0,"stable_ms":600,"timeout_ms":3000},"timeout_ms":3000}
+[2026-12-03 16:17:35.213] [aviator] [info] [thread 25092] Core executor from=APPROACHED to=LOCKED
+[2026-12-03 16:17:35.213] [aviator] [info] [thread 22357] Core FSM task dispatched job=5 generation=41 deadline_us=26441117117
+[2026-12-03 16:17:35.213] [aviator] [info] [thread 25105] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 16:17:35.213] [aviator] [info] [thread 25105] Core impedance target profile=following target_rad=[-0.12778209673650087,1.7187623392708322,-1.6848997260573066,1.7838901286440034,0.072285443179535613,0.15492285088452329,-0.25425675210262205,0.14280502214572172,1.7084383093514317,1.3556117822078717,1.7458495149996163,-0.25376645358090349,0.15784483992989026,-0.28381108170936037]
+[2026-12-03 16:17:38.688] [aviator] [info] [thread 25105] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 16:17:38.689] [aviator] [info] [thread 22357] Core FSM event=Done state=GRASPING -> FOLLOWING generation=41 error=
+[2026-12-03 16:17:38.689] [aviator] [info] [thread 22357] system.state=FOLLOWING error=
+[2026-12-03 16:17:47.523] [aviator] [info] [thread 22357] Core service request_id="795b3ce9-b846-41f6-b294-f8ab8a1b588a" operation="start_control" status=UNKNOWN state=FOLLOWING reason=DISPATCHING
+[2026-12-03 16:17:47.523] [aviator] [info] [thread 22357] Core FSM operation=START_CONTROL reply=COMPLETED state=CONTROL generation=41 ready=true settled=true executor_idle=true clear_of_wheel=false following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 16:17:47.523] [aviator] [info] [thread 22357] Core FSM event=START_CONTROL state=FOLLOWING -> CONTROL generation=41 error=
+[2026-12-03 16:17:47.523] [aviator] [info] [thread 22357] system.state=CONTROL error=
+[2026-12-03 16:17:47.523] [aviator] [info] [thread 25126] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 16:17:47.523] [aviator] [info] [thread 22357] Core service request_id="795b3ce9-b846-41f6-b294-f8ab8a1b588a" operation="start_control" status=COMPLETED state=CONTROL reason=COMPLETED
+[2026-12-03 16:17:47.523] [aviator] [info] [thread 25126] Core impedance target profile=default target_rad=[-0.12711447646321783,1.7184311918264747,-1.6853870884949351,1.7948541146789372,0.068266459381876962,0.18942337790756028,-0.25277007328129025,0.14126684739103515,1.7050496062971534,1.3565016075722536,1.7505750401831239,-0.28255926112853513,0.18089612251840287,-0.27605374448091136]
+[2026-12-03 16:17:47.523] [aviator] [info] [thread 22357] Gateway start_control COMPLETED CONTROL
+[2026-12-03 16:17:50.048] [aviator] [info] [thread 25126] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 16:17:50.079] [aviator] [info] [thread 22357] Core executor from=LOCKED to=SERVO
+[2026-12-03 16:17:51.096] [aviator] [info] [thread 22357] Control timing input_hz=46.2 input_age_ms=12.03 requested_angle_rad=0.00000 reference_angle_rad=0.00000 requested_displacement_m=-0.08000 reference_displacement_m=-0.08000 speed_ratio=1.000
+[2026-12-03 16:17:52.105] [aviator] [info] [thread 22357] Control timing input_hz=44.6 input_age_ms=9.03 requested_angle_rad=0.00000 reference_angle_rad=0.00000 requested_displacement_m=-0.08000 reference_displacement_m=-0.08000 speed_ratio=1.000
+[2026-12-03 16:17:53.111] [aviator] [info] [thread 22357] Control timing input_hz=43.7 input_age_ms=16.24 requested_angle_rad=0.00000 reference_angle_rad=0.00000 requested_displacement_m=-0.08000 reference_displacement_m=-0.08000 speed_ratio=1.000
+[2026-12-03 16:17:54.113] [aviator] [info] [thread 22357] Control timing input_hz=47.9 input_age_ms=16.96 requested_angle_rad=0.00000 reference_angle_rad=0.00000 requested_displacement_m=-0.08000 reference_displacement_m=-0.08000 speed_ratio=1.000
+[2026-12-03 16:17:55.115] [aviator] [info] [thread 22357] Control timing input_hz=45.9 input_age_ms=18.75 requested_angle_rad=0.00000 reference_angle_rad=0.00000 requested_displacement_m=-0.08000 reference_displacement_m=-0.08000 speed_ratio=1.000
+[2026-12-03 16:17:56.131] [aviator] [info] [thread 22357] Control timing input_hz=46.2 input_age_ms=17.25 requested_angle_rad=0.00000 reference_angle_rad=0.00000 requested_displacement_m=-0.08000 reference_displacement_m=-0.08000 speed_ratio=1.000
+[2026-12-03 16:17:57.138] [aviator] [info] [thread 22357] Control timing input_hz=44.7 input_age_ms=6.51 requested_angle_rad=0.00000 reference_angle_rad=0.00000 requested_displacement_m=-0.08000 reference_displacement_m=-0.08000 speed_ratio=1.000
+[2026-12-03 16:17:58.139] [aviator] [info] [thread 22357] Control timing input_hz=47.9 input_age_ms=7.57 requested_angle_rad=0.00000 reference_angle_rad=0.00000 requested_displacement_m=-0.08000 reference_displacement_m=-0.08000 speed_ratio=1.000
+[2026-12-03 16:17:59.141] [aviator] [info] [thread 22357] Control timing input_hz=43.9 input_age_ms=15.48 requested_angle_rad=0.00000 reference_angle_rad=0.00000 requested_displacement_m=-0.08000 reference_displacement_m=-0.08000 speed_ratio=1.000
+[2026-12-03 16:18:00.147] [aviator] [info] [thread 22357] Control timing input_hz=45.7 input_age_ms=21.12 requested_angle_rad=0.00000 reference_angle_rad=0.00000 requested_displacement_m=-0.08000 reference_displacement_m=-0.08000 speed_ratio=1.000
+[2026-12-03 16:18:01.157] [aviator] [info] [thread 22357] Control timing input_hz=45.5 input_age_ms=18.21 requested_angle_rad=0.00000 reference_angle_rad=0.00000 requested_displacement_m=-0.08000 reference_displacement_m=-0.08000 speed_ratio=1.000
+[2026-12-03 16:18:02.159] [aviator] [info] [thread 22357] Control timing input_hz=45.9 input_age_ms=21.36 requested_angle_rad=0.00000 reference_angle_rad=0.00000 requested_displacement_m=-0.08000 reference_displacement_m=-0.08000 speed_ratio=1.000
+[2026-12-03 16:18:02.667] [aviator] [warning] [thread 22357] Managed flight input=stale/invalid sample_mono_us=26438517673 timeout_us=100000
+[2026-12-03 16:18:02.714] [aviator] [error] [thread 22357] Core FSM fault state=CONTROL job=0 generation=41 deadline_us=26441117117 reason=Control input deadline exceeded
+[2026-12-03 16:18:02.714] [aviator] [info] [thread 22357] Core FSM event=Fault state=CONTROL -> ERROR generation=42 error=Control input deadline exceeded
+[2026-12-03 16:18:02.714] [aviator] [info] [thread 22357] system.state=ERROR error=Control input deadline exceeded
+[2026-12-03 16:18:02.714] [aviator] [error] [thread 22371] Core executor state=SERVO motion failed: Core motion authorization revoked
+[2026-12-03 16:18:02.737] [aviator] [info] [thread 22371] Core Servo from=SERVO to=LOCKED reason=
+[2026-12-03 16:18:02.857] [aviator] [info] [thread 22357] Managed flight input=valid sample_mono_us=26438757375 timeout_us=100000
+[2026-12-03 16:18:56.539] [aviator] [info] [thread 22357] Core service request_id="fcc578dd-4c38-4127-b3b9-37721de87de3" operation="reset_error" status=UNKNOWN state=ERROR reason=DISPATCHING
+[2026-12-03 16:18:56.539] [aviator] [info] [thread 22357] Core FSM operation=RESET_ERROR reply=ACCEPTED state=RELEASING generation=43 ready=true settled=true executor_idle=true clear_of_wheel=false following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 16:18:56.539] [aviator] [info] [thread 22357] Core FSM event=RESET_ERROR state=ERROR -> RELEASING generation=43 error=Control input deadline exceeded
+[2026-12-03 16:18:56.539] [aviator] [info] [thread 22357] system.state=RELEASING error=Control input deadline exceeded
+[2026-12-03 16:18:56.539] [aviator] [info] [thread 22357] Core FSM task dispatched job=6 generation=43 deadline_us=26672443817
+[2026-12-03 16:18:56.539] [aviator] [info] [thread 22357] Core service request_id="fcc578dd-4c38-4127-b3b9-37721de87de3" operation="reset_error" status=ACCEPTED state=RELEASING reason=ACCEPTED
+[2026-12-03 16:18:56.540] [aviator] [info] [thread 25209] Core executor from=LOCKED to=RELEASING
+[2026-12-03 16:18:56.540] [aviator] [info] [thread 22357] Gateway reset_error ACCEPTED RELEASING
+[2026-12-03 16:18:56.752] [aviator] [info] [thread 25209] Core executor from=RELEASING to=ENABLED
+[2026-12-03 16:18:56.752] [aviator] [info] [thread 25209] Core executor from=ENABLED to=HOMING
+[2026-12-03 16:19:01.000] [aviator] [info] [thread 25209] Core executor from=HOMING to=ENABLED
+[2026-12-03 16:19:01.004] [aviator] [info] [thread 22357] Core FSM event=Done state=RELEASING -> STANDBY generation=43 error=
+[2026-12-03 16:19:01.004] [aviator] [info] [thread 22357] system.state=STANDBY error=
+[2026-12-03 16:25:19.883] [aviator] [warning] [thread 22357] Managed flight input=stale/invalid sample_mono_us=26875732754 timeout_us=100000
+[2026-12-03 16:25:20.053] [aviator] [info] [thread 22357] Managed flight input=valid sample_mono_us=26875955657 timeout_us=100000
+[2026-12-03 16:25:35.817] [aviator] [info] [thread 22357] Core service request_id="991e7dd4-60e7-4e18-849f-dd610e3a8e39" operation="grasp_wheel" status=UNKNOWN state=STANDBY reason=DISPATCHING
+[2026-12-03 16:25:35.817] [aviator] [info] [thread 22357] Core FSM operation=GRASP_WHEEL reply=ACCEPTED state=GRASPING generation=44 ready=true settled=true executor_idle=true clear_of_wheel=true following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 16:25:35.817] [aviator] [info] [thread 22357] Core FSM event=GRASP_WHEEL state=STANDBY -> GRASPING generation=44 error=
+[2026-12-03 16:25:35.817] [aviator] [info] [thread 22357] system.state=GRASPING error=
+[2026-12-03 16:25:35.817] [aviator] [info] [thread 22357] Core FSM task dispatched job=3 generation=44 deadline_us=27071721440
+[2026-12-03 16:25:35.817] [aviator] [info] [thread 22357] Core service request_id="991e7dd4-60e7-4e18-849f-dd610e3a8e39" operation="grasp_wheel" status=ACCEPTED state=GRASPING reason=ACCEPTED
+[2026-12-03 16:25:35.817] [aviator] [info] [thread 25648] Core executor from=ENABLED to=APPROACHING
+[2026-12-03 16:25:35.817] [aviator] [info] [thread 22357] Gateway grasp_wheel ACCEPTED GRASPING
+[2026-12-03 16:25:36.069] [aviator] [info] [thread 25648] Grasp camera=cockpit angle=-0.0012096416980040105 rad displacement=-0.08865483951261655 m
+[2026-12-03 16:25:40.258] [aviator] [info] [thread 25648] Core executor from=APPROACHING to=APPROACHED
+[2026-12-03 16:25:41.260] [aviator] [info] [thread 25648] Core grasp verification: {"action_id":"a25f9f70-e006-448a-89df-94ee85f800c7","hands":{"left":{"contact_fingers":3,"palm":{"active_points":61,"peak":1107,"points":112,"sum":36711},"reason":"","sample_mono_us":26897098835,"sequence":11089},"right":{"contact_fingers":3,"palm":{"active_points":52,"peak":1362,"points":112,"sum":41489},"reason":"","sample_mono_us":26897143482,"sequence":11089}},"phase":"verified","stable_ms":756,"started_mono_us":26896162228,"thresholds":{"finger_count":2,"finger_points":8,"finger_sum":2000,"freshness_ms":500,"palm_peak":20,"palm_points":0,"palm_sum":0,"stable_ms":600,"timeout_ms":3000},"timeout_ms":3000}
+[2026-12-03 16:25:41.273] [aviator] [info] [thread 25648] Core executor from=APPROACHED to=LOCKED
+[2026-12-03 16:25:41.277] [aviator] [info] [thread 22357] Core FSM task dispatched job=5 generation=45 deadline_us=26927181545
+[2026-12-03 16:25:41.277] [aviator] [info] [thread 25660] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 16:25:41.277] [aviator] [info] [thread 25660] Core impedance target profile=following target_rad=[-0.11543353885758835,1.7363696625365881,-1.69572275325596,1.7876270312661555,0.067583436781866443,0.16438948116756461,-0.26400385112761687,0.13402582509584429,1.7012981644052334,1.3511894598652749,1.7636437093874462,-0.26450128010951457,0.1468166747161796,-0.27960240565962458]
+[2026-12-03 16:26:01.278] [aviator] [error] [thread 25660] Core executor state=STIFFNESS motion failed: Service deadline expired; operation result is UNKNOWN, do not repeat with a new request_id
+[2026-12-03 16:26:01.278] [aviator] [info] [thread 25660] Core executor from=STIFFNESS to=FAULT
+[2026-12-03 16:26:01.282] [aviator] [error] [thread 22357] Core FSM fault state=GRASPING job=5 generation=45 deadline_us=26927181545 reason=Service deadline expired; operation result is UNKNOWN, do not repeat with a new request_id
+[2026-12-03 16:26:01.282] [aviator] [info] [thread 22357] Core FSM event=Fault state=GRASPING -> ERROR generation=46 error=Service deadline expired; operation result is UNKNOWN, do not repeat with a new request_id
+[2026-12-03 16:26:01.282] [aviator] [info] [thread 22357] system.state=ERROR error=Service deadline expired; operation result is UNKNOWN, do not repeat with a new request_id
+[2026-12-03 16:26:03.560] [aviator] [error] [thread 22357] Core FSM fault state=ERROR job=0 generation=46 deadline_us=26927181545 reason=jointPos: timeout [xCore-SDK:263]
+[2026-12-03 16:26:07.679] [aviator] [error] [thread 22357] Core FSM fault state=ERROR job=0 generation=46 deadline_us=26927181545 reason=Device protective stop failed: Rokae realtime command failed
+Rokae reason=none latched time_s=26923.5767 fault=0 locked=3 ready=0 wheel_ref_rad=-0.0012 wheel_ref_m=-0.0887
+  left robot=192.168.1.160 local=192.168.1.100 enabled=1 tcp_valid=1 velocity_valid=1 callbacks=1420572 feedback_age_ms=24155.1285 max_callback_gap_ms=3980.6989 TCP_position_error_mm=9.2608 TCP_rotation_error_rad=0.0268
+    q_rad: -0.1116 1.7342 -1.6970 1.7941 0.0600 0.1873 -0.2664
+    dq_rad_s: 0.0009 -0.0000 0.0000 -0.0000 0.0000 -0.0010 -0.0010
+    target_rad: -0.1129 1.7348 -1.6968 1.7933 0.0597 0.1857 -0.2664
+    TCP_actual_xyz_m: 0.1493 -0.5597 0.0842 TCP_expected_xyz_m: 0.1575 -0.5635 0.0822
+  right robot=192.168.2.160 local=192.168.2.100 enabled=0 tcp_valid=0 velocity_valid=0 callbacks=1725829 feedback_age_ms=24139.6755 max_callback_gap_ms=4292.4319 TCP_position_error_mm=inf TCP_rotation_error_rad=inf
+    q_rad: 0.1311 1.6974 1.3523 1.7653 -0.2821 0.1631 -0.2726
+    dq_rad_s: -0.0009 0.0000 0.0000 0.0000 0.0010 -0.0010 0.0000
+    target_rad: 0.1314 1.6989 1.3521 1.7653 -0.2779 0.1612 -0.2732
+Current SDK status:
+  left robot=192.168.1.160 local=192.168.1.100 [Rokae robot=192.168.1.160 local=192.168.1.100] SDK hasMotionError=false callback_error=none captured (SDK errors may be reported by stopLoop) RT callbacks=1421600 max_gap_ms=2.728103 max_callback_us=33.250000 scheduling_policy=1 priority=80 requested_FIFO_priority=80
+  right robot=192.168.2.160 local=192.168.2.100 [Rokae robot=192.168.2.160 local=192.168.2.100] SDK hasMotionError=false callback_error=none captured (SDK errors may be reported by stopLoop) RT callbacks=1728653 max_gap_ms=2.215823 max_callback_us=24.070000 scheduling_policy=1 priority=80 requested_FIFO_priority=80; stop failed: Rokae realtime command failed
+Rokae reason=none latched time_s=26923.5777 fault=0 locked=3 ready=0 wheel_ref_rad=-0.0012 wheel_ref_m=-0.0887
+  left robot=192.168.1.160 local=192.168.1.100 enabled=1 tcp_valid=1 velocity_valid=1 callbacks=1420572 feedback_age_ms=24156.1265 max_callback_gap_ms=3980.6989 TCP_position_error_mm=9.2608 TCP_rotation_error_rad=0.0268
+    q_rad: -0.1116 1.7342 -1.6970 1.7941 0.0600 0.1873 -0.2664
+    dq_rad_s: 0.0009 -0.0000 0.0000 -0.0000 0.0000 -0.0010 -0.0010
+    target_rad: -0.1129 1.7348 -1.6968 1.7933 0.0597 0.1857 -0.2664
+    TCP_actual_xyz_m: 0.1493 -0.5597 0.0842 TCP_expected_xyz_m: 0.1575 -0.5635 0.0822
+  right robot=192.168.2.160 local=192.168.2.100 enabled=0 tcp_valid=0 velocity_valid=0 callbacks=1725829 feedback_age_ms=24140.6736 max_callback_gap_ms=4292.4319 TCP_position_error_mm=inf TCP_rotation_error_rad=inf
+    q_rad: 0.1311 1.6974 1.3523 1.7653 -0.2821 0.1631 -0.2726
+    dq_rad_s: -0.0009 0.0000 0.0000 0.0000 0.0010 -0.0010 0.0000
+    target_rad: 0.1314 1.6989 1.3521 1.7653 -0.2779 0.1612 -0.2732
+Current SDK status:
+  left robot=192.168.1.160 local=192.168.1.100 [Rokae robot=192.168.1.160 local=192.168.1.100] SDK hasMotionError=false callback_error=none captured (SDK errors may be reported by stopLoop) RT callbacks=1421600 max_gap_ms=2.728103 max_callback_us=33.250000 scheduling_policy=1 priority=80 requested_FIFO_priority=80
+  right robot=192.168.2.160 local=192.168.2.100 [Rokae robot=192.168.2.160 local=192.168.2.100] SDK hasMotionError=false callback_error=none captured (SDK errors may be reported by stopLoop) RT callbacks=1728653 max_gap_ms=2.215823 max_callback_us=24.070000 scheduling_policy=1 priority=80 requested_FIFO_priority=80; setPowerState(false): network connection [xCore-SDK:256]
