@@ -3,6 +3,7 @@
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -28,6 +29,56 @@ release = module('deploy_release', ROOT / 'scripts/aviator_release.py')
 deploy = module('deploy_local', ROOT / 'deploy/deploy.py')
 grasp_migration = module('deploy_grasp_migration', ROOT / 'deploy/migrate_grasp_config.py')
 optical_migration = module('deploy_optical_migration', ROOT / 'deploy/migrate_photoelectric_config.py')
+startup_migration = module('deploy_startup_migration', ROOT / 'deploy/migrate_startup_config.py')
+
+
+class StartupMigrationTest(unittest.TestCase):
+    def test_defaults_and_explicit_override_are_preserved(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = root / 'share/aviator/config'
+            cfg.mkdir(parents=True)
+            one, two = cfg / 'system.yaml', cfg / 'system-rs422.yaml'
+            one.write_text('robot: tuned.yaml\ncore_hand: {enabled: true, open_tolerance: 1.0}\n')
+            two.write_text('startup: {auto_home: false}\ncore_hand: {enabled: false, startup_open_tolerance: 0.02}\n')
+            startup_migration.migrate(root)
+            a, b = yaml.safe_load(one.read_text()), yaml.safe_load(two.read_text())
+            self.assertTrue(a['startup']['auto_home'])
+            self.assertEqual(a['core_hand']['startup_open_tolerance'], .5)
+            self.assertEqual(a['core_hand']['open_tolerance'], 1.0)
+            self.assertEqual(a['robot'], 'tuned.yaml')
+            self.assertFalse(b['startup']['auto_home'])
+            self.assertFalse(b['core_hand']['enabled'])
+            self.assertEqual(b['core_hand']['startup_open_tolerance'], .02)
+            before = [p.read_bytes() for p in (one, two)]
+            startup_migration.migrate(root)
+            self.assertEqual(before, [p.read_bytes() for p in (one, two)])
+
+    def test_inclusive_bounds_and_existing_tolerance_are_preserved(self):
+        for tolerance in (0, .03, .5, 1.0):
+            with self.subTest(tolerance=tolerance), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                path = root / 'share/aviator/config/system.yaml'
+                path.parent.mkdir(parents=True)
+                path.write_text(yaml.safe_dump({'core_hand': {'startup_open_tolerance': tolerance}}))
+                startup_migration.migrate(root)
+                self.assertEqual(yaml.safe_load(path.read_text())['core_hand']['startup_open_tolerance'], tolerance)
+
+    def test_invalid_second_profile_does_not_partially_write(self):
+        for bad in ('startup: {auto_home: invalid}', 'core_hand: {startup_open_tolerance: 1.01}',
+                    'core_hand: {startup_open_tolerance: -0.01}', 'core_hand: {startup_open_tolerance: true}',
+                    'startup: {auto_hmoe: true}', 'core_hand: {startup_open_tolerance: .nan}',
+                    'core_hand: {startup_open_tolerance: .inf}'):
+            with self.subTest(bad=bad), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                cfg = root / 'share/aviator/config'
+                cfg.mkdir(parents=True)
+                first = cfg / 'system.yaml'
+                first.write_text('core_hand: {enabled: true}\n')
+                (cfg / 'system-rs422.yaml').write_text(bad)
+                with self.assertRaises(ValueError):
+                    startup_migration.migrate(root)
+                self.assertEqual(first.read_text(), 'core_hand: {enabled: true}\n')
 
 
 class PhotoelectricMigrationTest(unittest.TestCase):
@@ -287,6 +338,35 @@ class DeploymentTest(unittest.TestCase):
                                 ('aviator/lib/libx.so', tarfile.SYMTYPE, 'libx.so.1')])
         remote.safe_extract(archive, self.root / 'unpacked')
         self.assertEqual((self.root / 'unpacked/aviator/lib/libx.so').read_bytes(), b'library')
+
+    def test_sdk_and_node_logs_live_outside_installation(self):
+        (self.root / 'share/aviator').mkdir(parents=True)
+        logs = remote.DATA / 'logs'
+        logs.mkdir(parents=True)
+        (logs / 'old.log').write_text('keep previous run')
+        remote.setup_log_storage(self.root, SimpleNamespace(pw_uid=os.getuid(), pw_gid=os.getgid()))
+        for working in (self.root, self.root / 'share/aviator'):
+            self.assertEqual((working / 'logs').resolve(), logs)
+            self.assertEqual((working / '_rokae_log_').resolve(), logs / '_rokae_log_')
+            (working / '_rokae_log_/sdk.log').write_text('SDK diagnostic')
+        self.assertEqual((logs / 'old.log').read_text(), 'keep previous run')
+        self.assertEqual((logs / '_rokae_log_/sdk.log').read_text(), 'SDK diagnostic')
+
+    def test_upgrade_preserves_old_internal_sdk_logs(self):
+        previous = self.root / 'old'
+        sdk = previous / 'share/aviator/_rokae_log_'
+        sdk.mkdir(parents=True)
+        (sdk / 'old.log').write_text('old SDK diagnostics')
+        logs = remote.DATA / 'logs'
+        logs.mkdir(parents=True)
+        (logs / 'retained.log').write_text('external data')
+        (previous / 'logs').symlink_to(logs)
+        remote.preserve_legacy_logs(previous, SimpleNamespace(pw_uid=os.getuid(), pw_gid=os.getgid()))
+        copies = list(logs.glob('previous-install-*/share/aviator/_rokae_log_/old.log'))
+        self.assertEqual(len(copies), 1)
+        self.assertEqual(copies[0].read_text(), 'old SDK diagnostics')
+        self.assertEqual((logs / 'retained.log').read_text(), 'external data')
+        self.assertFalse((copies[0].parents[3] / 'logs').exists())
 
     def test_old_and_new_manifests_request_concrete_python_venv(self):
         resource = self.root / 'share/aviator/deploy'

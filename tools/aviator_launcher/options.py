@@ -4,7 +4,7 @@ from pathlib import Path
 import os
 import re
 import shutil
-from paths import user_dir
+from paths import log_root
 
 ENV_FIELDS = {'bin_dir': 'AVIATOR_BIN', 'conda_root': 'CONDA_ROOT',
               'camera_python': 'CAMERA_PYTHON', 'monitor_bin': 'MONITOR_BIN',
@@ -65,7 +65,7 @@ class Options:
         defaults = {
             'bin_dir': self.binary_directory(layout),
             'conda_root': Path.home() / 'miniconda3',
-            'recording_dir': user_dir('XDG_DATA_HOME', '.local/share') / 'aviator/recordings',
+            'recording_dir': log_root(layout.root),
             'tts_config': layout.root / 'config/tts.yaml',
         }
         for key, value in defaults.items():

@@ -5,6 +5,8 @@ bus:
   publish: tcp://127.0.0.1:5555
   subscribe: tcp://127.0.0.1:5556
 manipulator_service: tcp://127.0.0.1:5558
+startup:
+  auto_home: true  # 双手实际张开确认后，启动自动回 Home 至 STANDBY
 photoelectric_emergency:
   enabled: true
   publisher_id: aviator_photoelectric
@@ -27,6 +29,7 @@ core_hand:
   # 真实双手必须同时通过接触验证；模拟手由实际反馈标识，不能用缺失数据跳过。
   grasp_verification_config: inspire_hand.yaml  # 相对于本系统配置文件
   open_tolerance: 1.0
+  startup_open_tolerance: 0.5  # 启动回 Home 专用，六通道均须满足误差；允许 [0, 1.0]
   # Order: thumb rotation, thumb flexion, index, middle, ring, pinky. Range [0,1].
   open:
     left: [0.5, 1, 1, 1, 1, 1]

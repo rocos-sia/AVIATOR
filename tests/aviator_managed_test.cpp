@@ -72,6 +72,9 @@ int main() try {
         }
         check(managed.GetSystemState() == "ERROR" && !allowed, "executor failure did not revoke output");
         check(!managed.GetSystemStatus().current_error.empty(), "executor failure lost diagnostic");
+        check(managed.GetSystemStatus().current_error_code == FaultCode::initialization_failed &&
+              managed.GetSystemStatus().last_error_code == FaultCode::initialization_failed,
+              "initialization exception lost operation code");
         check(!managed.ServoWheel(0, 0, .5, 1), "ERROR accepted a target");
         check(managed.ResetError() != fsm::Reply::completed, "Incomplete initialization reset to READY");
         managed.EmergencyStop("test", FaultCode::emergency_brake);
@@ -91,6 +94,25 @@ int main() try {
         check(cancelled.GetSystemStatus().current_error_code == FaultCode::unmapped &&
               cancelled.GetSystemStatus().current_error == "cancel pending task",
               "generic emergency lost its original diagnostic");
+    }
+    for (auto code : {FaultCode::inverse_kinematics_failed, FaultCode::trajectory_planning_failed,
+                      FaultCode::camera_detection_timeout}) {
+        auto coded = options;
+        coded.allow_motion = [code](bool value) {
+            if (value) throw CodedFault(code, "injected typed task failure");
+        };
+        Aviator failed(nullptr, nullptr, nullptr, "/unused.yaml", coded);
+        failed.Init();
+        check(failed.GetSystemState() == "ERROR", "typed failure did not stop");
+        check(failed.GetSystemStatus().current_error_code == code &&
+              failed.GetSystemStatus().last_error_code == code, "task fallback replaced a more specific code");
+    }
+    {
+        auto unsafe = options;
+        unsafe.auto_home = true;
+        rejects([&] { Aviator missing(nullptr, nullptr, nullptr, "/unused.yaml", unsafe); });
+        unsafe.confirm_startup_hands = [](const std::atomic<bool>&) {};
+        rejects([&] { Aviator missing(nullptr, nullptr, nullptr, "/unused.yaml", unsafe); });
     }
     check(!allowed && heartbeats > 0, "shutdown lease behavior");
     std::cout << "PASS managed API: modes, owner thread, task failure/revoke, emergency and late completion\n";

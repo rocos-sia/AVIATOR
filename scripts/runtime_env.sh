@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shared defaults; source-tree tools retain their existing environment.
+# Shared runtime paths for source and installed entry points.
 aviator_runtime_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 aviator_runtime_prefix=$(cd -- "$aviator_runtime_root/../.." && pwd)
 if [[ -f $aviator_runtime_prefix/release-version.json ]]; then
@@ -12,5 +12,6 @@ if [[ -f $aviator_runtime_prefix/release-version.json ]]; then
         export TTS_PYTHON=${TTS_PYTHON:-$aviator_runtime_prefix/cache/python/bin/python}
         export BANDWIDTH_PYTHON=${BANDWIDTH_PYTHON:-$aviator_runtime_prefix/cache/python/bin/python}
     fi
-    export AVIATOR_RECORDING_DIR=${AVIATOR_RECORDING_DIR:-$aviator_runtime_root/logs}
 fi
+# Leave an unset log override unset, so tools can distinguish defaults from an explicit path.
+export AVIATOR_RECORDING_DIR=${AVIATOR_RECORDING_DIR:-${AVIATOR_LOG_ROOT:-$aviator_runtime_root/logs}}

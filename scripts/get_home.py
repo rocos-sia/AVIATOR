@@ -11,6 +11,8 @@ import subprocess
 import sys
 import tempfile
 
+from log_paths import new_log_directory
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -101,14 +103,18 @@ def capture(robot_config):
     helper = state_helper()
     print("读取双臂当前关节角；请先停止控制程序及拖动示教。SDK 断开连接会停止机械臂运动。",
           file=sys.stderr, flush=True)
-    # The vendor SDK creates ./logs on connect, even in installed/read-only trees.
-    with tempfile.TemporaryDirectory(prefix="aviator-home-read-") as work:
-        (Path(work) / "logs").mkdir()
-        completed = subprocess.run(
-            [str(helper), "--robot-config", str(robot_config), "--read-robot",
+    # Keep SDK output and helper diagnostics even on failure/timeout.
+    work = new_log_directory("aviator-home-read-", ROOT)
+    (work / "logs").mkdir()
+    print(f"日志目录: {work}", file=sys.stderr, flush=True)
+    with (work / "samples.jsonl").open("w+") as output, (work / "helper.log").open("w") as errors:
+        subprocess.run(
+            [str(helper), "--robot-config", str(robot_config.resolve()), "--read-robot",
              "--samples", "2", "--interval-ms", "50"], cwd=work,
-            stdout=subprocess.PIPE, text=True, timeout=30, check=True)
-    samples = [json.loads(line) for line in completed.stdout.splitlines() if line.strip()]
+            stdout=output, stderr=errors, text=True, timeout=30, check=True)
+        output.seek(0)
+        samples_text = output.read()
+    samples = [json.loads(line) for line in samples_text.splitlines() if line.strip()]
     if len(samples) != 2:
         raise ValueError("未收到完整的双臂采样，配置未修改")
     for sample in samples:

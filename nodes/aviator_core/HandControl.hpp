@@ -18,6 +18,8 @@ public:
     void receive(const Message&, uint64_t now, const std::string& core_session);
     std::optional<Message> command(uint64_t now, uint64_t heartbeat, const std::string& session);
     bool complete(uint64_t now) const;
+    FaultDiagnostic openDiagnostic(uint64_t now) const;
+    uint64_t openDeadline() const { return requested_ + timeout_; }
     bool fresh(uint64_t now) const;
     bool waitExpired(uint64_t now) const;
     // Feedback/ACK/completion timeouts are diagnostics, not publication failures.
@@ -25,7 +27,8 @@ public:
     std::string fault(uint64_t now) const;
     void startMonitoring(uint64_t now) { monitor_started_ = now; }
     std::string messageFault(uint64_t now) const;
-    std::string blockingFault(uint64_t now) const;
+    std::string blockingFault(uint64_t now) const { return blockingDiagnostic(now).reason; }
+    FaultDiagnostic blockingDiagnostic(uint64_t now) const;
     const Json& body() const { return body_; }
     uint64_t sample() const { return sample_; }
     uint64_t sequence() const { return state_sequence_; }
@@ -43,6 +46,7 @@ private:
     bool enabled_ = false, has_close_ = false, active_ = false, closing_ = false;
     bool valid_ = false, acknowledged_ = false, synchronized_ = false, endpoint_ = false;
     bool feedback_timely_ = false;
+    bool opening_ack_ = false;
     bool endpoint_acknowledged_ = false;
     // Normalized targets: thumb rotation 0.5 (register 500), five bends fully open.
     Pose open_{{{.5,1,1,1,1,1}, {.5,1,1,1,1,1}}}, closing_start_{}, close_{}, target_{};
@@ -56,8 +60,10 @@ private:
     uint64_t recovery_timeout_ = 3000000;
     std::array<uint64_t, 2> unhealthy_since_{}, healthy_sample_{};
     std::array<std::string, 2> health_reason_{};
+    std::array<FaultCode, 2> health_codes_{FaultCode::unmapped, FaultCode::unmapped};
     std::array<bool, 2> clear_failed_{};
     double tolerance_ = .03;
+    double startup_open_tolerance_ = .5;
     Json body_ = Json::object();
 };
 } // namespace aviator

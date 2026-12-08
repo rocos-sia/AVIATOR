@@ -8,6 +8,7 @@
 #include <cerrno>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <filesystem>
@@ -31,7 +32,18 @@ std::string default_output_path() {
     char suffix[24];
     std::snprintf(suffix, sizeof(suffix), "_%06lld.mcap",
                   static_cast<long long>(elapsed % 1'000'000));
-    const auto directory = std::filesystem::path(AVIATOR_PROJECT_ROOT) / "logs";
+    auto directory = std::filesystem::path(AVIATOR_PROJECT_ROOT) / "logs";
+    const auto prefix = std::filesystem::canonical("/proc/self/exe").parent_path().parent_path();
+    if (std::filesystem::is_regular_file(prefix / "release-version.json"))
+        directory = prefix / "share/aviator/logs";
+    const auto recording = std::getenv("AVIATOR_RECORDING_DIR");
+    const auto logs = std::getenv("AVIATOR_LOG_ROOT");
+    if (recording && *recording)
+        directory = recording;
+    else if (logs && *logs)
+        directory = logs;
+    if (!directory.is_absolute())
+        throw std::runtime_error("AVIATOR_RECORDING_DIR / AVIATOR_LOG_ROOT must be absolute");
     std::filesystem::create_directories(directory);
     return (directory / (std::string(buffer) + suffix)).string();
 }
@@ -42,7 +54,8 @@ void usage() {
         "                       [--subscribe tcp://127.0.0.1:5556] [--session LABEL]\n"
         "                       [--queue-bytes 16777216] [--receive-hwm 4096]\n"
         "Writes data and images to separate MCAP files; SIGINT/SIGTERM finalizes.\n"
-        "Default output directory: " AVIATOR_PROJECT_ROOT "/logs (created automatically).");
+        "Default output directory: AVIATOR_RECORDING_DIR, AVIATOR_LOG_ROOT, or resource logs/ "
+        "(created automatically; installed logs persist in /opt/aviator-data/logs).");
 }
 
 // Log times are stored as UTC ns; render an ISO-8601 timestamp (ms) for stdout.

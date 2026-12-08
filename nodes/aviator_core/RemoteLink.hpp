@@ -18,6 +18,8 @@ class RemoteLink final : public DataLink {
     void allowMotion(bool); // Revoke queued output and asynchronously request device-local stop.
     void emergencyDisable(); // Sticky, asynchronous; bypasses the normal service mutex.
     Json emergencyStatus() const;
+    void confirmOpenHands(const std::atomic<bool>& cancel) { hand_.confirmOpen(cancel); }
+    void checkOpenHands() const { hand_.checkOpen(); }
     const std::string& session() const { return session_; }
     double getJointPosition(Side, int) const override;
     double getJointVelocity(Side, int) const override;

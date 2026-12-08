@@ -76,10 +76,11 @@ DeviceState RemoteLink::snapshot(bool& fresh, bool* status_fresh) const {
     result.impedance_switching = impedance_deadline_ && now < impedance_deadline_;
     if (protective_stop_.valid() && protective_stop_.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
         result.stopping = true;
-    if (!error_.empty()) { result.fault = true; result.error = error_; }
-    if (const auto hand_error = hand_.blockingFault(); !hand_error.empty()) {
+    if (!error_.empty()) { result.fault = true; result.error = error_; result.error_code = FaultCode::unmapped; }
+    if (const auto hand_error = hand_.blockingDiagnostic(); !hand_error.reason.empty()) {
+        if (!result.fault) result.error_code = hand_error.code;
         result.fault = true;
-        result.error += (result.error.empty() ? "" : "; ") + hand_error;
+        result.error += (result.error.empty() ? "" : "; ") + hand_error.reason;
     }
     return result;
 }
@@ -636,6 +637,10 @@ void RemoteLink::io() {
                 state.target = e.at("target").get<Joints>();
                 state.fault = e.at("fault");
                 state.error = e.at("error");
+                const auto code = e.value("error_code", Json());
+                // Only shared device-executor diagnoses are accepted from this field.
+                state.error_code = code.is_number_integer() && code == 8210 ? FaultCode::inverse_kinematics_failed :
+                    code.is_number_integer() && code == 8211 ? FaultCode::trajectory_planning_failed : FaultCode::unmapped;
                 state.stopping = e.at("stopping");
                 state.servo_active = e.value("servo_active", false);
                 state.servo_stopped = e.value("servo_stopped", false);
@@ -744,8 +749,8 @@ void RemoteLink::io() {
                                    : ((phase_ == "MOVING" || phase_ == "SERVO") ? "CONTROL" : "STANDBY"));
                     m.body["system"] = {{"state", phase},
                                         {"control_source", source_},
-                                        {"current_error_code", state_.fault ? 28673 : 0},
-                                        {"last_error_code", state_.fault ? 28673 : 0},
+                                        {"current_error_code", state_.fault ? static_cast<uint16_t>(state_.error_code == FaultCode::none ? FaultCode::unmapped : state_.error_code) : 0},
+                                        {"last_error_code", state_.fault ? static_cast<uint16_t>(state_.error_code == FaultCode::none ? FaultCode::unmapped : state_.error_code) : 0},
                                         {"task_phase", phase_}};
                     if (!system_body_.is_null()) {
                         m.body["system"] = system_body_;

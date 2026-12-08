@@ -189,7 +189,13 @@ def main():
     directory.mkdir(parents=True, exist_ok=False)
     lock = (directory.parent / "supervisor.lock").open("a")
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    recording = Path.home() / ".local/share/aviator-remote/recordings" / args.run_id
+    log_root = Path(os.environ.get("AVIATOR_LOG_ROOT") or
+                    Path(args.prefix) / "share/aviator/logs").expanduser()
+    if not log_root.is_absolute():
+        raise ValueError("AVIATOR_LOG_ROOT 必须为绝对目录")
+    log_directory = log_root.resolve() / "remote" / args.run_id
+    log_directory.mkdir(parents=True)
+    recording = log_directory / "recordings"
     if "--logger" in args.flags:
         recording.mkdir(parents=True)
     stopping = threading.Event()
@@ -200,7 +206,7 @@ def main():
     connected = [True]
     state = {"phase": "starting", "run_id": args.run_id, "recording": str(recording),
              "agent_pid": os.getpid(), "agent_pid_identity": identity(os.getpid()),
-             "log": str(directory / "launcher.log")}
+             "log": str(log_directory / "launcher.log")}
     save(statefile, state)
 
     def emit(event, **values):
@@ -252,7 +258,7 @@ def main():
         sent_stop = False
         ended = False
         diagnostics = NodeDiagnostics()
-        with (directory / "launcher.log").open("a", buffering=1) as log:
+        with (log_directory / "launcher.log").open("a", buffering=1) as log:
             def relay_diagnostics():
                 for message in diagnostics.read():
                     log.write(message)

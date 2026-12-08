@@ -29,11 +29,14 @@ public:
     uint64_t beginApproach();
     void approachProgress(uint64_t version, const std::array<double, 2>&);
     bool wait(uint64_t version, const std::atomic<bool>* cancel = nullptr);
+    void confirmOpen(const std::atomic<bool>& cancel);
+    void checkOpen() const;
     void verifyGrasp(uint64_t version, const std::atomic<bool>* cancel = nullptr);
     void fail(const std::string&);
     std::string fault() const;
     std::string messageFault() const;
-    std::string blockingFault() const;
+    std::string blockingFault() const { return blockingDiagnostic().reason; }
+    FaultDiagnostic blockingDiagnostic() const;
     Status status() const;
 private:
     void warnLocked(const std::string& reason, bool continuing = false); // mutex_ held.
@@ -45,6 +48,7 @@ private:
     bool allowed_ = false, stopping_ = true, failed_ = false;
     bool emergency_stopped_ = false;
     uint64_t version_ = 0;
+    uint64_t confirmed_open_version_ = 0;
     uint64_t warning_at_ = 0;
     std::string last_warning_;
     std::thread thread_;

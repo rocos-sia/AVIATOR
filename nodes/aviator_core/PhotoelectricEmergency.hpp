@@ -18,7 +18,10 @@ public:
         Cause cause = Cause::none;
         FaultCode faultCode() const {
             if (cause == Cause::none) return FaultCode::none;
-            return cause == Cause::triggered ? FaultCode::emergency_brake : FaultCode::unmapped;
+            if (cause == Cause::triggered) return FaultCode::emergency_brake;
+            if (cause == Cause::invalid_timeout || cause == Cause::sample_expired)
+                return FaultCode::emergency_communication;
+            return FaultCode::unmapped; // Malformed data/receiver exceptions need a defined protocol code.
         }
         const char* causeName() const {
             switch (cause) {

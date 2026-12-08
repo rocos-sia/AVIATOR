@@ -16,8 +16,8 @@ pinocchio::SE3 frame(const YAML::Node& n) {
 }
 int main(int argc, char** argv) {
     try {
-        if (argc != 2)
-            throw std::runtime_error("Expected project root");
+        if (argc != 2 && !(argc == 3 && std::string(argv[2]) == "--fault-code-only"))
+            throw std::runtime_error("Expected project root [--fault-code-only]");
         std::filesystem::path root = argv[1];
         auto config = YAML::LoadFile((root / "config/robot.yaml").string());
         auto posture =
@@ -47,6 +47,26 @@ int main(int argc, char** argv) {
             if (!kin->solveIk(static_cast<Side>(side), q, target(side, 0, 0), out))
                 throw std::runtime_error("Initial IK");
             std::copy(out.begin(), out.end(), start.q.begin() + side * 7);
+        }
+        if (argc == 3) {
+            // An unreachable target must retain IK's assigned business code rather
+            // than becoming an untyped exception on the device executor path.
+            auto unreachable = [&](int side, double a, double d) {
+                auto result = target(side, a, d);
+                result.translation().x() += 10000;
+                return result;
+            };
+            try {
+                ServoPlanner broken(*kin, unreachable, [](const JointFrame&) {}, origin, start,
+                                    .001, {.4, .08}, {.05, .005}, {.05, .005}, 1.);
+                broken.advance(0, 0, 1., false);
+                throw std::logic_error("unreachable IK unexpectedly succeeded");
+            } catch (const CodedFault& e) {
+                if (e.code() != FaultCode::inverse_kinematics_failed)
+                    throw std::runtime_error("IK failure lost code 8210");
+            }
+            std::cout << "PASS unreachable servo IK reports 8210\n";
+            return 0;
         }
         double peak_v = 0, peak_a = 0, peak_j = 0;
         auto check = [&](const JointFrame& f) {

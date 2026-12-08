@@ -81,7 +81,13 @@ RealSense 固定为 `pyrealsense2==2.58.1.10581`，支持 D436。`deploy/99-avia
 
 不会继续积累历史版本，也不提供部署后的 `--rollback` 命令。运行日志不属于部署文件，继续保留在固定的 `/opt/aviator-data/logs`。
 
-xCoreSDK 还会按进程工作目录生成 `_rokae_log_`。发布校验明确排除安装根目录的
+各节点控制台日志分别保存在 `logs/aviator-start.*` 或 `logs/aviator-camera-servo.*` 的独立运行目录，
+回零、标定、桌面及远程启动日志也使用持久化日志根目录，不再依赖 `/tmp`。
+安装器将安装根目录及资源目录的 `logs`、`_rokae_log_` 链接到 `/opt/aviator-data/logs` 下；
+旧安装内部的真实日志目录升级时复制到 `logs/previous-install-*`，已有外部日志链接保持原数据。
+旧版本留在 `/tmp` 的日志需在重启前手动备份；该路径已经丢失的文件无法通过更新恢复。
+
+xCoreSDK 按进程工作目录生成 `_rokae_log_`。发布校验明确排除安装根目录的
 `_rokae_log_/` 和 `share/aviator/_rokae_log_/`，这些目录内新增或追加 SDK 日志不会改变发布身份。
 配置、程序及其他位置的文件仍参与 SHA256 校验；现场修改配置后，需要核对变更并重新生成
 `SHA256SUMS` 与 `release-checksum.json`，重新记录发布摘要及 RS422 校验值。部署安装器在保留现场配置后自动完成此步骤。
@@ -156,3 +162,12 @@ ssh -t rocos@192.168.31.100 \
 下一次部署会继续保留上述范围内的现场配置，并根据新程序与实际保留的配置重新生成校验清单；部署前不要求旧配置与旧清单一致。
 
 离线更新已有部署机：复制运行包和 SHA-256 文件，执行包内安装器的 `--offline` 模式，步骤见 [离线部署配置说明](../docs/离线部署配置说明.md)。该模式要求系统依赖已安装，不执行 APT。
+
+## 启动自动 Home 与手张开确认
+
+新包默认 `startup.auto_home: true`：主程序初始化使能后，严格确认双手张开，再自动回Home至STANDBY。
+每次重启主程序都执行一次。`core_hand.startup_open_tolerance` 默认0.5（允许0～1.0，包含两端），独立于原来的 `open_tolerance`。
+该误差按0～1的归一化位置计算：0要求与目标完全一致；1.0允许整个位置范围，位置检查不再能区分是否张开，但有效反馈、当前动作确认等检查仍生效。
+必须收到本次张开动作的确认和两手新鲜有效的位置反馈，手节点禁用/掉线不能跳过，超时进入ERROR。
+安装器在保留现场配置后运行 `migrate_startup_config.py`，补齐两项默认值；明确配置为false或已有合法启动误差时保留原值。
+需要旧的READY/手动Home启动方式时，在实际使用的 `share/aviator/config/system.yaml` 或 `system-rs422.yaml` 设置 `startup.auto_home: false`。

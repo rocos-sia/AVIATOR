@@ -116,7 +116,7 @@ ctest --test-dir build -R '^(robot_state_machine|core_sml_demo|core_sml_cli)$' -
 
 | Managed API | 事件 / 行为 |
 | --- | --- |
-| `Init()` | 内部 Boot → initialize 任务；初始化资源、双臂使能及阻抗配置完成后 READY，保持当前位置，不自动回 home |
+| `Init()` | 内部 Boot → initialize 任务；库默认完成初始化后 READY；生产入口默认开启 startup.auto_home，确认双手张开后自动 HOMING → STANDBY |
 | `EnterStandby()` | ENTER_STANDBY；除 ERROR / EMERGENCY_STOP 外均可请求回待机，初始化中记住请求，抓握中可中止；HOMING / RELEASING 继续原任务，STANDBY 幂等 |
 | `GraspWheel()` | GRASP_WHEEL；确认手张开 → approachHandles(from_home=true) → lockHandles；不重复使能或回 home |
 | `StartControl()` | START_CONTROL；直接进入 CONTROL，恢复默认刚度期间暂不接收运动目标，恢复后使用新鲜输入 |
@@ -147,7 +147,7 @@ cmake --build build --target aviator_core_managed -j2
 ./build/bin/aviator_core_managed --config /path/to/mujoco/system.yaml --console
 ```
 
-初始化/使能完成后停在 READY。先输入 ENTER_STANDBY，等待 HOMING → STANDBY，再输入 GRASP_WHEEL，等待 FOLLOWING；输入 START_CONTROL 后需要程序每小于 100 ms 更新
+生产入口默认初始化/使能后严格确认双手张开，自动 HOMING → STANDBY，再输入 GRASP_WHEEL，等待 FOLLOWING；startup.auto_home=false 时保留 READY，需要先输入 ENTER_STANDBY。输入 START_CONTROL 后需要程序每小于 100 ms 更新
 `servo <angle_rad> <displacement_m> [v]`，普通手工打字不适合持续控制。CONTROL/FOLLOWING 可直接 LEAVE_WHEEL，内部等待减速完成后撤离并回 home。Managed 入口没有 `done`，完成事件来自真实执行函数返回和设备执行确认。
 `quit` / Ctrl+C 撤销输出并等待任务退出，不自动执行正常撤离；正常离开可直接调用 LEAVE_WHEEL。
 
@@ -256,7 +256,7 @@ ctest --test-dir build -R '^(aviator_managed_api|robot_state_machine|core_sml_de
 有效操控时 `flight.state.system.control_source=JOYSTICK`，否则为 NONE；额外导出 input_ready、source_authorized。
 
 启动即自动使能双臂：Rokae 复用 `prepare()` 的上电、状态订阅及 `setJointImpedance`，随后 `startMove(jointImpedance)` 保持当前位置。
-现有 RemoteLink 使能流程会先张开手并等待确认，因此需先启动手节点。任一准备步骤失败进入 ERROR，不进入 READY。
+RemoteLink 的常规使能张手等待属于兼容流程；生产入口 startup.auto_home=true 时另执行强制张开确认，失败进入 ERROR，禁止自动 Home。core_hand.enabled=false 或手配置不可用也不能跳过。
 新增 READY=11、HOMING=12，原状态编号保留。STANDBY 要求 home 轨迹完成后，每个关节实际位置误差不超过
 `robot.yaml: home_position_tolerance`（当前配置 0.15 rad，约 8.59°；省略时默认 0.02 rad，允许范围 (0, 0.15]），且速度连续 0.15 s 低于 0.02 rad/s；到位等待最多 5 s。
 若报 `Home settling timeout`，错误中会列出左右各关节的 `target_rad`、`actual_rad`、`error_rad`、
@@ -756,3 +756,17 @@ ACK 的原命令时间不再要求持续刷新，但每帧反馈仍必须新鲜�
 ### 光电急停诊断编码
 
 `PhotoelectricEmergency` 保存首次锁存的结构化原因（`system.photoelectric.cause`）和错误文本。有效、新鲜 X1=0 使用现有业务码6302，经状态机当前／历史故障码传到上行报文，故障状态40。无效超时、采样过期、非法有效样本及接收异常保持内部通用码28673（线上8212），不误报为物理触发。启动与运行阶段均传递原因；监督快照也携带编码，避免先于显式急停调用观察到光电边沿时丢失诊断。急停后普通任务错误写日志但不覆盖原始锁存诊断。500 ms连续无效判据、立即响应有效0及下使能逻辑保持不变。
+
+### 启动自动回 Home
+
+`system.yaml` 和 `system-rs422.yaml` 的 `startup.auto_home` 默认 true，旧配置省略时也为 true。
+生产入口初始化并使能保持当前位置后，重新请求双手张开；确认完成才结束 INITIALIZING，自动进入 HOMING，实际回位停稳后进入 STANDBY。
+关闭该开关保留 READY/手动 ENTER_STANDBY 模式；Direct 工具不读取此开关来自动发起运动。
+
+张开确认要求两只手六个驱动通道达到 `core_hand.open`，使用独立的 `core_hand.startup_open_tolerance`（默认0.5，允许0～1.0，包含两端）。
+该误差按0～1的归一化位置计算：0要求与目标完全一致；1.0允许整个位置范围，位置检查不再能区分是否张开，但有效反馈、当前动作确认等检查仍生效。
+既有 `open_tolerance: 1.0` 不参与这个独立检查。反馈须有效、新鲜、无设备错误，单侧采样时间晚于本次请求，并有匹配当前Core session、control_epoch、action_id和序号的确认；分批松手写入也须结束。
+等待以本次请求起算，沿用 `completion_timeout_ms`，无效反馈或恢复通知不能延长。Home发起前再次核对同一张开目标及新鲜位置；过期、被替换、撤销或急停均拒绝运动。
+
+自动请求每次Core启动一次，重复ENTER_STANDBY不会重新启动；通信恢复也不重新触发。张开/初始化失败报8202或更具体设备码，Home失败报8203或更具体规划/设备码。
+部署迁移脚本补齐两项默认设置，保留明确关闭自动Home、自定义启动误差、现场张开目标和旧普通误差。

@@ -30,6 +30,59 @@ void following(RobotStateMachine& m) {
     finish(m); state(m, "FOLLOWING");
 }
 int main() try {
+    // Task deadlines and executor failures retain the operation, including the
+    // two meanings of following_impedance (grasp completion vs EXIT_CONTROL).
+    for (const std::string phase : {"initialize", "home", "grasp", "grasp_profile", "exit", "release", "recover"})
+    for (const std::string failure : {"deadline", "worker", "snapshot", "specific"}) {
+        RobotStateMachine r;
+        FaultCode expected = FaultCode::initialization_failed;
+        if (phase == "initialize") r.boot(healthy(), 1);
+        else if (phase == "home" || phase == "grasp" || phase == "grasp_profile") {
+            r.boot(healthy(), 1); finish(r);
+            r.request(Operation::enter_standby, healthy(), 2);
+            expected = FaultCode::standby_failed;
+            if (phase != "home") {
+                finish(r); r.request(Operation::grasp_wheel, healthy(), 3);
+                expected = FaultCode::grasp_failed;
+                if (phase == "grasp_profile") {
+                    auto task = r.takeTask(); r.done(task->generation, healthy(), 4);
+                }
+            }
+        } else {
+            following(r);
+            if (phase == "exit") {
+                r.request(Operation::start_control, healthy(), 3);
+                r.request(Operation::exit_control, healthy(), 4);
+                expected = FaultCode::exit_control_failed;
+            } else if (phase == "release") {
+                r.request(Operation::leave_wheel, healthy(), 4);
+                expected = FaultCode::release_failed;
+            } else {
+                r.fault("original", FaultCode::rs422_a_receive_timeout);
+                r.request(Operation::reset_error, healthy(), 4);
+                expected = FaultCode::recovery_failed;
+            }
+        }
+        auto task = r.takeTask(); check(bool(task), "missing fault mapping task");
+        if (failure == "deadline") r.supervise(healthy(), task->deadline);
+        else if (failure == "worker") r.failed(task->generation, "worker failed");
+        else {
+            auto evidence = healthy(); evidence.fault = "executor diagnostic";
+            if (failure == "specific") expected = evidence.fault_code = FaultCode::inverse_kinematics_failed;
+            r.supervise(evidence, 5);
+        }
+        state(r, "ERROR");
+        check(r.currentErrorCode() == expected && r.lastErrorCode() == expected, "task fault code lost");
+        r.done(task->generation, healthy(), 6);
+        check(r.currentErrorCode() == expected, "late completion erased task failure");
+        auto repeated = healthy(); repeated.fault = r.currentError();
+        r.supervise(repeated, 7);
+        check(r.currentErrorCode() == expected && r.lastErrorCode() == expected,
+              "untyped repeated feedback erased known code after task cancellation");
+        r.fault("unclassified secondary fault");
+        check(r.currentErrorCode() == expected && r.lastErrorCode() == expected,
+              "unclassified secondary failure erased assigned code");
+    }
     auto s = healthy(); RobotStateMachine m;
     state(m, "INIT"); m.boot(s, 1); state(m, "INITIALIZING"); check(m.stateCode() == 10, "init code");
     check(m.request(Operation::grasp_wheel, s, 2) == Reply::busy, "transition not busy");
@@ -116,6 +169,8 @@ int main() try {
         state(r, "RELEASING");
         check(r.returningAfterGraspRejection() && !r.returningOnFault() && r.currentError().empty(),
               "grasp rejection used fault return/error state");
+        check(r.currentErrorCode() == FaultCode::none && r.lastErrorCode() == FaultCode::grasp_failed,
+              "grasp rejection history must identify grasp failure");
         auto release = r.takeTask(); check(release && release->job == Job::release, "missing return task");
         check(r.takeStop() && !r.acceptsControl(), "grasp return left control enabled");
         check(r.request(Operation::start_control, s, 6) == Reply::busy, "return admitted control");
@@ -139,10 +194,11 @@ int main() try {
         }
     }
     // Only confirmed RS422 input faults in active CONTROL initiate one local return.
+    for (auto code : {FaultCode::rs422_a_receive_timeout, FaultCode::rs422_b_receive_timeout, FaultCode::unmapped})
     for (bool lease_expiry : {false, true}) for (bool input_recovers : {false, true}) {
         RobotStateMachine r; following(r); s = healthy();
         r.request(Operation::start_control, s, 3);
-        s.input_ready = false; s.rs422_input_lost = true;
+        s.input_ready = false; s.rs422_input_lost = true; s.rs422_input_fault = code;
         s.settled = s.executor_idle = s.clear_of_wheel = false;
         r.supervise(s, 4); state(r, "CONTROL");
         check(!r.takeTask() && !r.takeStop(), "transient input loss started return");
@@ -153,6 +209,7 @@ int main() try {
         const auto task = r.takeTask();
         check(task && task->job == Job::release, "RS422 fault must reuse release/home worker");
         const auto cause = r.currentError();
+        check(r.currentErrorCode() == code && r.lastErrorCode() == code, "timeout code lost during return");
         check(cause.find("RS422") != std::string::npos, "fault cause missing during return");
         for (auto op : {Operation::enter_standby, Operation::leave_wheel, Operation::start_control,
                         Operation::exit_control, Operation::reset_error, Operation::grasp_wheel})
@@ -167,20 +224,24 @@ int main() try {
         check(!r.returningOnFault() && r.takeStop() && r.currentError() == cause && r.lastError() == cause,
               "home completion cleared communication fault or failed to revoke motion");
         r.supervise(healthy(), now+200003); state(r, "ERROR");
+        check(r.currentErrorCode() == code && r.lastErrorCode() == code, "link recovery cleared latched code");
         check(r.request(Operation::reset_error, healthy(), now+200004) == Reply::accepted, "explicit reset rejected");
         finish(r); state(r, "STANDBY");
         check(r.currentError().empty() && r.lastError() == cause, "reset lost fault history");
+        check(r.currentErrorCode() == FaultCode::none && r.lastErrorCode() == code, "reset did not preserve timeout history");
     }
     // Device faults and emergencies preempt the return, preserving both causes.
+    for (auto code : {FaultCode::rs422_a_receive_timeout, FaultCode::rs422_b_receive_timeout})
     for (const std::string outcome : {"release", "home", "timeout", "feedback", "authorization", "device", "emergency"}) {
         RobotStateMachine r; following(r); s = healthy(); r.request(Operation::start_control, s, 3);
         s.input_ready = false; s.rs422_input_lost = s.input_timed_out = true;
+        s.rs422_input_fault = code;
         r.supervise(s, 4); auto task = r.takeTask(); check(bool(task), "fault return task absent"); r.takeStop();
         if (outcome == "timeout") r.supervise(s, task->deadline);
         else if (outcome == "feedback") { s.ready = false; r.supervise(s, 5); }
         else if (outcome == "authorization") { s.release_authorized = false; r.supervise(s, 5); }
         else if (outcome == "device") { s.fault = "device failed"; r.supervise(s, 5); }
-        else if (outcome == "emergency") { s.emergency_latched = true; r.supervise(s, 5); }
+        else if (outcome == "emergency") { s.emergency_latched = true; s.emergency_code = FaultCode::emergency_brake; r.supervise(s, 5); }
         else r.failed(task->generation, outcome + " failed");
         check(r.takeStop(), "failed return did not stop");
         check(r.currentError().find("RS422") != std::string::npos && r.currentError().find(';') != std::string::npos,
@@ -188,6 +249,16 @@ int main() try {
         r.done(task->generation, healthy(), 6);
         state(r, outcome == "emergency" ? "EMERGENCY_STOP" : "ERROR");
         check(!r.acceptsControl() && !r.takeTask(), "late completion restarted motion");
+        const auto retained = outcome == "emergency" ? FaultCode::emergency_brake : code;
+        check(r.currentErrorCode() == retained && r.lastErrorCode() == retained, "secondary fault erased primary code");
+        r.fault("late planning failure", FaultCode::trajectory_planning_failed);
+        check(r.currentErrorCode() == retained, "late coded failure erased primary code");
+        if (outcome != "emergency") {
+            r.request(Operation::reset_error, healthy(), 7);
+            auto reset = r.takeTask(); check(bool(reset), "reset missing");
+            r.failed(reset->generation, "recovery failed");
+            check(r.currentErrorCode() == FaultCode::recovery_failed, "new recovery failure kept old RS422 code");
+        }
     }
     for (const std::string unavailable : {"device", "feedback", "authorization", "emergency"}) {
         RobotStateMachine r; following(r); s = healthy(); r.request(Operation::start_control, s, 3);

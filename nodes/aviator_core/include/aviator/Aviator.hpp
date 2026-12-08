@@ -17,6 +17,7 @@ class CollisionChecker;
 // 公共状态：抓取状态 + 轮盘位形
 struct Status {
     std::string motion_error; // 异步 Servo 故障/超时原因；新运动开始时清空
+    FaultCode motion_error_code = FaultCode::none;
     bool open_loop = false; // 真机开环阶段标记，locked 不代表外部机构反馈
     double angle = 0;              // 轮盘转角 (rad)
     double displacement = 0;       // 轮盘推拉位移 (m)
@@ -42,6 +43,10 @@ struct SystemStatus {
 };
 // Supplied by a trusted same-host runtime; no simulated defaults in managed mode.
 struct ManagedOptions {
+    // Runtime explicitly opts in. Both callbacks are required for automatic Home.
+    bool auto_home = false;
+    std::function<void(const std::atomic<bool>&)> confirm_startup_hands;
+    std::function<void()> check_startup_hands;
     std::function<fsm::Snapshot()> snapshot;
     std::function<void(bool)> allow_motion;
     std::function<void()> heartbeat;
@@ -50,7 +55,7 @@ struct ManagedOptions {
 };
 
 // Lowercase: direct executor API. Uppercase operations: managed FSM API.
-// Managed Init enables/configures impedance and ends in READY; EnterStandby homes before STANDBY.
+// Managed Init normally ends in READY. With auto_home it confirms both hands and homes to STANDBY.
 // Managed API/queries must be called by the creating thread; Update() runs every ~5 ms.
 // Blocking executor tasks use one worker; it never calls the state machine.
 class Aviator {

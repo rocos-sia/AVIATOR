@@ -27,6 +27,9 @@ int runStateMachine(const MotionConfig& config, const volatile std::sig_atomic_t
     bool revoked = true;
     std::string last_state;
     ManagedOptions options;
+    options.auto_home = config.auto_home;
+    options.confirm_startup_hands = [&](const std::atomic<bool>& cancel) { connection->confirmOpenHands(cancel); };
+    options.check_startup_hands = [&] { connection->checkOpenHands(); };
     options.snapshot = [&] {
         fsm::Snapshot s;
         const auto safety = photoelectric.snapshot();
@@ -38,13 +41,17 @@ int runStateMachine(const MotionConfig& config, const volatile std::sig_atomic_t
         s.source_authorized = !gateway || gateway->bound();
         s.input_ready = !gateway || gateway->fresh();
         s.rs422_input_lost = gateway && gateway->source() == "FLIGHT" && !s.input_ready;
+        if (s.rs422_input_lost) s.rs422_input_fault = gateway->inputFaultCode();
         bool fresh = false, status_fresh = false;
         const auto device = connection->snapshot(fresh, &status_fresh);
         const auto phase = instance ? instance->GetState() : "UNINITIALIZED";
         s.ready = managedResourcesReady(phase, device, fresh, status_fresh);
         s.settled = s.ready && !device.stopping && !device.impedance_switching && (!revoked || device.id == 0);
         s.fault_cleared = fresh && !device.fault;
-        if (device.fault) s.fault = device.error.empty() ? "Manipulator blocking fault" : device.error;
+        if (device.fault) {
+            s.fault = device.error.empty() ? "Manipulator blocking fault" : device.error;
+            s.fault_code = device.error_code;
+        }
         if (instance) {
             // Software phase/lock only; this does not measure physical wheel clearance.
             s.clear_of_wheel = s.ready && !device.locked &&

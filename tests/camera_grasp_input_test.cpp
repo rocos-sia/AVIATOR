@@ -77,7 +77,12 @@ int main() try {
               "Wrong camera grasp conversion or reused previous grasp pose");
         check(supervised > 2, "No supervision during acquisition");
     }
-    rejects([&] { acquireGraspWheel(context, endpoint, "cockpit", 20000, 40000, [] {}); }, "timed out");
+    try {
+        acquireGraspWheel(context, endpoint, "cockpit", 20000, 40000, [] {});
+        throw std::logic_error("missing camera timeout");
+    } catch (const CodedFault& e) {
+        check(e.code() == FaultCode::camera_detection_timeout, "camera timeout lost assigned code");
+    }
     int checks = 0;
     rejects([&] { acquireGraspWheel(context, endpoint, "cockpit", 20000, 1000000, [&] {
         if (++checks == 3) throw std::runtime_error("cancelled by supervisor");

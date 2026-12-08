@@ -282,6 +282,34 @@ def prepare_python(root, account):
                        resource / 'deploy/wheels', '-r', resource / 'deploy/requirements.txt'])
 
 
+def setup_log_storage(root, account):
+    logs = DATA / 'logs'
+    sdk_logs = logs / '_rokae_log_'
+    for directory in (logs, sdk_logs):
+        directory.mkdir(parents=True, exist_ok=True)
+        os.chown(directory, account.pw_uid, account.pw_gid)
+    # Both supported working directories must keep vendor logs outside the install.
+    for working_directory in (root, root / 'share/aviator'):
+        for name, target in (('logs', logs), ('_rokae_log_', sdk_logs)):
+            (working_directory / name).symlink_to(target)
+
+
+def preserve_legacy_logs(previous, account):
+    """Retain logs stored inside older installs before their files are replaced."""
+    if previous is None:
+        return
+    destination = DATA / 'logs' / ('previous-install-' + uuid.uuid4().hex)
+    for relative in ('logs', '_rokae_log_', 'share/aviator/logs', 'share/aviator/_rokae_log_'):
+        source = previous / relative
+        # Existing external log links already survive replacement.
+        if source.is_dir() and not source.is_symlink():
+            shutil.copytree(source, destination / relative, symlinks=True)
+    if destination.exists():
+        for path in (destination, *destination.rglob('*')):
+            os.chown(path, account.pw_uid, account.pw_gid, follow_symlinks=False)
+        print(f'旧安装目录内的日志已保留：{destination}', flush=True)
+
+
 def setup_dependencies(root, account, skip_apt=False):
     resource = root / 'share/aviator'
     manifest = json.loads((resource / 'deploy/manifest.json').read_text())
@@ -315,10 +343,7 @@ def setup_dependencies(root, account, skip_apt=False):
                  resource / 'deploy/google-chrome-stable_current_amd64.deb'])
     prepare_python(root, account)
     # Startup helpers are called both through shell launchers and directly by desktop tools.
-    logs = DATA / 'logs'
-    logs.mkdir(parents=True, exist_ok=True)
-    os.chown(logs, account.pw_uid, account.pw_gid)
-    (resource / 'logs').symlink_to(logs)
+    setup_log_storage(root, account)
     # The on-device TTS generator writes audio and its manifest here.
     for name in (*CONFIG_PATHS, 'share/aviator/assets/tts'):
         path = root / name
@@ -419,6 +444,7 @@ def install(args):
         # Verify the shipped defaults first, then validate using the retained field settings.
         preserve_configuration(previous, new)
         setup_dependencies(new, account, skip_apt=getattr(args, 'offline', False))
+        preserve_legacy_logs(previous, account)
         migration = new / 'share/aviator/deploy/migrate_icd1120.py'
         if migration.is_file():
             user_run(account, [new / 'cache/python/bin/python', migration, new])
@@ -429,6 +455,9 @@ def install(args):
         optical_migration = new / 'share/aviator/deploy/migrate_photoelectric_config.py'
         if optical_migration.is_file():
             user_run(account, [new / 'cache/python/bin/python', optical_migration, new])
+        startup_migration = new / 'share/aviator/deploy/migrate_startup_config.py'
+        if startup_migration.is_file():
+            user_run(account, [new / 'cache/python/bin/python', startup_migration, new])
         check_runtime(new, account)
         record = {'format': 2, 'layout': 'fixed-directory', 'user': args.user,
                   'configuration_policy': 'preserve-existing',

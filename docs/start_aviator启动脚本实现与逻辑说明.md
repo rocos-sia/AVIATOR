@@ -1,8 +1,8 @@
 # start_aviator.sh 实现与逻辑说明
 
-编写日期：2026-12-03  
+更新日期：2026-12-08
 说明对象：`scripts/start_aviator.sh`，以及它直接调用的环境初始化、配置检查和设备就绪接口。  
-代码基线：工作区 HEAD `57a4a6876`；启动脚本共 538 行。本文描述当前实现，行号用于辅助定位，后续改动以代码为准。
+代码基线：AVIATOR 22.0.0 当前实现（包含自动 Home、启动张开误差和持久化日志修改）；启动脚本共 538 行。本文以当前文件内容为准，行号仅辅助定位，关键文件校验值见第16节。
 
 ## 1. 脚本职责与整体结构
 
@@ -17,7 +17,7 @@
 5. 持续检查本次创建的进程，区分必需节点、可选 TTS 和测试窗口退出。
 6. 在正常关闭、故障或信号到达时，先停止 Core，再停止手节点，最后清理其余进程。
 
-运动规划、抓握算法、通信协议解析和 X1 联锁判断由对应节点实现。脚本组织这些节点，但不直接发送机械臂运动指令，也不在 Bash 中实现业务状态机。脚本打印“所有节点已启动”只说明启动编排完成，不能据此认定机器人已完成初始化或进入可运动状态。
+运动规划、抓握算法、通信协议解析和 X1 联锁判断由对应节点实现。脚本组织这些节点，但不直接发送机械臂运动指令，也不在 Bash 中实现业务状态机。脚本打印“所有节点已启动”只说明启动编排完成，不能据此认定机器人已完成初始化或回位。当前生产 Core 默认在初始化使能后确认双手张开，再自动回 Home 至 STANDBY；该流程由 Core 执行，脚本没有等待 STANDBY 的额外关卡。
 
 ### 1.1 源码阅读索引
 
@@ -45,7 +45,8 @@
      仿真：Simulation -> READY
   -> Gateway -> [轮盘测试 UI] -> [TTS]
   -> [真实 Camera -> 预热 5 秒]
-  -> Managed Core -> Monitor -> HTTP 就绪
+  -> Managed Core（内部执行：X1许可 -> 初始化保持原位 -> 双手确认 -> Home -> STANDBY）
+  -> Monitor -> HTTP 就绪（不等待 Core 回位完成）
   -> [浏览器] -> [Logger]
   -> 每秒检查进程
   -> 退出事件 -> Core -> Hand -> 其余节点 -> 回收与报告
@@ -87,7 +88,8 @@
 1. 为未设置的 `AVIATOR_BIN` 选择安装包 `bin`。
 2. 设置 `PYTHONDONTWRITEBYTECODE=1`。
 3. 若 `<prefix>/cache/python/bin/python` 可执行，为未设置的 CAMERA、HAND、UI 等 Python 变量选择该解释器。
-4. 为未设置的 `AVIATOR_RECORDING_DIR` 选择资源根目录下的 `logs`。
+
+安装目录识别分支结束后，源码与部署两种场景都设置未指定的 `AVIATOR_RECORDING_DIR`：优先使用非空 `AVIATOR_LOG_ROOT`，否则为 `$ROOT/logs`。辅助脚本不会主动设置 `AVIATOR_LOG_ROOT`；未设置时由 `log_paths.py` 选择 `$ROOT/logs`，部署安装器将该目录链接到 `/opt/aviator-data/logs`。
 
 默认表达式使用 `${VAR:-value}`，因此显式设置且非空的环境变量优先，空字符串也会回退到默认值。源码场景中，该辅助脚本不自动替换 Python 环境。真机的抓握相机配置解析始终调用 `/usr/bin/python3`，不受 `CAMERA_PYTHON` 覆盖。
 
@@ -164,12 +166,12 @@
 | --- | --- | --- |
 | `START_DELAY` | 2 秒 | 非负十进制数字；接受 0、0.5，不接受 .5、负值或科学计数法 |
 | `DEVICE_READY_TIMEOUT` | 60 秒 | 1..3600 的整数，无前导零 |
-| `AVIATOR_RECORDING_DIR` | `$ROOT/logs` | 必须为绝对路径；即使未开 Logger 也检查路径形式 |
+| `AVIATOR_RECORDING_DIR` | 非空 `$AVIATOR_LOG_ROOT`，否则 `$ROOT/logs` | 必须为绝对路径；即使未开 Logger 也检查路径形式 |
 | `AVIATOR_REMOTE_UI` | 0 | 1 时改变本机窗口、Gateway 视频驱动和录制输出参数 |
 | `AVIATOR_REMOTE_KEYBOARD` | 0 | 1 时使用 X11 Gateway 窗口，要求远程 UI 模式 |
 | `DISPLAY` | 继承环境 | 远程键盘实际运行要求非空；测试 UI 还会真实创建 Tk 窗口验证 |
 | `XDG_RUNTIME_DIR` | 未设置时用 /tmp | 放置当前 UID 的启动锁 |
-| `TMPDIR` | 未设置时用 /tmp | 放置本次临时日志目录 |
+| `AVIATOR_LOG_ROOT` | `$ROOT/logs`，部署时链接到 `/opt/aviator-data/logs` | 持久化节点日志及工具日志，必须为绝对路径 |
 | `PATH` | 继承环境 | 查找工具与浏览器；启动 Camera 时前置其 Python 所在目录 |
 
 录制文件名中的时间显式使用 `TZ=Asia/Shanghai`，不受机器默认时区影响。
@@ -217,7 +219,7 @@
 7. TTS 模式执行 `aviator_tts --config ... --check`。
 8. 打开 FD 9 对应锁文件，执行 `flock -n 9` 获取非阻塞独占锁。
 9. 真机执行光电节点 `--check-config`，随后执行 sudo 认证预检查。
-10. 用 mktemp 创建本次日志目录，安装退出和信号 trap，读取或生成会话文件。
+10. 调用 `/usr/bin/python3 scripts/log_paths.py --new aviator-start.` 创建持久化日志目录，安装退出和信号 trap，读取或生成会话文件。
 
 这些检查在业务节点启动前发生，但不表示没有文件操作：Logger 探针、锁文件和日志目录均可能在准备阶段创建。trap 安装前失败时尚无本脚本启动的业务节点；安装后失败则触发统一清理。
 
@@ -234,7 +236,7 @@
 | Logger | aviator_logger、recording.yaml、录制目录写权限 |
 | TTS | aviator_tts、TTS 配置、aplay、TTS 自检 |
 
-脚本还实际使用 dirname、cat、sleep、mktemp、rm、date、sed 等工具，但没有把所有工具都纳入 commands 数组。仿真不会执行真机抓握配置解析，预检查中的 ROBOT_CONFIG 保持 `config/robot.yaml`；Simulation/Core 仍会自行读取 system 所指向的实际 robot 配置。仿真的 `config/monitor.yaml` 也不在前述 files 数组中，而是在生成临时 Monitor 配置时使用。
+脚本还实际使用 `/usr/bin/python3`、`scripts/log_paths.py`、dirname、cat、sleep、mktemp、rm、date、sed 等工具，但没有把所有工具或辅助文件都纳入显式检查清单。日志辅助程序只依赖 Python 标准库；Logger 的写权限探针仍使用 mktemp。仿真不会执行真机抓握配置解析，预检查中的 ROBOT_CONFIG 保持 `config/robot.yaml`；Simulation/Core 仍会自行读取 system 所指向的实际 robot 配置。仿真的 `config/monitor.yaml` 也不在前述 files 数组中，而是在生成临时 Monitor 配置时使用。
 
 手节点 launch.py 根据 system 检查 `xcore_sdk_hand.enabled=false`、手节点启用状态、反馈超时及手配置，导入所需 Python 模块。真实手分支额外检查 pymodbus 的 `device_id` API 和 HandLink；模拟手分支不执行这些真实设备依赖检查。该 `--check-config` 路径不连接手设备。
 
@@ -248,7 +250,9 @@ FD 9 默认由启动的子进程继承，相关进程仍持有文件描述符时
 
 ### 6.4 日志与会话标识
 
-日志目录采用 `${TMPDIR:-/tmp}/aviator-start.XXXXXXXX`，每次实际运行创建独立目录。会话文件固定为 `/tmp/aviator_session.uuid`：不存在或为空时，读取内核 UUID 接口生成；非空则沿用。脚本不会在每次启动时强制换新 UUID，也不验证已有内容是否是合法 UUID。
+日志辅助程序优先读取 `AVIATOR_LOG_ROOT`，未指定时使用 `$ROOT/logs`，解析符号链接后创建 `aviator-start.<随机后缀>` 子目录。源码运行默认落在仓库 `logs/`；正常部署默认落在 `/opt/aviator-data/logs/`。目录由 Python `tempfile.mkdtemp` 指定持久化父目录创建，随机名称不表示存放在 `/tmp`。目录创建或权限检查失败时终止启动，不自动退回临时目录。
+
+会话文件固定为 `/tmp/aviator_session.uuid`：不存在或为空时，读取内核 UUID 接口生成；非空则沿用。脚本不会在每次启动时强制换新 UUID，也不验证已有内容是否是合法 UUID。
 
 脚本明确把该 SESSION 传给真实相机。设备 READY 行里的 `session=` 由设备服务自身生成，不能把这两个值当成脚本已校验一致的会话号；READY 检查实际上只匹配日志标记结构。
 
@@ -354,7 +358,9 @@ READY <节点名> session=
 
 只读本次新日志目录可以避免沿用上次运行的 READY，但该匹配不校验 session 的值，也不主动向服务发送请求。READY 是启动阶段的服务门槛，不是后续持续健康检查，也不代表机械臂已经完成 Core 的初始化动作。
 
-## 9. 四种等待机制的区别
+## 9. 启动等待、光电许可与自动 Home
+
+### 9.1 脚本的四种等待
 
 | 机制 | 检查对象 | 能证明什么 | 不能证明什么 |
 | --- | --- | --- | --- |
@@ -363,9 +369,44 @@ READY <节点名> session=
 | 相机预热 5 秒 | 固定等待后检查进程 | 给相机初始化留出时间 | 已检测到目标或发布有效位姿 |
 | Monitor HTTP | 本地 8081 根路径响应 | HTTP 服务可以成功响应 | 所有硬件健康、所有画面已有数据 |
 
-另外，真机 Core 的 X1 初始化许可由 Core 自身判断：需要有效且新鲜的 `X1=1`。脚本先启动光电节点并打印提示，但不会等待 X1=1 才创建 Core 进程。当前真机 system 配置启用 `photoelectric_emergency`，通道 X1，连续无效确认及采样/断流超时 500 ms；仿真配置关闭该项。
-
 Monitor 检查最多尝试 30 次，每次先运行 check_nodes，然后执行 `curl --silent --fail --max-time 1 http://127.0.0.1:8081/`；失败后 sleep 1 秒。因此它是“30 次检查”，并非严格的 30 秒截止：请求本身也可能消耗时间。失败则退出 1，连同控制节点一起清理，即使设置了 `--no-browser` 也不跳过此门槛。
+
+### 9.2 光电许可由 Core 判断
+
+真机 Core 的 X1 初始化许可由 Core 自身判断：需要有效且新鲜的 `X1=1`。脚本先启动光电节点并打印提示，但不会等待 X1=1 才创建 Core 进程。当前真机 system 配置启用 `photoelectric_emergency`，通道 X1，连续无效确认及采样/断流超时 500 ms；仿真配置关闭该项。
+
+光电节点当前配置为38400 baud、20 Hz采样/发布、串口响应超时100 ms、失败后重试间隔100 ms、样本过期150 ms。这些是光电节点的采集参数；Core 的500 ms是独立的联锁判据，不能等同于固定丢失10帧。连续无效期间收到新鲜有效的X1=1会清除计时；新鲜有效的X1=0立即急停，不等待500 ms。光电通信/连续无效超时报6301，实际X1=0触发报6302，急停锁存不能仅靠恢复X1=1清除。
+
+### 9.3 默认自动 Home 与双手确认
+
+生产入口 `aviator_core_managed` 读取所选 system 配置的 `startup.auto_home`，缺少时默认true。真机仍先满足X1初始化许可；仿真默认关闭光电联锁。每次Core启动只自动请求一次回位，无需先收到RS422待机指令。
+
+```text
+INIT -> INITIALIZING：初始化、使能，机械臂保持当前位置
+                    -> 发出本次双手张开请求并等待确认
+     -> HOMING：再次检查张开确认仍有效，执行 Home
+     -> STANDBY：回位停稳，等待下一项操作
+```
+
+双手确认条件如下：
+
+- 左右手各六个通道的实际位置与 `core_hand.open` 目标之差，都不超过 `core_hand.startup_open_tolerance`。
+- 反馈有效、新鲜、无设备错误，单侧采样晚于本次张开请求；须匹配当前Core会话、控制代次、动作ID及有效序号的确认。
+- 分批松手写入已完成。手节点关闭、掉线、确认被替换或撤销时，不能跳过确认。
+- 等待上限从本次请求固定起算，沿用 `core_hand.completion_timeout_ms`；无效反馈恢复不能重新计时。急停或取消中止等待，Home发起前再次复核。
+
+| 配置项 | 当前值或规则 | 含义 |
+| --- | --- | --- |
+| `startup.auto_home` | 默认true | false时初始化后停在READY，保留手动Home |
+| `core_hand.startup_open_tolerance` | 默认0.5，合法范围[0, 1.0] | 启动专用归一化位置误差，两端均允许；独立于普通 `open_tolerance` |
+| `core_hand.completion_timeout_ms` | 真机两份配置1000 ms；仿真两份配置5000 ms | 双手张开确认等待上限，不是机械臂Home执行时长 |
+| `core_hand.feedback_timeout_ms` | 当前500 ms | 手部反馈新鲜度检查，与光电500 ms独立 |
+
+误差0要求与目标完全一致；误差1.0覆盖整个归一化位置范围，位置检查不再能区分是否张开，但反馈有效性、当前动作确认等检查仍生效。默认0.5也代表允许偏差，不能理解成每个手指都精确到达目标。
+
+张开/初始化失败通常报8202，已有更具体设备诊断时优先使用对应编码；Home失败报8203或更具体规划/设备编码。普通失败停在ERROR，急停进入EMERGENCY_STOP，不自动反复重试Home。正常完成后停在STANDBY，重复待机指令或通信恢复不会重新执行启动动作。脚本仅监督进程，Core进入ERROR但进程存活时，脚本仍可能显示“所有节点已启动”。
+
+`startup.auto_home` 是Core配置，不是启动脚本命令行开关；修改后须重启Core。使用 `--fake-hand` 时确认来自模拟手反馈，不能作为实体手已经张开的证据。
 
 ## 10. 附加运行模式
 
@@ -408,7 +449,7 @@ Chrome/Chromium 加 `--start-fullscreen`；Firefox 加 `--new-window`；xdg-open
 $AVIATOR_RECORDING_DIR/recording_年月日_时分秒_纳秒.mcap
 ```
 
-默认目录为 `$ROOT/logs`。Logger 显式接收 `--output`，因此该主数据文件由启动脚本选定。远程模式额外传 `--image-output`，将后缀替换为 `.images.mcap`；本地模式图像位置由 Logger 与 recording.yaml 决定，当前空 image_path 配置也采用配套文件名。
+未指定录制目录时，优先使用非空 `AVIATOR_LOG_ROOT`，否则使用 `$ROOT/logs`（部署时链接到持久化日志目录）。Logger 显式接收 `--output`，因此该主数据文件由启动脚本选定。远程模式额外传 `--image-output`，将后缀替换为 `.images.mcap`；本地模式图像位置由 Logger 与 recording.yaml 决定，当前空 image_path 配置也采用配套文件名。
 
 相机图像是否记录还取决于 `camera.mode` 等配置；非 RS422 的 wheel_initial 真机模式跳过 Camera，即使开启 Logger 也没有该真实相机图像输入。Logger 最后启动，不能据此保证录制包含此前全部初始化事件。Logger 是必需监督节点，运行中退出会停止本次整套会话。
 
@@ -504,7 +545,11 @@ Core 先退出，是为了在机械臂、手、光电和 Bus 仍存在时完成�
 | 真机 dry-run 就失败 | system/robot YAML、系统 Python 的 yaml 模块 | 相机选择逻辑仍在预览时执行 |
 | 提示启动锁被占用 | 现有启动脚本和残留设备进程 | 子进程可能仍继承 FD 9 |
 | 等待 READY 超时 | manipulator.log 或 simulation.log | 进程存活不代表服务完成初始化 |
-| 所有节点启动但未初始化 | Core 日志、光电 X1 的有效性与新鲜度 | 业务联锁不由启动成功提示代替 |
+| 所有节点启动但停在INIT | core.log、光电X1的有效性与新鲜度 | 真机Core等待有效新鲜X1=1，脚本不等待该许可 |
+| 停在INITIALIZING或报8202，机械臂未回位 | core.log、hand.log、双方实际位置、动作确认及超时 | 手未满足本次张开确认时不允许Home |
+| 启动后停在READY，没有自动Home | 实际所选system的 `startup.auto_home` | 显式false会保留手动模式 |
+| Home阶段进入ERROR | core.log、机械臂反馈及故障码 | 已完成张开确认也不代表Home必然成功 |
+| 修改新包默认值后现场仍为旧值 | 已部署system及配置迁移输出 | 部署保留现场已有合法值，仅补齐缺失项 |
 | 没有相机进程或图像 | RS422 开关与实际 robot 的 grasp_wheel.source | 非 RS422 的 wheel_initial 分支主动跳过相机 |
 | no-browser 后仍因 Monitor 失败退出 | monitor.log、127.0.0.1:8081 | 关闭浏览器不等于关闭 Monitor 依赖 |
 | 仿真仍尝试打开串口 | 是否带 --rs422、临时 flight 配置 | 仿真只替换设备和视觉来源，保留串口通信 |
@@ -512,6 +557,21 @@ Core 先退出，是为了在机械臂、手、光电和 Bus 仍存在时完成�
 | 关闭测试窗口后全系统退出 | wheel_test_ui 的退出状态 | 正常结束测试即结束本次会话 |
 | Logger 启动较晚，缺少早期数据 | 节点启动顺序、logger.log | Logger 最后启动，无启动阶段全量记录保证 |
 | 停止耗时较长或报告残留 | core.log、hand.log、残留 PID/PGID 状态 | 分阶段等待与 SDK 退出问题 |
+
+### 13.3 部署后的日志与配置核对
+
+正常安装器将安装根目录和资源根目录下的 `logs` 链接到 `/opt/aviator-data/logs`，SDK的 `_rokae_log_` 链接到该目录内的对应子目录；旧安装中的日志也会迁出保留。日志不再依赖 `/tmp`，重启不会按临时目录清理规则删除。自定义 `AVIATOR_LOG_ROOT` 会改变本次工具日志位置，需确认实际目录可写。
+
+通过包内 `deploy/remote.py` 安装时，先保留现场配置，再执行迁移和运行检查，通过后才替换安装。`migrate_startup_config.py` 对 `system.yaml`、`system-rs422.yaml` 补齐缺少的 `startup.auto_home: true`；已有 `core_hand` 时补齐缺少的 `startup_open_tolerance: 0.5`。已有false、0.03或其他合法误差均保留；不会强行启用缺失或已关闭的手节点。仅解压、复制文件不会执行迁移，`start_aviator.sh` 本身也不负责补齐配置。
+
+部署后的默认配置位置为：
+
+```text
+/opt/aviator/share/aviator/config/system.yaml
+/opt/aviator/share/aviator/config/system-rs422.yaml
+```
+
+检查所选文件中的实际值。若已有0.03而希望改为0.5，应修改 `core_hand` 下的原有键，避免追加重复YAML键，再重启程序。部署本身不启动设备，也不配置开机自启。
 
 ## 14. 使用示例与 dry-run 边界
 
@@ -539,8 +599,8 @@ Core 先退出，是为了在机械臂、手、光电和 Bus 仍存在时完成�
 # 正弦测试，仿真设备
 ./scripts/start_aviator.sh --simulation --wheel-sine
 
-# 指定录制目录及设备就绪等待
-AVIATOR_RECORDING_DIR=/data/aviator/logs DEVICE_READY_TIMEOUT=120 \
+# 统一指定节点日志与默认录制目录，以及设备就绪等待
+AVIATOR_LOG_ROOT=/data/aviator/logs DEVICE_READY_TIMEOUT=120 \
   ./scripts/start_aviator.sh --logger
 
 # 远程展示模式；不会自动建立 SSH 或转发端口
@@ -559,7 +619,7 @@ dry-run 跳过：普通用户限制、完整依赖检查、手/光电/TTS 自检
 
 ## 15. 实现边界与维护要点
 
-以下是当前代码的行为边界，不是本次对启动脚本的改动：
+以下是当前代码的行为边界；本文档更新不改变启动脚本：
 
 1. **进程监督有限。** kill -0 检查启动句柄存在性，设备 READY 只在启动阶段等待；没有进程自动重启或持续服务探针。
 2. **固定地址与路径。** Monitor URL 固定为 127.0.0.1:8081，session 文件固定在 /tmp；修改底层服务地址时须同步审查脚本。
@@ -571,6 +631,9 @@ dry-run 跳过：普通用户限制、完整依赖检查、手/光电/TTS 自检
 8. **录制覆盖由时间与配置共同决定。** Logger 最后启动；启用 Logger 不会反过来强制启动被相机策略跳过的真实 Camera。
 9. **默认模式仍可能受配置影响。** 未传 fake-hand 不会强制覆盖 system 中的模拟手设置；测试 UI 的模式文案仅依据命令行标志。
 
+10. **启动可能自动产生回位运动。** 默认启用自动Home；脚本启动成功提示、设备READY、Monitor可访问都不能代替Core的STANDBY状态。
+11. **配置默认值不覆盖现场显式值。** 安装迁移只补齐对应缺失参数，已有自动Home开关和合法误差继续生效。
+
 修改脚本时，应同时检查参数帮助、四种 system 组合、真机相机条件、远程显示参数、READY 门槛、异常传播和 Core/Hand/设备的退出顺序。已有 `tests/scripts_test.py` 包含启动矩阵、浏览器选择、相机选择、测试 UI、设备 READY 与进程清理等离线回归用例。
 
 ## 16. 本次文档核对与参考源码
@@ -581,6 +644,11 @@ dry-run 跳过：普通用户限制、完整依赖检查、手/光电/TTS 自检
 | --- | --- |
 | [start_aviator.sh](../scripts/start_aviator.sh) | 主启动脚本、进程监督、清理 |
 | [runtime_env.sh](../scripts/runtime_env.sh) | 安装包环境默认值 |
+| [log_paths.py](../scripts/log_paths.py) | 持久化日志路径和运行目录创建 |
+| [StateMachineRuntime.cpp](../nodes/aviator_core/StateMachineRuntime.cpp) | Core光电门控及自动Home配置接线 |
+| [Aviator.cpp](../nodes/aviator_core/Aviator.cpp) | Managed初始化、张开确认与Home任务 |
+| [HandControl.cpp](../nodes/aviator_core/HandControl.cpp)、[HandLink.cpp](../nodes/aviator_core/HandLink.cpp) | 张开误差、反馈/动作确认和固定超时 |
+| [remote.py](../deploy/remote.py)、[migrate_startup_config.py](../deploy/migrate_startup_config.py) | 安装迁移、配置保留与日志持久化 |
 | [launch.py](../nodes/rh56ftp_hand/launch.py) | 手节点配置和依赖检查 |
 | [device_server.cpp](../common/device_server.cpp) | READY 标记来源，runDeviceServer |
 | [system.yaml](../config/system.yaml) | 默认真机设备与联锁配置 |
@@ -592,12 +660,24 @@ dry-run 跳过：普通用户限制、完整依赖检查、手/光电/TTS 自检
 | [recording.yaml](../config/recording.yaml) | MCAP 与图像记录配置 |
 | [scripts_test.py](../tests/scripts_test.py) | 既有离线脚本回归用例 |
 
-基线文件的 SHA-256 如下，可用于判断后续代码是否与本文说明一致：
+关键文件的 SHA-256 如下，用于核对本次文档对应的文件内容；其他参考文件以当前工作区为准：
 
 ```text
 scripts/start_aviator.sh
-12e1a69722fc8afa61ffb39bcc494a8dda134ec6d6b9d3eb601bc3cb0348bb69
+23091dd52c7f837cda1cea293f3a305d6c8cd4d3359174930c2f6e486995ca4c
 
 scripts/runtime_env.sh
-1a56ab292edd78a95e44346a0a20905d236e63914f0fa1a9dcb689c0ed78580e
+697c62ac56debf50c70a8644792a2c6e0106241f09c2324dfbe442b192d7a970
+
+scripts/log_paths.py
+ecf2b94acf9a29c9498fad920b4f07b11b3714a8e8a58d6116ddc2f7759db46e
+
+config/system.yaml
+901caac9df56750c5a36b4ffcf2d1c510780e44dde17357dfb92915ea7ad913a
+
+config/system-rs422.yaml
+0faf388de7f69cd787432e56d723ff4769466e3c526617945a895246f05dd936
+
+deploy/migrate_startup_config.py
+2e16edc61093c4bff51069addcace2c34762d4cfa628ca53f0f87cd06c98799f
 ```

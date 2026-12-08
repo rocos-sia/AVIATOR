@@ -29,6 +29,7 @@ def main():
     home = [math.radians(x) for x in posture["left_home_deg"] + posture["right_home_deg"]]
     config = yaml.safe_load((root / "config/system.yaml").read_text())
     config["core_hand"]["grasp_verification_config"] = str(root / "config/inspire_hand.yaml")
+    config["startup"] = {"auto_home": False}  # Explicit manual-startup compatibility fixture.
     config["photoelectric_emergency"] = {"enabled": False}  # This fixture has no optical input.
     robot = yaml.safe_load((root / "config/robot.yaml").read_text())
     robot.update(viewer=False, settle_duration=.15)
@@ -80,7 +81,13 @@ def main():
                        input_state=dict(mode="POSITION_HOLD", device_connected=True,
                                         checked_mono_us=checked))
             if flight_source == "FLIGHT":
-                msg.update(source="FLIGHT", sample_mono_us=checked)
+                # Real RS422 gateway keeps publishing fresh invalid snapshots
+                # with channel evidence when both physical inputs time out.
+                receiving = checking.is_set()
+                msg.update(source="FLIGHT", valid=receiving,
+                           sample_mono_us=time.monotonic_ns() // 1000,
+                           rs422=dict(format="aviator-downlink-32-v1", channels=[
+                               dict(channel=name, healthy=receiving) for name in ('A', 'B')]))
                 del msg["input_state"]
             pub.send_multipart([b"flight.command", json.dumps(msg).encode()])
         pub.close(0)
@@ -315,11 +322,13 @@ def main():
                                      control_start["arms"][side]["joint_position"])) > .005 and
                  max(abs(v) for side in ("left", "right")
                      for v in m["arms"][side]["joint_velocity"]) > .02, 10)
-        checking.clear()  # Keep increasing message sequence but freeze the device evidence.
+        checking.clear()  # RS422 revokes input; joystick freezes its device-check timestamp.
         if flight_source == "FLIGHT":
             returning = state("RELEASING", 5)
             assert returning["system"]["returning_on_fault"], returning["system"]
             assert "RS422" in returning["system"]["current_error"], returning["system"]
+            assert returning["system"]["current_error_code"] == 7101, returning["system"]
+            assert returning["system"]["last_error_code"] == 7101, returning["system"]
             generation = returning["system"]["generation"]
             # Keep communication stale throughout the local release/home trajectory.
             # Inspect every state: no transient STANDBY or resumed CONTROL is allowed.
@@ -327,6 +336,7 @@ def main():
                 system = m["system"]
                 assert system["state"] in ("RELEASING", "ERROR"), system
                 assert "RS422" in system["current_error"], system
+                assert system["current_error_code"] == system["last_error_code"] == 7101, system
                 if system["state"] == "RELEASING":
                     assert system["generation"] == generation and system["returning_on_fault"], system
                     return False
@@ -348,6 +358,8 @@ def main():
             message = wait_for(lambda m: True, 1, allow_error=True)
             assert message["system"]["state"] == "ERROR", message["system"]
             assert message["system"]["settled"], message["system"]
+            if flight_source == "FLIGHT":
+                assert message["system"]["current_error_code"] == message["system"]["last_error_code"] == 7101, message["system"]
             assert message["wheel_reference"] == stopped_state["wheel_reference"]
             assert all(message["arms"][side]["enabled"] for side in ("left", "right"))
         call(request("start_control"), "REJECTED")
@@ -359,7 +371,10 @@ def main():
         assert response["request_id"] == req["request_id"]
         assert response["status"] == "ACCEPTED", response
         state("RELEASING", 5, allow_error=True)
-        state("STANDBY", 120)
+        recovered = state("STANDBY", 120)
+        if flight_source == "FLIGHT":
+            assert recovered["system"]["current_error_code"] == 0, recovered["system"]
+            assert recovered["system"]["last_error_code"] == 7101, recovered["system"]
         print("PASS: moving ERROR stop, stable enabled hold beyond 1 s, no auto-resume, reset releases and homes", flush=True)
     finally:
         drain_control_logs.set()

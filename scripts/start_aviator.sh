@@ -46,7 +46,7 @@ for arg in "$@"; do
             echo '--wheel-sine 打开正弦跟随测试 UI（幅值、频率、CSV、相位分析），独占网关输入。'
             echo '默认不开启 Logger；--logger 开启 MCAP 记录及相机图像录制通道。'
             echo '--tts 开启离线语音提醒；先生成音频包。TTS 退出不停止控制节点。'
-            echo '环境变量: AVIATOR_BIN, CONDA_ROOT, CAMERA_PYTHON, HAND_PYTHON, MONITOR_BIN, TTS_CONFIG, PHOTOELECTRIC_CONFIG, START_DELAY, AVIATOR_RECORDING_DIR, DEVICE_READY_TIMEOUT'
+            echo '环境变量: AVIATOR_BIN, CONDA_ROOT, CAMERA_PYTHON, HAND_PYTHON, MONITOR_BIN, TTS_CONFIG, PHOTOELECTRIC_CONFIG, START_DELAY, AVIATOR_LOG_ROOT, AVIATOR_RECORDING_DIR, DEVICE_READY_TIMEOUT'
             echo 'DEVICE_READY_TIMEOUT: 等待设备服务 READY 的秒数（默认60，范围1..3600）。'
             echo 'AVIATOR_REMOTE_UI=1：远程界面模式，不打开工控机相机窗口和浏览器。'
             echo 'AVIATOR_REMOTE_KEYBOARD=1：远程模式下将原网关键盘窗口通过 SSH X11 显示到本机，与 --rs422 互斥。'
@@ -402,7 +402,7 @@ if ! $DRY_RUN; then
     if ! $SIMULATION; then
         sudo -S -p '' -v <<< "$SUDO_PASSWORD"
     fi
-    LOG_DIR=$(mktemp -d "${TMPDIR:-/tmp}/aviator-start.XXXXXXXX")
+    LOG_DIR=$(/usr/bin/python3 "$ROOT/scripts/log_paths.py" --new aviator-start.)
     echo "日志目录: $LOG_DIR"
     trap cleanup EXIT
     trap 'exit 130' INT

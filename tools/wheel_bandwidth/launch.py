@@ -19,6 +19,8 @@ from zoneinfo import ZoneInfo
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+from log_paths import log_root
 
 
 def require_regular_user():
@@ -40,8 +42,8 @@ def select_output(requested, root=ROOT, home=None):
         output = Path(requested).expanduser().resolve()
     else:
         name = "wheel_bandwidth_" + datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y%m%d_%H%M%S_%f")
-        output = (root / "logs" / name).resolve()
-        if not can_create_directory(output):
+        output = (log_root(root) / name).resolve()
+        if not can_create_directory(output) and not os.environ.get("AVIATOR_LOG_ROOT"):
             fallback = ((home or Path.home()) / "aviator_logs" / name).resolve()
             print(f"项目日志目录 {output.parent} 不可写，改用用户日志目录 {fallback.parent}。", flush=True)
             output = fallback

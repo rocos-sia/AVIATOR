@@ -54,6 +54,12 @@ MotionConfig loadMotionConfig(const std::filesystem::path &path) {
     c.service = y["manipulator_service"].as<std::string>();
     c.config_id = y["config_id"].as<std::string>();
     c.flight_source = y["flight_source"].as<std::string>("JOYSTICK");
+    if (const auto startup = y["startup"]) {
+        require(startup.IsMap(), "startup must be a map");
+        for (const auto& entry : startup)
+            require(entry.first.as<std::string>() == "auto_home", "Unknown startup key");
+        c.auto_home = startup["auto_home"].as<bool>(true);
+    }
     if (const auto p = y["photoelectric_emergency"]) {
         require(p.IsMap(), "photoelectric_emergency must be a map");
         for (const auto& entry : p) {

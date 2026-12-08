@@ -80,7 +80,7 @@ AVIATOR_BIN="$PWD/build/release/bin" ./scripts/start_steering_wheel_calibration_
 输出路径也会传给相机的 `--steering-wheel-calibration`，保证使用同一份结果。
 `--camera-id`、`--tag-id` 过滤标定输入；检测器实际使用的标签 ID 仍由相机 YAML 配置。
 脚本可从任意目录调用，显式相对路径以调用目录为准；`--help` 列出所有参数。
-运行日志及独立 session 位于终端 / 窗口显示的 `/tmp/aviator-wheel-calibration-*`，
+运行日志及独立 session 位于终端 / 窗口显示的 `$AVIATOR_LOG_ROOT/aviator-wheel-calibration-*`（部署默认 `/opt/aviator-data/logs`，源码默认项目 `logs`），
 不改写 `/tmp/aviator_session.uuid`。相机沿用所给命令的 recording 配置，但此入口不启动
 Logger；如需生成 MCAP，请另行启动 Logger。与主启动脚本共用启动锁，Bus 端口冲突时报错退出。
 

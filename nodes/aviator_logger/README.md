@@ -38,7 +38,7 @@ Python 相机节点不是 Logger 的运行依赖。相机在推理前提交图�
 | 参数 | 默认值 / 含义 |
 | --- | --- |
 | `--config` | 不自动查找；读取指定 YAML。 |
-| `--output` | 默认在项目根目录的 `logs/` 下自动生成 `aviator_YYYY-MM-DD_HH-MM-SS_ffffff.mcap`（本地时间，末尾为六位微秒，无 UUID），自动创建 `logs/`，不依赖启动工作目录。项目根目录为构建时的源码根目录。显式指定时覆盖 `output.path`，父目录须存在。 |
+| `--output` | 未显式配置路径时，在 `AVIATOR_RECORDING_DIR`、`AVIATOR_LOG_ROOT` 或默认资源 `logs/`（依次取首个已设置项）下自动生成 `aviator_YYYY-MM-DD_HH-MM-SS_ffffff.mcap`（本地时间，末尾为六位微秒，无 UUID），自动创建目录，不依赖启动工作目录。部署默认落在 `/opt/aviator-data/logs`；源码构建默认使用项目 `logs/`。显式指定时覆盖 `output.path`，父目录须存在。 |
 | `--image-output` | 覆盖 `output.image_path`；未设置时由数据路径派生，例如 `data.mcap` → `data.images.mcap`。仅图像启用时创建。 |
 | `--subscribe` | `tcp://127.0.0.1:5556`；覆盖 `bus.subscribe_endpoint`。 |
 | `--session` | 普通文本启动标记，Logger 记录会话与源会话分开，无需手动设置。 |
@@ -152,3 +152,5 @@ python nodes/camera/main.py --config config/camera.yaml \
 Logger 自动识别总线上的 `record.service.request` 和 `record.service.reply`，分别按 common/service.hpp 的 ServiceRequest/ServiceReply 校验，写入数据 MCAP，原始收到的 JSON 字节保持不变。MCAP 嵌入独立的服务信封 Schema，按请求客户端或响应服务端身份/会话分 Channel；不要求连续消息的 sequence/valid，也不据服务记录推算连续序号缺口。错误类型或不匹配 Topic 计入 invalid。
 
 这些消息是 Gateway 主动发布的记录副本，Logger 不直接订阅 5559 服务 socket。request_id/client_session_id 将请求、超时观察与响应关联起来；请求记录中的 gateway_observation 区分 QUEUED、NOT_SENT 和 TIMEOUT_UNKNOWN。QUEUED 不是 Core 受理；无服务端时没有虚构的 ServiceReply。数据文件的完整性仍标记 unverified_pubsub，未实现设计中的独立持久化补传通道；重启、慢订阅或队列溢出可能丢失记录。
+
+默认输出目录依次采用 `AVIATOR_RECORDING_DIR`、`AVIATOR_LOG_ROOT`、安装资源目录 `logs`（部署时链接到 `/opt/aviator-data/logs`），源码构建则使用项目 `logs`。`--output` 或 YAML 显式输出路径仍优先。

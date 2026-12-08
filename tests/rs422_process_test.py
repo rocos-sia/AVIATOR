@@ -277,6 +277,18 @@ def main():
                     assert last[10] == wire_state, last.hex()
                     assert struct.unpack_from('<HH', last, 17) == (8212 if fault else 0, 8212), last.hex()
                     assert last[21] == (0x30 if fault else 0), last.hex()
+            # A/B timeout codes remain latched after serial traffic resumes;
+            # successful Core recovery clears only current, never historical.
+            for code in (3101, 3201, 3203, 3301, 4101, 4201, 4203, 4301, 5101, 6301, 7101, 7102, 7107,
+                         8202, 8203, 8204, 8205, 8206, 8207, 8208, 8210, 8211):
+                for phase, wire_state, current in (('RELEASING', 0x14, code),
+                                                    ('ERROR', 0x10, code), ('STANDBY', 0x05, 0)):
+                    for _ in range(8): cycle(core_state=phase, current_fault=current, last_fault=code)
+                    for channel in received:
+                        last = channel[-1]
+                        assert last[10] == wire_state, last.hex()
+                        assert struct.unpack_from('<HH', last, 17) == (current, code), last.hex()
+                        assert last[21] == (((code // 100) % 10 + 1) * 0x10 if current else 0), last.hex()
             for _ in range(12): cycle(core_state='EMERGENCY_STOP', current_fault=6302, last_fault=6302)
             for channel in received:
                 last = channel[-1]

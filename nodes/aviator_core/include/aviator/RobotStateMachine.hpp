@@ -155,7 +155,9 @@ struct Snapshot {
   bool release_authorized{}, emergency_known{}, emergency_latched{};
   bool input_timed_out{}; // Explicit input lease expiry, distinct from transient invalid input.
   bool rs422_input_lost{}; // Runtime evidence: FLIGHT source has no valid fresh input.
+  FaultCode rs422_input_fault = FaultCode::unmapped; // Fresh gateway channel evidence only.
   std::string fault;
+  FaultCode fault_code = FaultCode::unmapped;
   std::string emergency_reason;
   FaultCode emergency_code = FaultCode::unmapped;
 };
@@ -171,9 +173,10 @@ class RobotStateMachine {
   Reply request(Operation, const Snapshot&, std::uint64_t now);
   // False means completion evidence is pending; retain the result and retry.
   bool done(std::uint64_t generation, const Snapshot&, std::uint64_t now = 0);
-  void failed(std::uint64_t generation, const std::string&);
+  void failed(std::uint64_t generation, const std::string&, FaultCode = FaultCode::unmapped);
+  FaultCode taskFaultCode() const;
   void graspRejected(std::uint64_t generation, const Snapshot&, std::uint64_t now, const std::string&);
-  void fault(const std::string&);
+  void fault(const std::string&, FaultCode = FaultCode::unmapped);
   void emergency(const std::string&, FaultCode = FaultCode::unmapped);
   std::optional<Task> takeTask();
   bool takeStop();
@@ -200,7 +203,9 @@ class RobotStateMachine {
   std::uint64_t deadline_ = 0, control_since_ = 0, last_now_ = 0;
   std::optional<std::uint64_t> resource_lost_, following_lost_, input_lost_;
   std::string error_, last_error_, return_error_;
+  std::string secondary_error_;
   FaultCode error_code_ = FaultCode::none, last_error_code_ = FaultCode::none;
+  FaultCode return_error_code_ = FaultCode::none;
 };
 const char* replyName(Reply);
 } // namespace aviator::fsm

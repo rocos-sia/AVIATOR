@@ -1,6 +1,7 @@
 #include "device_server.hpp"
 #include "RemoteLink.hpp"
 #include "ManagedReadiness.hpp"
+#include "service.hpp"
 #include <chrono>
 #include <csignal>
 #include <future>
@@ -22,7 +23,7 @@ public:
     JointFrame step(const ServoGoal& g) override {
         if (g.angle == .4) {
             std::cout << "SERVO_STEP_FAILURE" << std::endl;
-            throw std::runtime_error("injected servo planning failure");
+            throw CodedFault(FaultCode::trajectory_planning_failed, "injected servo planning failure");
         }
         stopped_ = g.stop && (!slow_stop_ || ++stop_ticks_ >= 2000);
         if (!stopped_) { frame_.angle = g.angle; frame_.displacement = g.displacement; }
@@ -215,6 +216,7 @@ int main(int argc, char** argv) try {
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
         check(state.error.find("injected servo planning failure") != std::string::npos, "lost planning fault");
+        check(state.error_code == FaultCode::trajectory_planning_failed, "device wire/RemoteLink lost planning code");
         std::cout << "PASS latest overwrite / timeout / stop / reentry / planning fault" << std::endl;
         return 0;
     }
@@ -234,7 +236,12 @@ int main(int argc, char** argv) try {
         while (finish.wait_for(std::chrono::milliseconds(2)) != std::future_status::ready) link.heartbeat();
         finish.get();
     }
-    if (mode == "wheel_rebase" || mode == "joint_takeover" || mode == "unchanged_locked") link.sendGraspCommand(GraspCommand::Lock);
+    if (mode == "wheel_rebase" || mode == "joint_takeover" || mode == "unchanged_locked") {
+        // This arm-only fixture has no hand peer. Set the fake device's software
+        // lock through its service; physical grasp admission is tested separately.
+        zmq::context_t context(1);
+        callService(context, config, serviceRequest(link.session(), "lock", {{"config_id", config.config_id}}));
+    }
     const auto initial_wheel = link.graspState();
     const auto target = link.jointTargets();
     auto task = std::async(std::launch::async, [&] { link.setImpedanceProfile(true); });

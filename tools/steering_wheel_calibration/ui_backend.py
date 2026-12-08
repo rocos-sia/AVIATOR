@@ -8,13 +8,13 @@ import os
 from pathlib import Path
 import queue
 import shutil
-import tempfile
 import threading
 import time
 
 import yaml
 import zmq
 
+from scripts.log_paths import new_log_directory
 from tools.grasp_tool_calibration.ui_transport import ManagedNodes
 from tools.steering_wheel_calibration.calibrate import (
     build_calibration, load_document, valid_detection, write_document)
@@ -185,7 +185,7 @@ class Worker(threading.Thread):
                 fcntl.flock(launch_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError as exc:
                 raise RuntimeError("已有 AVIATOR 启动脚本运行，请先停止后再启动标定") from exc
-            log_dir = Path(tempfile.mkdtemp(prefix="aviator-wheel-calibration-"))
+            log_dir = new_log_directory("aviator-wheel-calibration-", ROOT)
             (log_dir / "session.uuid").write_text(self.session_id + "\n")
             nodes = ManagedNodes(ROOT, log_dir, lambda line: print(line, flush=True))
             context = zmq.Context()

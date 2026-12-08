@@ -40,9 +40,9 @@ GNOME 托盘菜单和 GTK3 配置窗口。打开工具不会自动启动机器�
 ## 运行与数据
 
 - 配置：`~/.config/aviator-launcher/settings.json`（遵守 XDG_CONFIG_HOME），不同程序来源分别保存。
-- 录制默认：`~/.local/share/aviator/recordings`（遵守 XDG_DATA_HOME），通过新环境变量 `AVIATOR_RECORDING_DIR` 传给脚本。未通过工具运行且不设置变量时，脚本仍使用原有 logs 目录。
-- 启动器输出：`~/.local/state/aviator-launcher/runs`（遵守 XDG_STATE_HOME）。保留最近 20 轮输出，单轮超过 32 MiB 截断并提示；不删除节点日志和 MCAP。
-- 节点日志仍在脚本打印的 `/tmp/aviator-start.*`，可以从界面打开；浏览器不随节点退出自动关闭。
+- 录制默认：日志根目录（部署默认 `/opt/aviator-data/logs`，源码默认项目 `logs`，可用 `AVIATOR_LOG_ROOT` 覆盖），通过 `AVIATOR_RECORDING_DIR` 传给脚本；显式选择录制目录时以用户选择为准。
+- 启动器输出：日志根目录下的 `desktop/runs`，管理器日志在 `aviator-desktop-*/runner.log`。保留历史运行目录，单轮超过 32 MiB 截断并提示；不删除节点日志和 MCAP。
+- 节点日志仍在脚本打印的 日志根目录下的 `aviator-start.*`，可以从界面打开；浏览器不随节点退出自动关闭。
 - Runner 使用本用户 XDG_RUNTIME_DIR 的私有 socket；UI 崩溃不自动停止或重启节点。重新打开界面可连接仍存活的 Runner。Runner 自身失联时不根据旧 PID 猜测接管，提示人工检查日志和启动锁。
 - 手动处理遗留运行后，可在“输出与日志”点击“重新检查运行状态”：仅当旧脚本身份已消失且启动锁释放时清除状态，不向历史 PID 发信号。
 - 停止要等待脚本先停止 Core、手节点和其余节点，可能超过 25 秒；不会用 UI 的短超时强杀脚本。

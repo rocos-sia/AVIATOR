@@ -79,7 +79,8 @@ int main() try {
             (mode == "invalid" || mode == "invalid_silence") ? PhotoelectricEmergency::Cause::invalid_timeout :
             mode == "bad_value" ? PhotoelectricEmergency::Cause::invalid_sample : PhotoelectricEmergency::Cause::sample_expired;
         check(latched.cause == cause, "incorrect structured optical cause");
-        check(latched.faultCode() == (triggered ? FaultCode::emergency_brake : FaultCode::unmapped),
+        check(latched.faultCode() == (triggered ? FaultCode::emergency_brake :
+              mode == "bad_value" ? FaultCode::unmapped : FaultCode::emergency_communication),
               "invalid input reported as physical brake trigger");
         m.body["value"] = 1; m.header.valid = true; ++m.header.sequence;
         m.header.sample_mono_us = monotonic_us(); send();

@@ -44,18 +44,19 @@ UI_PYTHON=~/miniconda3/envs/apriltag_realsense/bin/python \
 指定；页面会显示实际路径和机械臂地址。原生程序默认从 `build/bin` 查找，可通过
 `AVIATOR_BIN` 指定整个目录，或分别设置 `--session-helper`、`--bus-helper`。
 节点与 SDK 日志优先保存到 `logs/grasp_calibration_ui/时间戳-PID/`；若仓库日志目录不可写，
-自动改用系统临时目录下独立的 `aviator-grasp-calibration-ui-*` 目录（通常在 `/tmp`）。
+自动改用 `${XDG_STATE_HOME:-~/.local/state}/aviator/logs/aviator-grasp-calibration-ui-*`，重启后保留。
+部署默认日志根目录为 `/opt/aviator-data/logs`；`AVIATOR_LOG_ROOT` 可统一覆盖默认根目录。
 启动时会打印实际日志目录，采样报告也写入同一目录。每个机械臂 helper 在该目录下
 使用独立的 `arms-时间戳/` 工作目录，SDK 自身的日志位于其中的 `logs/`；
 `arms-时间戳.log` 首行会记录该工作目录，避免 SDK 写入仓库内无权限的 `logs/` 时中止。
 可用 `--log-dir` 指定持久保存位置；
-显式指定的目录不可写时会报错，不会自动换位置。临时目录中的日志可能被系统清理。
+显式指定 `--log-dir` 或 `AVIATOR_LOG_ROOT` 后，目录不可写时会报错，不会自动换位置。
 
 使用普通用户启动即可。不要为日志权限问题改用 `sudo`：它可能切换 Python 环境，
 导致普通用户已安装的 NumPy、PyYAML、pyzmq 无法导入。也可直接指定可写目录：
 
 ```bash
-./scripts/start_grasp_calibration_ui.sh --log-dir /tmp/aviator-grasp-logs
+./scripts/start_grasp_calibration_ui.sh --log-dir "$HOME/aviator-logs/grasp"
 ```
 
 可先检查模拟流程：

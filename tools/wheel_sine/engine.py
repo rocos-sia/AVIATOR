@@ -82,6 +82,12 @@ def default_output(resource=None):
     recording = os.environ.get('AVIATOR_RECORDING_DIR')
     if recording:
         return Path(recording).expanduser().resolve() / 'wheel_sine'
+    logs = os.environ.get('AVIATOR_LOG_ROOT')
+    if logs:
+        directory = Path(logs).expanduser()
+        if not directory.is_absolute():
+            raise ValueError('AVIATOR_LOG_ROOT 必须为绝对目录')
+        return directory.resolve() / 'wheel_sine'
     if (resource / '../../release-version.json').is_file():
         # Deployment creates this writable link outside the read-only install.
         return (resource / 'logs/wheel_sine').resolve()

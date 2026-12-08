@@ -9,7 +9,7 @@ gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk, Gio, GLib
 import desktop
 from options import ENV_FIELDS
-from paths import resolve_layout, runtime_dir
+from paths import resolve_layout, runtime_dir, new_log_directory
 from protocol import request
 from settings import Settings
 from window import Window
@@ -82,7 +82,8 @@ class Application(Gtk.Application):
             return request('status')
         except (FileNotFoundError, ConnectionRefusedError):
             pass
-        directory = runtime_dir()
+        runtime_dir()  # IPC/locks retain their per-login lifecycle.
+        directory = new_log_directory('aviator-desktop-', self.layout.root)
         with (directory / 'runner.log').open('w') as output:
             self.runner_process = subprocess.Popen(['/usr/bin/python3', '-B', str(Path(__file__).with_name('runner.py'))],
                 stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,

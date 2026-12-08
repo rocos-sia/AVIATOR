@@ -39,6 +39,7 @@ def main():
     print(f"FSM process logs: {directory}", flush=True)
     config = yaml.safe_load((root / "config/system.yaml").read_text())
     config["core_hand"]["grasp_verification_config"] = str(root / "config/inspire_hand.yaml")
+    config["startup"] = {"auto_home": False}  # Explicit manual-startup compatibility fixture.
     config["photoelectric_emergency"] = {"enabled": False}  # This fixture has no optical input.
     if hand_timeout:
         config['core_hand'].update(enabled=True, publisher_id='unavailable_test_hand', completion_timeout_ms=500)
@@ -118,6 +119,7 @@ def main():
         if hand_timeout:
             state = wait_state("ERROR", 10)
             assert 'hand.state message timeout' in state['current_error'], state
+            assert state['current_error_code'] == state['last_error_code'] == 7107, state
             command("RESET_ERROR")
             time.sleep(.2)
             assert 'hand.state message timeout' in wait_state("ERROR", 3)['current_error']
@@ -186,6 +188,7 @@ def main():
             assert 2.9 <= elapsed < 4.5, elapsed
             assert 'Hand unavailable: right' in state['current_error'], state
             assert '3000 ms' in state['current_error'], state
+            assert state['current_error_code'] == state['last_error_code'] == (4301 if hand_unavailable else 4203), state
             command('RESET_ERROR')
             hold_state('ERROR', .3)
             fault(False)
@@ -217,6 +220,7 @@ def main():
             recovered = wait_state('STANDBY', 120)
             assert not recovered['current_error'], recovered
             assert 'Grasp verification failed' in recovered['last_error'], recovered
+            assert recovered['current_error_code'] == 0 and recovered['last_error_code'] == 8204, recovered
             with hand.lock:
                 assert all(abs(a-b) <= .03 for side in hand.open
                            for a, b in zip(hand.actual[side], hand.open[side])), hand.actual

@@ -23,7 +23,7 @@ for arg in "$@"; do
             echo '默认二进制目录：源码运行 build/release/bin，安装运行使用安装目录 bin。'
             echo 'Ctrl+C 先停止 Core，再停止其他节点。'
             echo '环境变量: AVIATOR_BIN, CONDA_ROOT, CAMERA_PYTHON, HAND_PYTHON, MONITOR_BIN,'
-            echo '          PHOTOELECTRIC_CONFIG, CAMERA_TIMEOUT_MS (默认200), START_DELAY (默认2秒)'
+            echo '          AVIATOR_LOG_ROOT, AVIATOR_RECORDING_DIR, PHOTOELECTRIC_CONFIG, CAMERA_TIMEOUT_MS (默认200), START_DELAY (默认2秒)'
             exit 0 ;;
         *) echo "未知参数: $arg" >&2; exit 2 ;;
     esac
@@ -52,6 +52,8 @@ CAMERA_TIMEOUT_MS=$((10#$CAMERA_TIMEOUT_MS))
 }
 SYSTEM_CONFIG=config/system.yaml
 PHOTOELECTRIC_CONFIG=${PHOTOELECTRIC_CONFIG:-$ROOT/config/photoelectric.yaml}
+AVIATOR_RECORDING_DIR=${AVIATOR_RECORDING_DIR:-${AVIATOR_LOG_ROOT:-$ROOT/logs}}
+[[ $AVIATOR_RECORDING_DIR == /* ]] || { echo 'AVIATOR_RECORDING_DIR 必须为绝对目录' >&2; exit 2; }
 recording_options=()
 if $LOGGER; then recording_options+=(--recording-config config/recording.yaml); fi
 
@@ -212,7 +214,12 @@ if ! $DRY_RUN; then
     exec 9>"${XDG_RUNTIME_DIR:-/tmp}/aviator-start-${UID}.lock"
     flock -n 9 || { echo "启动脚本或上次残留节点仍持有启动锁，请先停止。锁文件: ${XDG_RUNTIME_DIR:-/tmp}/aviator-start-${UID}.lock（不要删除锁文件绕过检查）" >&2; exit 1; }
     sudo -S -p '' -v <<< "$SUDO_PASSWORD"
-    LOG_DIR=$(mktemp -d "${TMPDIR:-/tmp}/aviator-camera-servo.XXXXXXXX")
+    if $LOGGER; then
+        mkdir -p -- "$AVIATOR_RECORDING_DIR"
+        recording_probe=$(mktemp "$AVIATOR_RECORDING_DIR/.aviator-write-check.XXXXXXXX")
+        rm -- "$recording_probe"
+    fi
+    LOG_DIR=$(/usr/bin/python3 "$ROOT/scripts/log_paths.py" --new aviator-camera-servo.)
     echo "日志目录: $LOG_DIR"
     trap cleanup EXIT
     trap 'exit 130' INT
@@ -232,10 +239,10 @@ start manipulator sudo -S -p '' "$AVIATOR_BIN/manipulator" --config "$SYSTEM_CON
 start hand "$HAND_PYTHON" "$HAND_LAUNCHER" --system-config "$SYSTEM_CONFIG" "${hand_options[@]}"
 if $LOGGER; then
     if $DRY_RUN; then
-        RECORDING_FILE="$ROOT/logs/camera_servo_<北京时间>.mcap"
+        RECORDING_FILE="$AVIATOR_RECORDING_DIR/camera_servo_<北京时间>.mcap"
     else
-        mkdir -p "$ROOT/logs"
-        RECORDING_FILE="$ROOT/logs/camera_servo_$(TZ=Asia/Shanghai date +%Y%m%d_%H%M%S_%N).mcap"
+        mkdir -p "$AVIATOR_RECORDING_DIR"
+        RECORDING_FILE="$AVIATOR_RECORDING_DIR/camera_servo_$(TZ=Asia/Shanghai date +%Y%m%d_%H%M%S_%N).mcap"
     fi
     start logger "$AVIATOR_BIN/aviator_logger" --config config/recording.yaml --output "$RECORDING_FILE"
 fi

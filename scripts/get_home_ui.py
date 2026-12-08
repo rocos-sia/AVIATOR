@@ -4,9 +4,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import signal
 import sys
-import tempfile
 import threading
 
+from log_paths import new_log_directory
 from get_home import ROOT, home_angles, read_posture, save_home, state_helper
 
 sys.path.insert(0, str(ROOT / "tools/grasp_tool_calibration"))
@@ -53,7 +53,7 @@ class HomeController:
                 self._load_config()
                 self.cleanup_error = None
                 helper = state_helper("aviator_grasp_tool_session")
-                self.log_dir = Path(tempfile.mkdtemp(prefix="aviator-home-ui-"))
+                self.log_dir = new_log_directory("aviator-home-ui-", ROOT)
                 self.session = self.session_factory(helper, self.robot_config, self.dry_run,
                                                     self.log_dir, lambda _: None)
                 if self.cancelled.is_set():

@@ -60,6 +60,9 @@ class LogDirectoryTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name) / "repository"
         self.root.mkdir()
+        env = patch.dict(os.environ, {"XDG_STATE_HOME": str(Path(self.temporary.name) / "state")})
+        env.start()
+        self.addCleanup(env.stop)
         self.root_patch = patch.object(ui, "ROOT", self.root)
         self.root_patch.start()
         self.addCleanup(self.root_patch.stop)
@@ -96,6 +99,7 @@ class LogDirectoryTests(unittest.TestCase):
             directory = ui.prepare_log_directory(None)
         self.addCleanup(shutil.rmtree, directory)
         self.assertNotIn(self.root, directory.parents)
+        self.assertEqual(directory.parent, Path(self.temporary.name) / "state/aviator/logs")
         self.assert_writable(directory)
         self.assertIn(str(directory), stderr.getvalue())
         self.assertEqual(list(parent.iterdir()), [], "Do not change the inaccessible parent")

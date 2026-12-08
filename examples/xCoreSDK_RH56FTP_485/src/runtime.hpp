@@ -17,7 +17,14 @@ inline QString defaultConfigPath() {
 // xCoreSDK writes logs relative to the process working directory. Call once,
 // after loading relative config paths and before creating any SDK objects/threads.
 inline QString prepareSdkRuntime() {
-    const auto sessions = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/sessions";
+    auto root = qEnvironmentVariable("AVIATOR_LOG_ROOT");
+    const auto installed = QCoreApplication::applicationDirPath() + "/../share/aviator/logs";
+    if (root.isEmpty())
+        root = QFileInfo::exists(installed) ? installed :
+            QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/aviator/logs";
+    if (!QDir::isAbsolutePath(root))
+        throw std::runtime_error("AVIATOR_LOG_ROOT 必须为绝对目录");
+    const auto sessions = root + "/xCoreSDK_RH56FTP_485";
     if (!QDir().mkpath(sessions))
         throw std::runtime_error("无法创建 SDK 日志目录：" + sessions.toStdString());
     QTemporaryDir session(sessions + "/run-XXXXXX");

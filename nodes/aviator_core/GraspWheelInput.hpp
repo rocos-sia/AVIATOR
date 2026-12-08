@@ -1,5 +1,6 @@
 #pragma once
 #include "CameraWheelInput.hpp"
+#include "aviator/FaultCode.hpp"
 #include "transport.hpp"
 #include <yaml-cpp/yaml.h>
 #include <array>
@@ -65,7 +66,7 @@ inline std::array<double, 2> acquireGraspWheel(zmq::context_t& context, const st
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
-    throw std::runtime_error("Camera grasp acquisition timed out: " +
+    throw CodedFault(FaultCode::camera_detection_timeout, "Camera grasp acquisition timed out: " +
         (reason.empty() ? "camera observation expired" : reason));
 }
 } // namespace aviator

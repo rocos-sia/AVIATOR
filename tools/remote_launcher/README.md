@@ -59,7 +59,7 @@ Monitor 自动打开时可能取得焦点，需重新点击输入窗口。
 
 ## 数据与断线
 
-- 每次运行单独的 UUID 目录，工控机保存在 `~/.local/share/aviator-remote/recordings/<运行ID>/`。
+- 每次运行单独的 UUID 目录，工控机保存在 `/opt/aviator-data/logs/remote/<运行ID>/recordings/`。
   主 MCAP 和图像 MCAP 放在同一个目录；仅对本次远程运行覆盖输出路径，不写现场配置。
 - 回传到所选本机目录下的相同运行 ID。每 5 秒尝试同步一次，带宽限制为 8 MiB/s；
   大体积图像可能产生积压，不保证实时无延迟。本机运行中的 MCAP 尚未完成，不能视为完整记录。
@@ -76,7 +76,7 @@ Monitor 自动打开时可能取得焦点，需重新点击输入窗口。
   保留原始记录和数据路径，不连接旧地址、不强制执行旧会话收尾。远端原有的运行互斥锁仍生效。
   已结束会话的补传记录独立保存在同目录的 `pending-transfers/<运行ID>.json`，关闭界面或启动新会话均不会覆盖。
   保留这些文件和本机 `.in-progress` 标记，以便后续补传。
-- 远端启动日志：`~/.local/state/aviator-remote/<运行ID>/launcher.log`，包含转发到界面的节点警告和错误；完整节点日志路径见其中输出。
+- 远端启动日志：`/opt/aviator-data/logs/remote/<运行ID>/launcher.log`，包含转发到界面的节点警告和错误；完整节点日志路径见其中输出。
 
 ## 工控机要求
 

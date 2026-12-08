@@ -73,7 +73,7 @@ Intel 已发现的客户端保持每秒采样，全量发现默认每 3 秒一�
 
 ## 节点日志
 
-使用 `scripts/start_aviator.sh` 启动时，脚本通过 `--log-dir` 将本次运行的临时目录传给 Monitor（包括仿真模式）。单独启动可指定 `aviator_monitor --log-dir /tmp/aviator-start.XXXXXXXX`；未指定时日志页显示配置提示。
+使用 `scripts/start_aviator.sh` 启动时，脚本通过 `--log-dir` 将本次运行的持久化日志目录传给 Monitor（包括仿真模式）。单独启动可指定 `aviator_monitor --log-dir /opt/aviator-data/logs/aviator-start.XXXXXXXX`；未指定时日志页显示配置提示。
 
 “日志”页左侧列出该目录下的普通 `.log` 文件，按文件名排序并自动发现后续启动的节点；右侧显示选中文件。页面可见时每 1 秒重新读取目录与选中文件，切换节点立即加载，离开页面或浏览器进入后台时暂停查询。支持跟随最新内容，也可取消勾选后手动滚动。
 
