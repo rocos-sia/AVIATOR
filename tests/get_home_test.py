@@ -31,7 +31,7 @@ class GetHomeTests(unittest.TestCase):
 
     def prepare_resource(self, root):
         (root / "scripts").mkdir(parents=True)
-        for name in ("get_home.sh", "get_home.py", "runtime_env.sh"):
+        for name in ("get_home.sh", "get_home.py", "runtime_env.sh", "log_paths.py"):
             shutil.copy2(ROOT / "scripts" / name, root / "scripts" / name)
         (root / "config").mkdir()
         (root / "config/robot.yaml").write_text("posture: posture.json\n")

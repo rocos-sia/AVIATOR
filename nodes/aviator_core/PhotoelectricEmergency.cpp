@@ -11,17 +11,25 @@ PhotoelectricEmergency::~PhotoelectricEmergency() {
     quit_ = true;
     if (thread_.joinable()) thread_.join();
 }
-void PhotoelectricEmergency::latch(const std::string& reason) {
-    if (!state_.latched) state_.reason = reason;
+void PhotoelectricEmergency::latch(Cause cause, const std::string& reason) {
+    if (!state_.latched) { state_.cause = cause; state_.reason = reason; }
     state_.latched = true;
     state_.healthy = false;
 }
+void PhotoelectricEmergency::expire(uint64_t now) {
+    // Invalid notifications retain the last real sample. Once their grace period
+    // starts, that old timestamp must not shorten it; repeated invalids cannot extend it.
+    if (armed_ && invalid_since_ &&
+        (now < *invalid_since_ || now - *invalid_since_ >= config_.timeout_us))
+        latch(Cause::invalid_timeout, "Photoelectric X1 invalid for timeout interval");
+    else if (armed_ && !invalid_since_ &&
+             (now < state_.sample || now - state_.sample >= config_.timeout_us ||
+              now < received_ || now - received_ >= config_.timeout_us))
+        latch(Cause::sample_expired, "Photoelectric X1 sample expired");
+}
 PhotoelectricEmergency::State PhotoelectricEmergency::snapshot() {
     std::lock_guard<std::mutex> lock(mutex_);
-    const auto now = monotonic_us();
-    if (armed_ && (now < state_.sample || now - state_.sample >= config_.timeout_us ||
-                   now < received_ || now - received_ >= config_.timeout_us))
-        latch("Photoelectric X1 sample expired");
+    expire(monotonic_us());
     return state_;
 }
 void PhotoelectricEmergency::run() {
@@ -56,26 +64,32 @@ void PhotoelectricEmergency::run() {
                 session = h.session_id;
                 sequence = h.sequence;
                 std::lock_guard<std::mutex> lock(mutex_);
+                expire(now); // A recovery arriving at/after the deadline cannot clear it.
                 if (state_.latched) continue;
+                if (!h.valid) {
+                    if (armed_ && !invalid_since_) invalid_since_ = now;
+                    continue;
+                }
                 const auto value = message.body.find("value");
                 const bool shaped = value != message.body.end() && value->is_number_integer() &&
                                     (*value == 0 || *value == 1);
                 const bool fresh = h.sample_mono_us && now - h.sample_mono_us < config_.timeout_us;
-                if (!h.valid || !shaped || !fresh) {
-                    if (armed_) latch("Photoelectric X1 invalid or stale");
+                if (!shaped || !fresh) {
+                    if (armed_) latch(Cause::invalid_sample, "Photoelectric X1 invalid or stale");
                     continue;
                 }
                 sample = h.sample_mono_us;
+                invalid_since_.reset();
                 state_.sample = sample;
                 received_ = now;
-                if (*value == 0) latch("Photoelectric X1=0");
+                if (*value == 0) latch(Cause::triggered, "Photoelectric X1=0");
                 else { armed_ = true; state_.healthy = true; }
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
     } catch (const std::exception& e) {
         std::lock_guard<std::mutex> lock(mutex_);
-        latch(std::string("Photoelectric receiver failed: ") + e.what());
+        latch(Cause::receiver_failure, std::string("Photoelectric receiver failed: ") + e.what());
     }
 }
 }

@@ -2,13 +2,15 @@
 #include <cmath>
 namespace flight_gateway {
 namespace {
+constexpr uint64_t photoelectric_reporting_timeout_us = 500000;
 void wheelPosition(double angle, double displacement, int16_t& roll, int16_t& pitch) {
+    using namespace aviator::wheel;
     const double r = aviator::wheel::roll(angle), p = aviator::wheel::pitch(displacement);
     // Only tolerate floating-point roundoff, never clip actual out-of-range measurements.
-    if (std::isfinite(r) && std::abs(r) <= 50.0 + 1e-9)
-        roll = rs422::encodeRoll(std::clamp(r, -50.0, 50.0));
-    if (std::isfinite(p) && p >= -80.0 - 1e-9 && p <= 70.0 + 1e-9)
-        pitch = rs422::encodePitch(std::clamp(p, -80.0, 70.0));
+    if (std::isfinite(r) && std::abs(r) <= feedback_roll_limit_deg + 1e-9)
+        roll = encodeFeedbackRoll(std::clamp(r, -feedback_roll_limit_deg, feedback_roll_limit_deg));
+    if (std::isfinite(p) && p >= feedback_pitch_min_mm - 1e-9 && p <= feedback_pitch_max_mm + 1e-9)
+        pitch = encodeFeedbackPitch(std::clamp(p, feedback_pitch_min_mm, feedback_pitch_max_mm));
 }
 aviator::InputPolicy cameraPolicy(std::string clock, const std::string& publisher) {
     aviator::InputPolicy p;
@@ -23,7 +25,7 @@ aviator::InputPolicy photoelectricPolicy(std::string clock, const std::string& p
     p.topic = aviator::Topic::photoelectric_state;
     p.publisher_id = publisher;
     p.clock_id = std::move(clock);
-    p.timeout_us = 100000;
+    p.timeout_us = photoelectric_reporting_timeout_us;
     return p;
 }
 } // namespace
@@ -33,26 +35,47 @@ bool PhotoelectricTelemetry::accept(const aviator::Message& message, uint64_t no
     if (message.topic != aviator::Topic::photoelectric_state || message.header.publisher_id != publisher_ ||
         !message.body.is_object() || !message.body.contains("channel") || message.body["channel"] != "X1")
         return false;
-    // A bad observation from this source must not preserve an older healthy handbrake value.
-    brake_ = rs422::unknown;
-    std::string error;
-    if (!guard_.accept(message, now, error) || !message.header.sample_mono_us ||
-        message.header.sample_mono_us < sample_)
+    const auto reject = [&] {
+        brake_ = rs422::unknown;
+        invalid_since_.reset();
         return false;
+    };
+    std::string error;
+    const bool previously_expired = guard_.expired(now);
+    auto envelope = message;
+    if (!message.header.valid) {
+        // Invalid notifications intentionally retain an old (or zero) physical
+        // sample time. Authenticate their clock/publisher/sequence as receipts;
+        // never renew sample_ or treat their numeric value as a measurement.
+        envelope.header.valid = true;
+        envelope.header.sample_mono_us = now;
+    }
+    if (!guard_.accept(envelope, now, error)) return reject();
+    if (!message.header.valid) {
+        // An invalid receipt cannot resurrect a value already lost to silence.
+        if (previously_expired) brake_ = rs422::unknown;
+        if (!invalid_since_) invalid_since_ = now;
+        return false;
+    }
+    if (!message.header.sample_mono_us || message.header.sample_mono_us < sample_)
+        return reject();
     const auto value = message.body.find("value");
     if (value == message.body.end() || !value->is_number_integer() || (*value != 0 && *value != 1))
-        return false;
+        return reject();
     const int current = value->get<int>();
     if (message.header.sample_mono_us == sample_ && current != value_)
-        return false;
+        return reject();
     sample_ = message.header.sample_mono_us;
     value_ = current;
+    invalid_since_.reset();
     // Wire byte 12 is the logical trigger, not the raw electrical level.
     brake_ = current == 0 ? 0x01 : 0x00;
     return true;
 }
 void PhotoelectricTelemetry::populate(rs422::Uplink& up, uint64_t now) const {
-    up.brake = guard_.expired(now) ? rs422::unknown : brake_;
+    const bool invalid_expired = invalid_since_ &&
+        (now < *invalid_since_ || now - *invalid_since_ >= photoelectric_reporting_timeout_us);
+    up.brake = guard_.expired(now) || invalid_expired ? rs422::unknown : brake_;
 }
 CameraTelemetry::CameraTelemetry(std::string clock, std::string camera_id, std::string publisher)
     : camera_id_(std::move(camera_id)), publisher_(std::move(publisher)),

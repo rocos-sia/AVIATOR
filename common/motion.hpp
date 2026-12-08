@@ -1,5 +1,6 @@
 #pragma once
 #include "aviator/DataLink.hpp"
+#include "aviator/FaultCode.hpp"
 #include "runtime.hpp"
 #include "transport.hpp"
 #include <array>
@@ -13,12 +14,13 @@ inline constexpr uint64_t kImpedanceServiceDeadlineMs = 20000;
 struct PhotoelectricEmergencyConfig {
     bool enabled = false;
     std::string publisher = "aviator_photoelectric", channel = "X1";
-    uint64_t timeout_us = 150000;
+    uint64_t timeout_us = 500000;
 };
 struct MotionConfig {
     std::filesystem::path system, robot;
     std::string publish, subscribe, service, config_id;
     std::string flight_source = "JOYSTICK";
+    bool auto_home = true; // Managed runtime startup; direct tools retain explicit motion.
     unsigned period_us = 10000, timeout_us = 50000, origin_timeout_us = 100000;
     PhotoelectricEmergencyConfig photoelectric;
 };
@@ -73,5 +75,6 @@ struct DeviceState {
     bool impedance_switching = false;
     std::string impedance_profile = "default";
     std::string error;
+    FaultCode error_code = FaultCode::none;
 };
 } // namespace aviator

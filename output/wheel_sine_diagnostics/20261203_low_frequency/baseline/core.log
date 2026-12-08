@@ -1,0 +1,243 @@
+[2026-12-03 09:33:42.766] [aviator] [info] [thread 8180] Managed Gateway ROUTER bind=tcp://127.0.0.1:44123 source=flight_gateway (no session authorization)
+[2026-12-03 09:33:47.178] [aviator] [info] [thread 8180] Core grasp camera publisher=simulation
+[2026-12-03 09:33:47.179] [aviator] [info] [thread 8180] Core grasp verification config=/home/sia/Documents/GitHub/AVIATOR/config/inspire_hand.yaml thresholds={"finger_count":2,"finger_points":8,"finger_sum":2000,"freshness_ms":500,"palm_peak":500,"palm_points":20,"palm_sum":10000,"stable_ms":600,"timeout_ms":3000}
+[2026-12-03 09:33:47.179] [aviator] [info] [thread 8180] Core hand control: dedicated ZMQ worker (up to 50 Hz; SDK targets stop repeating after ACK)
+[2026-12-03 09:33:47.184] [aviator] [info] [thread 8180] Managed Core session=run-1796261622766488-8180-1
+[2026-12-03 09:33:47.184] [aviator] [info] [thread 8180] Core FSM event=Boot state=INIT -> INITIALIZING generation=1 error=
+[2026-12-03 09:33:47.184] [aviator] [info] [thread 8180] system.state=INITIALIZING error=
+[2026-12-03 09:33:47.184] [aviator] [info] [thread 8180] Core FSM task dispatched job=1 generation=1 deadline_us=426885947
+[2026-12-03 09:33:47.184] [aviator] [info] [thread 8180] Managed Aviator: ENTER_STANDBY | GRASP_WHEEL | START_CONTROL | EXIT_CONTROL | LEAVE_WHEEL | RESET_ERROR
+status | emergency | quit
+[2026-12-03 09:33:47.184] [aviator] [info] [thread 8200] Planning collision checks: disabled
+[2026-12-03 09:33:47.184] [aviator] [info] [thread 8200] Servo: latest target, device Ruckig at 1 ms, no prefill/lookahead
+[2026-12-03 09:33:47.194] [aviator] [info] [thread 8200] Core executor from=UNINITIALIZED to=INITIALIZED
+[2026-12-03 09:33:47.201] [aviator] [info] [thread 8180] Received valid flight_gateway input
+[2026-12-03 09:33:47.201] [aviator] [info] [thread 8180] Managed flight input=valid sample_mono_us=396893877 timeout_us=100000
+[2026-12-03 09:33:47.218] [aviator] [info] [thread 8200] Core executor from=INITIALIZED to=ENABLED
+[2026-12-03 09:33:47.222] [aviator] [info] [thread 8180] Core FSM event=Done state=INITIALIZING -> READY generation=1 error=
+[2026-12-03 09:33:47.222] [aviator] [info] [thread 8180] system.state=READY error=
+[2026-12-03 09:33:47.248] [aviator] [info] [thread 8180] Core service request_id="1626ed93-3a0b-4aeb-b7e0-c091141961bd" operation="enter_standby" status=UNKNOWN state=READY reason=DISPATCHING
+[2026-12-03 09:33:47.248] [aviator] [info] [thread 8180] Core FSM operation=ENTER_STANDBY reply=ACCEPTED state=HOMING generation=2 ready=true settled=true executor_idle=true clear_of_wheel=true following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 09:33:47.248] [aviator] [info] [thread 8180] Core FSM event=ENTER_STANDBY state=READY -> HOMING generation=2 error=
+[2026-12-03 09:33:47.248] [aviator] [info] [thread 8180] system.state=HOMING error=
+[2026-12-03 09:33:47.248] [aviator] [info] [thread 8180] Core FSM task dispatched job=2 generation=2 deadline_us=576949974
+[2026-12-03 09:33:47.248] [aviator] [info] [thread 8180] Core service request_id="1626ed93-3a0b-4aeb-b7e0-c091141961bd" operation="enter_standby" status=ACCEPTED state=HOMING reason=ACCEPTED
+[2026-12-03 09:33:47.248] [aviator] [info] [thread 8202] Core executor from=ENABLED to=HOMING
+[2026-12-03 09:33:47.248] [aviator] [info] [thread 8180] Gateway enter_standby ACCEPTED HOMING
+[2026-12-03 09:33:48.784] [aviator] [info] [thread 8202] Core executor from=HOMING to=ENABLED
+[2026-12-03 09:33:48.785] [aviator] [info] [thread 8180] Core FSM event=Done state=HOMING -> STANDBY generation=2 error=
+[2026-12-03 09:33:48.785] [aviator] [info] [thread 8180] system.state=STANDBY error=
+[2026-12-03 09:33:48.826] [aviator] [info] [thread 8180] Core service request_id="1378db76-7e46-4d30-897d-5b8206c63aa6" operation="grasp_wheel" status=UNKNOWN state=STANDBY reason=DISPATCHING
+[2026-12-03 09:33:48.826] [aviator] [info] [thread 8180] Core FSM operation=GRASP_WHEEL reply=ACCEPTED state=GRASPING generation=3 ready=true settled=true executor_idle=true clear_of_wheel=true following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 09:33:48.826] [aviator] [info] [thread 8180] Core FSM event=GRASP_WHEEL state=STANDBY -> GRASPING generation=3 error=
+[2026-12-03 09:33:48.826] [aviator] [info] [thread 8180] system.state=GRASPING error=
+[2026-12-03 09:33:48.826] [aviator] [info] [thread 8180] Core FSM task dispatched job=3 generation=3 deadline_us=578528726
+[2026-12-03 09:33:48.827] [aviator] [info] [thread 8180] Core service request_id="1378db76-7e46-4d30-897d-5b8206c63aa6" operation="grasp_wheel" status=ACCEPTED state=GRASPING reason=ACCEPTED
+[2026-12-03 09:33:48.827] [aviator] [info] [thread 8204] Core executor from=ENABLED to=APPROACHING
+[2026-12-03 09:33:48.827] [aviator] [info] [thread 8180] Gateway grasp_wheel ACCEPTED GRASPING
+[2026-12-03 09:33:51.043] [aviator] [info] [thread 8204] Core executor from=APPROACHING to=APPROACHED
+[2026-12-03 09:33:51.052] [aviator] [info] [thread 8204] Core grasp verification: {"action_id":"ce15474d-5330-494f-b9f2-d4fe1ebe0d69","hands":{"left":{"reason":""},"right":{"reason":""}},"phase":"simulated","stable_ms":0,"started_mono_us":400745122,"thresholds":{"finger_count":2,"finger_points":8,"finger_sum":2000,"freshness_ms":500,"palm_peak":500,"palm_points":20,"palm_sum":10000,"stable_ms":600,"timeout_ms":3000},"timeout_ms":3000}
+[2026-12-03 09:33:51.064] [aviator] [info] [thread 8204] Core executor from=APPROACHED to=LOCKED
+[2026-12-03 09:33:51.068] [aviator] [info] [thread 8180] Core FSM task dispatched job=5 generation=4 deadline_us=430769873
+[2026-12-03 09:33:51.068] [aviator] [info] [thread 8209] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 09:33:51.068] [aviator] [info] [thread 8209] Core impedance target profile=following target_rad=[-0.22707543488542548,1.8238690683340748,-1.6106418403896436,1.6795487084483534,0.29745911473842201,0.048498953664190526,-0.083259838936410882,0.22695344113770463,1.8027332287459092,1.4403533359980569,1.6007376633189918,-0.22448326505112728,0.081277976298046548,-0.38895614050048244]
+[2026-12-03 09:33:51.094] [aviator] [info] [thread 8209] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 09:33:51.099] [aviator] [info] [thread 8180] Core FSM event=Done state=GRASPING -> FOLLOWING generation=4 error=
+[2026-12-03 09:33:51.099] [aviator] [info] [thread 8180] system.state=FOLLOWING error=
+[2026-12-03 09:33:51.130] [aviator] [info] [thread 8180] Core service request_id="79bbd855-772c-49ea-88d7-bd35e668c76c" operation="start_control" status=UNKNOWN state=FOLLOWING reason=DISPATCHING
+[2026-12-03 09:33:51.130] [aviator] [info] [thread 8180] Core FSM operation=START_CONTROL reply=COMPLETED state=CONTROL generation=4 ready=true settled=true executor_idle=true clear_of_wheel=false following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 09:33:51.130] [aviator] [info] [thread 8180] Core FSM event=START_CONTROL state=FOLLOWING -> CONTROL generation=4 error=
+[2026-12-03 09:33:51.130] [aviator] [info] [thread 8211] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 09:33:51.130] [aviator] [info] [thread 8180] system.state=CONTROL error=
+[2026-12-03 09:33:51.130] [aviator] [info] [thread 8180] Core service request_id="79bbd855-772c-49ea-88d7-bd35e668c76c" operation="start_control" status=COMPLETED state=CONTROL reason=COMPLETED
+[2026-12-03 09:33:51.130] [aviator] [info] [thread 8211] Core impedance target profile=default target_rad=[-0.22781387898341293,1.8232019037978824,-1.6134269378050512,1.6821431404026979,0.29333916619942096,0.040644857359185521,-0.095467435594625921,0.22529984749293946,1.8023872060905184,1.4463495301987457,1.6073508463236905,-0.21811889318400571,0.070607794938346055,-0.36440720139417965]
+[2026-12-03 09:33:51.130] [aviator] [info] [thread 8180] Gateway start_control COMPLETED CONTROL
+[2026-12-03 09:33:51.163] [aviator] [info] [thread 8211] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 09:33:51.176] [aviator] [info] [thread 8180] Core executor from=LOCKED to=SERVO
+[2026-12-03 09:33:52.183] [aviator] [info] [thread 8180] Control timing input_hz=49.7 input_age_ms=10.01 requested_angle_rad=0.00051 reference_angle_rad=0.00049 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:33:53.194] [aviator] [info] [thread 8180] Control timing input_hz=48.5 input_age_ms=19.56 requested_angle_rad=0.00711 reference_angle_rad=0.00665 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:33:54.199] [aviator] [info] [thread 8180] Control timing input_hz=48.8 input_age_ms=6.49 requested_angle_rad=0.00398 reference_angle_rad=0.00505 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:33:55.207] [aviator] [info] [thread 8180] Control timing input_hz=48.6 input_age_ms=12.55 requested_angle_rad=-0.03730 reference_angle_rad=-0.03565 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:33:56.220] [aviator] [info] [thread 8180] Control timing input_hz=48.4 input_age_ms=8.57 requested_angle_rad=-0.03467 reference_angle_rad=-0.03660 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:33:57.227] [aviator] [info] [thread 8180] Control timing input_hz=48.6 input_age_ms=15.29 requested_angle_rad=0.02571 reference_angle_rad=0.02326 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:33:58.235] [aviator] [info] [thread 8180] Control timing input_hz=48.6 input_age_ms=19.52 requested_angle_rad=0.05181 reference_angle_rad=0.05227 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:33:59.241] [aviator] [info] [thread 8180] Control timing input_hz=48.7 input_age_ms=9.33 requested_angle_rad=0.00568 reference_angle_rad=0.00822 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:34:00.249] [aviator] [info] [thread 8180] Control timing input_hz=48.6 input_age_ms=14.99 requested_angle_rad=-0.04756 reference_angle_rad=-0.04641 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:34:01.257] [aviator] [info] [thread 8180] Control timing input_hz=48.6 input_age_ms=4.61 requested_angle_rad=-0.03341 reference_angle_rad=-0.03627 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:34:02.264] [aviator] [info] [thread 8180] Control timing input_hz=48.7 input_age_ms=8.46 requested_angle_rad=0.02816 reference_angle_rad=0.02543 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:34:03.274] [aviator] [info] [thread 8180] Control timing input_hz=48.5 input_age_ms=21.51 requested_angle_rad=0.05130 reference_angle_rad=0.05187 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:34:04.285] [aviator] [info] [thread 8180] Control timing input_hz=48.5 input_age_ms=12.05 requested_angle_rad=0.00299 reference_angle_rad=0.00570 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:34:05.295] [aviator] [info] [thread 8180] Control timing input_hz=48.5 input_age_ms=22.00 requested_angle_rad=-0.04852 reference_angle_rad=-0.04764 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:34:06.305] [aviator] [info] [thread 8180] Control timing input_hz=48.5 input_age_ms=13.71 requested_angle_rad=-0.03139 reference_angle_rad=-0.03338 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:34:07.316] [aviator] [info] [thread 8180] Control timing input_hz=48.5 input_age_ms=19.49 requested_angle_rad=0.03039 reference_angle_rad=0.02804 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:34:08.328] [aviator] [info] [thread 8180] Control timing input_hz=48.4 input_age_ms=13.77 requested_angle_rad=0.05017 reference_angle_rad=0.05096 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:34:09.334] [aviator] [info] [thread 8180] Control timing input_hz=48.7 input_age_ms=20.96 requested_angle_rad=0.00030 reference_angle_rad=0.00303 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:34:10.343] [aviator] [info] [thread 8180] Control timing input_hz=48.6 input_age_ms=10.29 requested_angle_rad=-0.04978 reference_angle_rad=-0.04869 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:34:11.351] [aviator] [info] [thread 8180] Control timing input_hz=48.6 input_age_ms=15.63 requested_angle_rad=-0.02907 reference_angle_rad=-0.03143 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:34:12.360] [aviator] [info] [thread 8180] Control timing input_hz=48.5 input_age_ms=6.12 requested_angle_rad=0.03344 reference_angle_rad=0.03126 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:34:13.368] [aviator] [info] [thread 8180] Control timing input_hz=48.6 input_age_ms=16.24 requested_angle_rad=0.04935 reference_angle_rad=0.05029 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:34:14.377] [aviator] [info] [thread 8180] Control timing input_hz=48.6 input_age_ms=4.73 requested_angle_rad=-0.00356 reference_angle_rad=0.00061 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:34:15.386] [aviator] [info] [thread 8180] Control timing input_hz=48.5 input_age_ms=11.32 requested_angle_rad=-0.05049 reference_angle_rad=-0.04979 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:34:16.391] [aviator] [info] [thread 8180] Control timing input_hz=48.8 input_age_ms=17.82 requested_angle_rad=-0.02696 reference_angle_rad=-0.02932 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:34:17.398] [aviator] [info] [thread 8180] Control timing input_hz=48.7 input_age_ms=4.41 requested_angle_rad=0.03540 reference_angle_rad=0.03319 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:34:18.403] [aviator] [info] [thread 8180] Control timing input_hz=48.7 input_age_ms=12.22 requested_angle_rad=0.04823 reference_angle_rad=0.04956 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:34:19.409] [aviator] [info] [thread 8180] Control timing input_hz=48.7 input_age_ms=17.12 requested_angle_rad=-0.00483 reference_angle_rad=-0.00204 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:34:20.416] [aviator] [info] [thread 8180] Control timing input_hz=48.7 input_age_ms=22.84 requested_angle_rad=-0.05075 reference_angle_rad=-0.05012 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:34:21.422] [aviator] [info] [thread 8180] Control timing input_hz=48.7 input_age_ms=9.12 requested_angle_rad=-0.02471 reference_angle_rad=-0.02773 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:34:22.425] [aviator] [info] [thread 8180] Control timing input_hz=48.8 input_age_ms=13.38 requested_angle_rad=0.03577 reference_angle_rad=0.03406 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:34:23.428] [aviator] [info] [thread 8180] Control timing input_hz=48.9 input_age_ms=14.38 requested_angle_rad=0.03871 reference_angle_rad=0.04015 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:34:24.431] [aviator] [info] [thread 8180] Control timing input_hz=48.8 input_age_ms=15.86 requested_angle_rad=-0.00271 reference_angle_rad=-0.00095 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:34:25.434] [aviator] [info] [thread 8180] Control timing input_hz=48.8 input_age_ms=23.45 requested_angle_rad=-0.00659 reference_angle_rad=-0.00704 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:34:26.437] [aviator] [info] [thread 8180] Control timing input_hz=48.9 input_age_ms=4.86 requested_angle_rad=0.00034 reference_angle_rad=0.00031 requested_displacement_m=-0.08017 reference_displacement_m=-0.08017 speed_ratio=1.000
+[2026-12-03 09:34:26.821] [aviator] [info] [thread 8180] Core service request_id="39f23d3d-c7d5-4efb-8a7b-f59bebfc4151" operation="exit_control" status=UNKNOWN state=CONTROL reason=DISPATCHING
+[2026-12-03 09:34:26.821] [aviator] [info] [thread 8180] Core FSM operation=EXIT_CONTROL reply=ACCEPTED state=CONTROL generation=5 ready=true settled=false executor_idle=true clear_of_wheel=false following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 09:34:26.821] [aviator] [info] [thread 8180] Core FSM task dispatched job=5 generation=5 deadline_us=466522995
+[2026-12-03 09:34:26.821] [aviator] [info] [thread 8180] Core service request_id="39f23d3d-c7d5-4efb-8a7b-f59bebfc4151" operation="exit_control" status=ACCEPTED state=CONTROL reason=ACCEPTED
+[2026-12-03 09:34:26.821] [aviator] [info] [thread 8180] Gateway exit_control ACCEPTED CONTROL
+[2026-12-03 09:34:26.844] [aviator] [info] [thread 8201] Core Servo from=SERVO to=LOCKED reason=
+[2026-12-03 09:34:26.846] [aviator] [info] [thread 8331] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 09:34:26.846] [aviator] [info] [thread 8331] Core impedance target profile=following target_rad=[-0.22761236280243954,1.8253065761643781,-1.6122428681905314,1.678702143505215,0.29827308703728317,0.049307548892231781,-0.084555700497319641,0.22714079543020438,1.8054256106940081,1.4435811343300695,1.6001876054998647,-0.22717990048161202,0.081980156035947174,-0.38564905788943876]
+[2026-12-03 09:34:26.873] [aviator] [info] [thread 8331] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 09:34:26.877] [aviator] [info] [thread 8180] Core FSM event=Done state=CONTROL -> FOLLOWING generation=5 error=
+[2026-12-03 09:34:26.877] [aviator] [info] [thread 8180] system.state=FOLLOWING error=
+[2026-12-03 09:34:26.908] [aviator] [info] [thread 8180] Core service request_id="70d3814b-378d-47a7-9c74-f5cca33de71a" operation="start_control" status=UNKNOWN state=FOLLOWING reason=DISPATCHING
+[2026-12-03 09:34:26.908] [aviator] [info] [thread 8180] Core FSM operation=START_CONTROL reply=COMPLETED state=CONTROL generation=5 ready=true settled=true executor_idle=true clear_of_wheel=false following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 09:34:26.908] [aviator] [info] [thread 8180] Core FSM event=START_CONTROL state=FOLLOWING -> CONTROL generation=5 error=
+[2026-12-03 09:34:26.908] [aviator] [info] [thread 8180] system.state=CONTROL error=
+[2026-12-03 09:34:26.908] [aviator] [info] [thread 8333] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 09:34:26.908] [aviator] [info] [thread 8180] Core service request_id="70d3814b-378d-47a7-9c74-f5cca33de71a" operation="start_control" status=COMPLETED state=CONTROL reason=COMPLETED
+[2026-12-03 09:34:26.908] [aviator] [info] [thread 8333] Core impedance target profile=default target_rad=[-0.22763872101991325,1.8253424019365674,-1.6122248103461763,1.678739009398563,0.29846023793740012,0.049269061074116889,-0.084725480737405226,0.22712401755495848,1.8054732531773574,1.4435002801039063,1.6001336925702629,-0.22700512279373941,0.082031612610831736,-0.38565346616824037]
+[2026-12-03 09:34:26.908] [aviator] [info] [thread 8180] Gateway start_control COMPLETED CONTROL
+[2026-12-03 09:34:26.932] [aviator] [info] [thread 8333] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 09:34:26.959] [aviator] [info] [thread 8180] Core executor from=LOCKED to=SERVO
+[2026-12-03 09:34:27.962] [aviator] [info] [thread 8180] Control timing input_hz=49.8 input_age_ms=10.13 requested_angle_rad=0.00515 reference_angle_rad=0.00399 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:34:28.969] [aviator] [info] [thread 8180] Control timing input_hz=48.7 input_age_ms=15.12 requested_angle_rad=-0.04613 reference_angle_rad=-0.04379 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:34:29.970] [aviator] [info] [thread 8180] Control timing input_hz=48.9 input_age_ms=16.84 requested_angle_rad=0.05253 reference_angle_rad=0.05172 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:34:30.972] [aviator] [info] [thread 8180] Control timing input_hz=48.9 input_age_ms=18.41 requested_angle_rad=-0.05203 reference_angle_rad=-0.05118 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:34:31.973] [aviator] [info] [thread 8180] Control timing input_hz=48.9 input_age_ms=19.86 requested_angle_rad=0.05252 reference_angle_rad=0.05150 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:34:32.976] [aviator] [info] [thread 8180] Control timing input_hz=48.8 input_age_ms=1.72 requested_angle_rad=-0.05211 reference_angle_rad=-0.05126 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:34:33.984] [aviator] [info] [thread 8180] Control timing input_hz=48.6 input_age_ms=10.96 requested_angle_rad=0.05261 reference_angle_rad=0.05231 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:34:34.986] [aviator] [info] [thread 8180] Control timing input_hz=48.9 input_age_ms=11.40 requested_angle_rad=-0.05211 reference_angle_rad=-0.05165 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:34:35.988] [aviator] [info] [thread 8180] Control timing input_hz=48.9 input_age_ms=15.59 requested_angle_rad=0.05261 reference_angle_rad=0.05220 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:34:36.992] [aviator] [info] [thread 8180] Control timing input_hz=48.8 input_age_ms=16.05 requested_angle_rad=-0.05211 reference_angle_rad=-0.05154 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:34:37.998] [aviator] [info] [thread 8180] Control timing input_hz=48.7 input_age_ms=5.47 requested_angle_rad=0.05249 reference_angle_rad=0.05245 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:34:39.000] [aviator] [info] [thread 8180] Control timing input_hz=48.9 input_age_ms=7.72 requested_angle_rad=-0.05200 reference_angle_rad=-0.05205 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:34:40.002] [aviator] [info] [thread 8180] Control timing input_hz=48.9 input_age_ms=7.20 requested_angle_rad=0.04637 reference_angle_rad=0.04772 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:34:41.009] [aviator] [info] [thread 8180] Control timing input_hz=48.7 input_age_ms=14.34 requested_angle_rad=-0.00452 reference_angle_rad=-0.00559 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:34:41.470] [aviator] [info] [thread 8180] Core service request_id="016f25ed-9977-4619-92db-bfec35274f84" operation="exit_control" status=UNKNOWN state=CONTROL reason=DISPATCHING
+[2026-12-03 09:34:41.470] [aviator] [info] [thread 8180] Core FSM operation=EXIT_CONTROL reply=ACCEPTED state=CONTROL generation=6 ready=true settled=false executor_idle=true clear_of_wheel=false following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 09:34:41.470] [aviator] [info] [thread 8180] Core FSM task dispatched job=5 generation=6 deadline_us=481172202
+[2026-12-03 09:34:41.470] [aviator] [info] [thread 8180] Core service request_id="016f25ed-9977-4619-92db-bfec35274f84" operation="exit_control" status=ACCEPTED state=CONTROL reason=ACCEPTED
+[2026-12-03 09:34:41.470] [aviator] [info] [thread 8180] Gateway exit_control ACCEPTED CONTROL
+[2026-12-03 09:34:41.483] [aviator] [info] [thread 8201] Core Servo from=SERVO to=LOCKED reason=
+[2026-12-03 09:34:41.484] [aviator] [info] [thread 8616] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 09:34:41.485] [aviator] [info] [thread 8616] Core impedance target profile=following target_rad=[-0.22761204828792131,1.8253479533348191,-1.6123149993681589,1.6788118865868209,0.29847753890442913,0.04924193778948277,-0.084719692506755415,0.22710294051440863,1.8054777760143237,1.4435797554458689,1.6001675735030989,-0.22706019497738503,0.08205270144755257,-0.38570473491946899]
+[2026-12-03 09:34:41.513] [aviator] [info] [thread 8616] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 09:34:41.516] [aviator] [info] [thread 8180] Core FSM event=Done state=CONTROL -> FOLLOWING generation=6 error=
+[2026-12-03 09:34:41.516] [aviator] [info] [thread 8180] system.state=FOLLOWING error=
+[2026-12-03 09:34:41.552] [aviator] [info] [thread 8180] Core service request_id="5349d1f3-ec11-4ed8-b5cf-d49539f5e9f1" operation="start_control" status=UNKNOWN state=FOLLOWING reason=DISPATCHING
+[2026-12-03 09:34:41.552] [aviator] [info] [thread 8180] Core FSM operation=START_CONTROL reply=COMPLETED state=CONTROL generation=6 ready=true settled=true executor_idle=true clear_of_wheel=false following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 09:34:41.552] [aviator] [info] [thread 8180] Core FSM event=START_CONTROL state=FOLLOWING -> CONTROL generation=6 error=
+[2026-12-03 09:34:41.552] [aviator] [info] [thread 8180] system.state=CONTROL error=
+[2026-12-03 09:34:41.552] [aviator] [info] [thread 8180] Core service request_id="5349d1f3-ec11-4ed8-b5cf-d49539f5e9f1" operation="start_control" status=COMPLETED state=CONTROL reason=COMPLETED
+[2026-12-03 09:34:41.552] [aviator] [info] [thread 8618] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 09:34:41.552] [aviator] [info] [thread 8618] Core impedance target profile=default target_rad=[-0.22780538440144826,1.8253596048352414,-1.6124824601220169,1.6792258523749135,0.29976850509875319,0.048913958343461954,-0.085503803988696392,0.22705928596575625,1.805557448034405,1.4432600377594791,1.5998424290805076,-0.22575501523846744,0.082423679224836566,-0.38626639400573032]
+[2026-12-03 09:34:41.552] [aviator] [info] [thread 8180] Gateway start_control COMPLETED CONTROL
+[2026-12-03 09:34:41.583] [aviator] [info] [thread 8618] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 09:34:41.598] [aviator] [info] [thread 8180] Core executor from=LOCKED to=SERVO
+[2026-12-03 09:34:42.601] [aviator] [info] [thread 8180] Control timing input_hz=49.9 input_age_ms=9.41 requested_angle_rad=-0.00111 reference_angle_rad=-0.00112 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:34:43.604] [aviator] [info] [thread 8180] Control timing input_hz=48.9 input_age_ms=9.18 requested_angle_rad=-0.00004 reference_angle_rad=-0.00011 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:34:44.605] [aviator] [info] [thread 8180] Control timing input_hz=48.9 input_age_ms=9.46 requested_angle_rad=0.00418 reference_angle_rad=0.00401 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:34:45.614] [aviator] [info] [thread 8180] Control timing input_hz=48.6 input_age_ms=20.39 requested_angle_rad=0.00880 reference_angle_rad=0.00872 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:34:46.625] [aviator] [info] [thread 8180] Control timing input_hz=48.5 input_age_ms=14.73 requested_angle_rad=0.00541 reference_angle_rad=0.00580 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:34:47.637] [aviator] [info] [thread 8180] Control timing input_hz=48.4 input_age_ms=1.64 requested_angle_rad=-0.01126 reference_angle_rad=-0.00996 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:34:48.650] [aviator] [info] [thread 8180] Control timing input_hz=48.4 input_age_ms=15.42 requested_angle_rad=-0.03403 reference_angle_rad=-0.03324 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:34:49.661] [aviator] [info] [thread 8180] Control timing input_hz=48.4 input_age_ms=5.52 requested_angle_rad=-0.04827 reference_angle_rad=-0.04809 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:34:50.671] [aviator] [info] [thread 8180] Control timing input_hz=48.5 input_age_ms=16.51 requested_angle_rad=-0.04159 reference_angle_rad=-0.04233 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:34:51.685] [aviator] [info] [thread 8180] Control timing input_hz=48.3 input_age_ms=9.46 requested_angle_rad=-0.01525 reference_angle_rad=-0.01661 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:34:52.697] [aviator] [info] [thread 8180] Control timing input_hz=48.4 input_age_ms=1.64 requested_angle_rad=0.01768 reference_angle_rad=0.01573 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:34:53.703] [aviator] [info] [thread 8180] Control timing input_hz=48.7 input_age_ms=10.53 requested_angle_rad=0.04277 reference_angle_rad=0.04197 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:34:54.710] [aviator] [info] [thread 8180] Control timing input_hz=48.6 input_age_ms=15.51 requested_angle_rad=0.05116 reference_angle_rad=0.05121 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:34:55.720] [aviator] [info] [thread 8180] Control timing input_hz=48.6 input_age_ms=7.62 requested_angle_rad=0.03918 reference_angle_rad=0.04001 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:34:56.734] [aviator] [info] [thread 8180] Control timing input_hz=48.3 input_age_ms=21.92 requested_angle_rad=0.01185 reference_angle_rad=0.01304 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:34:57.745] [aviator] [info] [thread 8180] Control timing input_hz=48.4 input_age_ms=10.14 requested_angle_rad=-0.02116 reference_angle_rad=-0.01982 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:34:58.756] [aviator] [info] [thread 8180] Control timing input_hz=48.5 input_age_ms=5.38 requested_angle_rad=-0.04603 reference_angle_rad=-0.04507 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:34:59.763] [aviator] [info] [thread 8180] Control timing input_hz=48.7 input_age_ms=10.34 requested_angle_rad=-0.05328 reference_angle_rad=-0.05337 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:00.771] [aviator] [info] [thread 8180] Control timing input_hz=48.6 input_age_ms=17.46 requested_angle_rad=-0.04055 reference_angle_rad=-0.04142 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:01.783] [aviator] [info] [thread 8180] Control timing input_hz=48.4 input_age_ms=12.45 requested_angle_rad=-0.01206 reference_angle_rad=-0.01339 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:02.798] [aviator] [info] [thread 8180] Control timing input_hz=48.3 input_age_ms=5.56 requested_angle_rad=0.02064 reference_angle_rad=0.01936 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:03.812] [aviator] [info] [thread 8180] Control timing input_hz=48.3 input_age_ms=21.37 requested_angle_rad=0.04445 reference_angle_rad=0.04379 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:04.821] [aviator] [info] [thread 8180] Control timing input_hz=48.6 input_age_ms=7.90 requested_angle_rad=0.05081 reference_angle_rad=0.05096 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:05.831] [aviator] [info] [thread 8180] Control timing input_hz=48.5 input_age_ms=19.58 requested_angle_rad=0.03701 reference_angle_rad=0.03784 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:06.847] [aviator] [info] [thread 8180] Control timing input_hz=48.3 input_age_ms=14.35 requested_angle_rad=0.00798 reference_angle_rad=0.00913 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:07.856] [aviator] [info] [thread 8180] Control timing input_hz=48.5 input_age_ms=5.44 requested_angle_rad=-0.02461 reference_angle_rad=-0.02282 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:08.867] [aviator] [info] [thread 8180] Control timing input_hz=48.5 input_age_ms=14.59 requested_angle_rad=-0.04766 reference_angle_rad=-0.04708 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:09.873] [aviator] [info] [thread 8180] Control timing input_hz=48.7 input_age_ms=18.32 requested_angle_rad=-0.05287 reference_angle_rad=-0.05307 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:10.885] [aviator] [info] [thread 8180] Control timing input_hz=48.4 input_age_ms=12.37 requested_angle_rad=-0.03786 reference_angle_rad=-0.03884 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:11.893] [aviator] [info] [thread 8180] Control timing input_hz=48.6 input_age_ms=20.16 requested_angle_rad=-0.00890 reference_angle_rad=-0.01029 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:12.903] [aviator] [info] [thread 8180] Control timing input_hz=48.5 input_age_ms=9.47 requested_angle_rad=0.02362 reference_angle_rad=0.02231 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:13.914] [aviator] [info] [thread 8180] Control timing input_hz=48.5 input_age_ms=20.94 requested_angle_rad=0.04600 reference_angle_rad=0.04536 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:14.925] [aviator] [info] [thread 8180] Control timing input_hz=48.5 input_age_ms=10.52 requested_angle_rad=0.05028 reference_angle_rad=0.05052 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:15.935] [aviator] [info] [thread 8180] Control timing input_hz=48.5 input_age_ms=18.98 requested_angle_rad=0.03471 reference_angle_rad=0.03550 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:16.941] [aviator] [info] [thread 8180] Control timing input_hz=48.7 input_age_ms=8.85 requested_angle_rad=0.00473 reference_angle_rad=0.00598 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:17.953] [aviator] [info] [thread 8180] Control timing input_hz=48.4 input_age_ms=17.08 requested_angle_rad=-0.02693 reference_angle_rad=-0.02563 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:18.961] [aviator] [info] [thread 8180] Control timing input_hz=48.6 input_age_ms=8.04 requested_angle_rad=-0.04909 reference_angle_rad=-0.04841 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:19.971] [aviator] [info] [thread 8180] Control timing input_hz=48.5 input_age_ms=15.15 requested_angle_rad=-0.05229 reference_angle_rad=-0.05254 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:20.981] [aviator] [info] [thread 8180] Control timing input_hz=48.5 input_age_ms=5.72 requested_angle_rad=-0.03538 reference_angle_rad=-0.03637 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:21.990] [aviator] [info] [thread 8180] Control timing input_hz=48.6 input_age_ms=15.90 requested_angle_rad=-0.00560 reference_angle_rad=-0.00706 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:22.995] [aviator] [info] [thread 8180] Control timing input_hz=48.8 input_age_ms=19.46 requested_angle_rad=0.02596 reference_angle_rad=0.02473 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:24.006] [aviator] [info] [thread 8180] Control timing input_hz=48.5 input_age_ms=14.74 requested_angle_rad=0.04732 reference_angle_rad=0.04685 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:25.014] [aviator] [info] [thread 8180] Control timing input_hz=48.6 input_age_ms=19.07 requested_angle_rad=0.04971 reference_angle_rad=0.05003 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:26.028] [aviator] [info] [thread 8180] Control timing input_hz=48.3 input_age_ms=14.02 requested_angle_rad=0.03216 reference_angle_rad=0.03314 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:27.037] [aviator] [info] [thread 8180] Control timing input_hz=48.6 input_age_ms=5.62 requested_angle_rad=0.00147 reference_angle_rad=0.00338 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:28.051] [aviator] [info] [thread 8180] Control timing input_hz=48.3 input_age_ms=15.93 requested_angle_rad=-0.02988 reference_angle_rad=-0.02819 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:29.060] [aviator] [info] [thread 8180] Control timing input_hz=48.6 input_age_ms=4.02 requested_angle_rad=-0.05028 reference_angle_rad=-0.04986 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:30.067] [aviator] [info] [thread 8180] Control timing input_hz=48.7 input_age_ms=12.01 requested_angle_rad=-0.05146 reference_angle_rad=-0.05182 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:31.074] [aviator] [info] [thread 8180] Control timing input_hz=48.6 input_age_ms=19.31 requested_angle_rad=-0.03335 reference_angle_rad=-0.03440 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:32.083] [aviator] [info] [thread 8180] Control timing input_hz=48.6 input_age_ms=11.87 requested_angle_rad=-0.00241 reference_angle_rad=-0.00363 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:33.094] [aviator] [info] [thread 8180] Control timing input_hz=48.5 input_age_ms=21.18 requested_angle_rad=0.02865 reference_angle_rad=0.02721 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:34.105] [aviator] [info] [thread 8180] Control timing input_hz=48.5 input_age_ms=10.03 requested_angle_rad=0.04851 reference_angle_rad=0.04811 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:35.112] [aviator] [info] [thread 8180] Control timing input_hz=48.7 input_age_ms=18.23 requested_angle_rad=0.04884 reference_angle_rad=0.04932 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:36.121] [aviator] [info] [thread 8180] Control timing input_hz=48.6 input_age_ms=9.82 requested_angle_rad=0.02963 reference_angle_rad=0.03101 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:37.130] [aviator] [info] [thread 8180] Control timing input_hz=48.6 input_age_ms=15.94 requested_angle_rad=-0.00124 reference_angle_rad=0.00012 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:38.139] [aviator] [info] [thread 8180] Control timing input_hz=48.6 input_age_ms=2.98 requested_angle_rad=-0.03244 reference_angle_rad=-0.03135 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:39.149] [aviator] [info] [thread 8180] Control timing input_hz=48.5 input_age_ms=14.42 requested_angle_rad=-0.05117 reference_angle_rad=-0.05075 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:40.159] [aviator] [info] [thread 8180] Control timing input_hz=48.5 input_age_ms=7.68 requested_angle_rad=-0.05049 reference_angle_rad=-0.05082 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:41.171] [aviator] [info] [thread 8180] Control timing input_hz=48.4 input_age_ms=18.02 requested_angle_rad=-0.03075 reference_angle_rad=-0.03209 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:42.180] [aviator] [info] [thread 8180] Control timing input_hz=48.6 input_age_ms=6.01 requested_angle_rad=0.00097 reference_angle_rad=-0.00047 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:43.191] [aviator] [info] [thread 8180] Control timing input_hz=48.5 input_age_ms=19.44 requested_angle_rad=0.03091 reference_angle_rad=0.02982 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:44.201] [aviator] [info] [thread 8180] Control timing input_hz=48.5 input_age_ms=7.58 requested_angle_rad=0.04619 reference_angle_rad=0.04601 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:45.212] [aviator] [info] [thread 8180] Control timing input_hz=48.5 input_age_ms=16.19 requested_angle_rad=0.03921 reference_angle_rad=0.03998 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:46.223] [aviator] [info] [thread 8180] Control timing input_hz=48.4 input_age_ms=8.44 requested_angle_rad=0.01743 reference_angle_rad=0.01854 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:47.233] [aviator] [info] [thread 8180] Control timing input_hz=48.5 input_age_ms=17.58 requested_angle_rad=-0.00278 reference_angle_rad=-0.00184 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:48.243] [aviator] [info] [thread 8180] Control timing input_hz=48.5 input_age_ms=10.15 requested_angle_rad=-0.01119 reference_angle_rad=-0.01112 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:49.253] [aviator] [info] [thread 8180] Control timing input_hz=48.5 input_age_ms=18.24 requested_angle_rad=-0.00861 reference_angle_rad=-0.00884 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:50.261] [aviator] [info] [thread 8180] Control timing input_hz=48.6 input_age_ms=8.25 requested_angle_rad=-0.00342 reference_angle_rad=-0.00359 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:51.272] [aviator] [info] [thread 8180] Control timing input_hz=48.5 input_age_ms=19.76 requested_angle_rad=-0.00128 reference_angle_rad=-0.00130 requested_displacement_m=-0.08016 reference_displacement_m=-0.08016 speed_ratio=1.000
+[2026-12-03 09:35:52.108] [aviator] [info] [thread 8180] Core service request_id="bbd38531-cd1c-408b-a5fc-dc59e8304e9f" operation="exit_control" status=UNKNOWN state=CONTROL reason=DISPATCHING
+[2026-12-03 09:35:52.108] [aviator] [info] [thread 8180] Core FSM operation=EXIT_CONTROL reply=ACCEPTED state=CONTROL generation=7 ready=true settled=false executor_idle=true clear_of_wheel=false following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 09:35:52.108] [aviator] [info] [thread 8180] Core FSM task dispatched job=5 generation=7 deadline_us=551810540
+[2026-12-03 09:35:52.108] [aviator] [info] [thread 8180] Core service request_id="bbd38531-cd1c-408b-a5fc-dc59e8304e9f" operation="exit_control" status=ACCEPTED state=CONTROL reason=ACCEPTED
+[2026-12-03 09:35:52.108] [aviator] [info] [thread 8180] Gateway exit_control ACCEPTED CONTROL
+[2026-12-03 09:35:52.124] [aviator] [info] [thread 8201] Core Servo from=SERVO to=LOCKED reason=
+[2026-12-03 09:35:52.125] [aviator] [info] [thread 8750] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 09:35:52.125] [aviator] [info] [thread 8750] Core impedance target profile=following target_rad=[-0.22778537988907779,1.8253693583437482,-1.6126013437020599,1.6793721501269354,0.2997365176209611,0.04872828972320125,-0.085598693023239178,0.22705612258423813,1.8055580906785973,1.4432967142674504,1.5997857668806299,-0.22590556842643741,0.082557332022409849,-0.38644828505283663]
+[2026-12-03 09:35:52.153] [aviator] [info] [thread 8750] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 09:35:52.154] [aviator] [info] [thread 8180] Core FSM event=Done state=CONTROL -> FOLLOWING generation=7 error=
+[2026-12-03 09:35:52.155] [aviator] [info] [thread 8180] system.state=FOLLOWING error=
+[2026-12-03 09:35:52.191] [aviator] [info] [thread 8180] Core service request_id="7f377c3b-49ac-482f-8954-414d1fc2b048" operation="leave_wheel" status=UNKNOWN state=FOLLOWING reason=DISPATCHING
+[2026-12-03 09:35:52.191] [aviator] [info] [thread 8180] Core FSM operation=LEAVE_WHEEL reply=ACCEPTED state=RELEASING generation=8 ready=true settled=true executor_idle=true clear_of_wheel=false following_authorized=true source_authorized=true input_ready=true release_authorized=true fault_cleared=true
+[2026-12-03 09:35:52.191] [aviator] [info] [thread 8180] Core FSM event=LEAVE_WHEEL state=FOLLOWING -> RELEASING generation=8 error=
+[2026-12-03 09:35:52.191] [aviator] [info] [thread 8180] system.state=RELEASING error=
+[2026-12-03 09:35:52.191] [aviator] [info] [thread 8180] Core FSM task dispatched job=4 generation=8 deadline_us=701893319
+[2026-12-03 09:35:52.191] [aviator] [info] [thread 8180] Core service request_id="7f377c3b-49ac-482f-8954-414d1fc2b048" operation="leave_wheel" status=ACCEPTED state=RELEASING reason=ACCEPTED
+[2026-12-03 09:35:52.191] [aviator] [info] [thread 8751] Core executor from=LOCKED to=STIFFNESS
+[2026-12-03 09:35:52.191] [aviator] [info] [thread 8751] Core impedance target profile=default target_rad=[-0.22778726622380918,1.8254089145233459,-1.6125578007841865,1.6793581459101734,0.29976300185541294,0.048726112798200945,-0.085684697511374988,0.22704343388824708,1.805599676706668,1.4432460836301089,1.5997683528347622,-0.22589534515899887,0.082566427402193915,-0.38638089579622609]
+[2026-12-03 09:35:52.191] [aviator] [info] [thread 8180] Gateway leave_wheel ACCEPTED RELEASING
+[2026-12-03 09:35:52.223] [aviator] [info] [thread 8751] Core executor from=STIFFNESS to=LOCKED
+[2026-12-03 09:35:52.223] [aviator] [info] [thread 8751] Core executor from=LOCKED to=RELEASING
+[2026-12-03 09:35:55.863] [aviator] [info] [thread 8751] Core executor from=RELEASING to=ENABLED
+[2026-12-03 09:35:55.863] [aviator] [info] [thread 8751] Core executor from=ENABLED to=HOMING
+[2026-12-03 09:35:58.863] [aviator] [info] [thread 8751] Core executor from=HOMING to=ENABLED
+[2026-12-03 09:35:58.868] [aviator] [info] [thread 8180] Core FSM event=Done state=RELEASING -> STANDBY generation=8 error=
+[2026-12-03 09:35:58.868] [aviator] [info] [thread 8180] system.state=STANDBY error=

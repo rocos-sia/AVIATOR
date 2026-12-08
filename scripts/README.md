@@ -1,5 +1,14 @@
 # 项目配置脚本
 
+## 持久化日志目录
+
+所有启动脚本和回零、标定入口默认使用项目资源目录的 `logs/`；部署安装器将它链接到
+`/opt/aviator-data/logs/`，所以程序升级和系统重启不会删除新日志。每次运行创建独立目录，
+终端和 Monitor 显示本次路径。可用 `AVIATOR_LOG_ROOT=/绝对路径` 统一指定日志根目录；
+显式设置的目录不可写时停止启动，不会回退到 `/tmp`。MCAP 默认使用同一根目录，
+仍可用 `AVIATOR_RECORDING_DIR` 单独指定。旧 `/tmp` 日志不会自动迁移，重启前应另外备份。
+启动锁、控制 socket 和 `/tmp/aviator_session.uuid` 属于运行状态，不用于保存历史日志。
+
 ## 独立性能评估
 
 `evaluate_aviator.py` 在 `start_aviator.sh` 已启动后手动运行，采集多进程 CPU、内存、I/O
@@ -69,7 +78,7 @@ python3 scripts/evaluate_aviator.py --open
 界面与一键启动脚本共用互斥锁，需在图形桌面中运行。界面依赖 `tkinter`、PyYAML
 及 `aviator_grasp_tool_session`，均随完整部署包提供，不需要启动相机、手节点或总线。
 离线演示使用原生会话的 `--dry-run`，禁止写入配置。日志保留在界面提示的
-`/tmp/aviator-home-ui-*` 目录，SDK 工作目录可写，不依赖安装目录的写权限。
+`$AVIATOR_LOG_ROOT/aviator-home-ui-*` 目录，SDK 工作目录可写，不依赖安装目录的写权限。
 
 ## MuJoCo STL 拆分
 
@@ -122,7 +131,7 @@ Core 收到新鲜有效的 X1=1 才允许初始化；启动间隔不代替信号
 脚本可从任意目录调用。启动前检查文件，沿用脚本内置的 sudo 密码，通过标准输入提交，无需手动输入；
 Manipulator 在 sudo 内另建独立会话，将实际进程组号记录到本次日志目录的 `manipulator.pid`；停止时同时清理实际节点组和 sudo 包装组，不依赖 sudo 缓存，
 各节点日志写入输出的
-`/tmp/aviator-start.*` 目录；保持终端打开，Ctrl+C 停止本次启动的所有节点。
+`$AVIATOR_LOG_ROOT/aviator-start.*` 目录；保持终端打开，Ctrl+C 停止本次启动的所有节点。
 控制节点退出会触发其余节点停止，浏览器保留打开；可选 TTS 节点退出只报告日志，不停止控制节点。
 锁阻止该脚本重复运行；使用前应先停止手动启动的节点。
 关闭终端（SIGHUP）也会触发节点清理。清理期间重复 Ctrl+C、TERM 或 HUP 不会打断清理：先等待 Core（最多 15 秒），再等待手节点（最多 8 秒），最后停止其余节点；超时执行 SIGKILL，并回收已退出的直接子进程。清理后若仍有活动进程，会列出本次进程的 PID、进程组和状态，不无限等待。如果提示启动锁被占用，可能是启动脚本或上次异常退出后
@@ -137,13 +146,13 @@ Manipulator（或 Simulation）启动后额外等待本次日志中的服务 `RE
 设为 1..3600 的整数秒数。超时会显示设备日志末尾并清理本次进程，不启动 Core。
 若设备一直未就绪，应检查对应日志及控制器 SDK 通信；ping 通只代表 IP 可达。
 启用真实相机时默认使用 `--show`，因此需要桌面显示环境。
-默认不开启 Logger，也不启用相机图像录制通道；各节点的运行诊断日志仍写入临时日志目录。
+默认不开启 Logger，也不启用相机图像录制通道；各节点的运行诊断日志仍写入持久化日志目录。
 真机或 `--simulation` 模式均可添加 `--logger` 开启记录。
-启用时 Logger 使用 `config/recording.yaml`，录制输出为仓库根目录的
+启用时 Logger 使用 `config/recording.yaml`，录制输出为日志根目录下的
 `recording_年月日_时分秒_纳秒.mcap`（北京时间，按 Logger 启动时间命名）；
 其运行日志保存在上述日志目录的 `logger.log`。
 可设置 `AVIATOR_RECORDING_DIR=/绝对路径` 将 MCAP 写到用户可写目录；脚本在启动任何节点前
-检查并创建录制目录。未设置时保持原有 `$ROOT/logs`。`--dry-run` 不创建录制目录。
+检查并创建录制目录。未设置时使用 `AVIATOR_LOG_ROOT`。`--dry-run` 不创建录制目录。
 
 ### GNOME 桌面启动器
 
@@ -217,7 +226,7 @@ python3 -m venv .cache/tts-venv
 `CAMERA_TIMEOUT_MS` 控制相机观测有效期，默认 200 ms，范围为 20–1000 ms。
 相机带 `--show --print-pose`，需要桌面显示环境。sudo 认证沿用原脚本的标准输入方式。
 
-日志保存在输出的 `/tmp/aviator-camera-servo.*` 目录，每次生成独立 session 并保存在
+日志保存在输出的 `$AVIATOR_LOG_ROOT/aviator-camera-servo.*` 目录，每次生成独立 session 并保存在
 该目录，不改写 `/tmp/aviator_session.uuid`。默认不录制图像；`--logger` 会在相机前
 启动 Logger，并将记录保存到 `logs/camera_servo_时间.mcap`。
 保持终端打开；Ctrl+C 先停止 Core，最多等待 15 秒完成减速、解锁和下使能，再停止
@@ -414,3 +423,7 @@ udev 只读预览、STL 临时文件处理、TTS 音频包校验、发布元数�
 替身进程还验证两个整机启动入口的 Core→Manipulator 清理顺序和子进程回收。
 `tests/release_test.py` 另验证发布包完整性与安装布局下的启动脚本。
 测试不会启动机器人、修改系统包或写入 udev 规则。
+
+### 主程序启动自动回 Home
+
+生产入口默认读取系统配置 `startup.auto_home: true`，初始化使能保持原位后，严格确认双手实际张开，再自动回Home至STANDBY。手节点关闭、掉线或未到位时不能跳过；关闭此开关则保留READY/手动Home。确认使用 `core_hand.startup_open_tolerance`（默认0.5，允许0～1.0，包含两端），独立于旧普通张开误差；等待沿用 `completion_timeout_ms`。脚本的设备READY仅表示服务已就绪，不表示Core已完成回位；以Core/RS422的STANDBY为准。

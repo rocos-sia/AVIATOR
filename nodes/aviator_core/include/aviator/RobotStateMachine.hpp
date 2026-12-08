@@ -1,4 +1,5 @@
 #pragma once
+#include "aviator/FaultCode.hpp"
 #include <boost/sml.hpp>
 #include <cstdint>
 #include <string>
@@ -13,6 +14,8 @@ struct Boot {};
 struct ENTER_STANDBY {}; struct GRASP_WHEEL {}; struct START_CONTROL {};
 struct EXIT_CONTROL {}; struct LEAVE_WHEEL {}; struct RESET_ERROR {};
 struct RETURN_STANDBY {};
+struct ReturnOnInputFault {};
+struct ReturnOnGraspRejection {};
 struct Done { std::uint64_t generation; };
 struct Fault {}; struct Emergency {};
 enum class Job { none, initialize, home, grasp, release, following_impedance, recover };
@@ -20,10 +23,10 @@ struct Context {
   bool ready{}, following_authorized{}, source_authorized{}, input_ready{};
   bool settled{}, clear_of_wheel{}, fault_cleared{}, emergency_latched{};
   bool executor_idle{}, release_authorized{}, pending_job{}, stop_requested{};
-  bool accepts_control{}, brake_requested{}, standby_requested{};
+  bool accepts_control{}, brake_requested{}, standby_requested{}, fault_return{}, grasp_return{};
   Job job{Job::none};
   std::uint64_t generation{};
-  void cancel() { standby_requested = false; accepts_control = false; job = Job::none; pending_job = false; ++generation; }
+  void cancel() { grasp_return = fault_return = false; standby_requested = false; accepts_control = false; job = Job::none; pending_job = false; ++generation; }
   void begin(Job value) { cancel(); job = value; pending_job = true; }
 };
 struct RobotMachine {
@@ -74,7 +77,7 @@ struct RobotMachine {
       c.begin(Job::release); c.settled = false; c.stop_requested = true;
     };
     const auto reset = [](Context& c) { c.begin(Job::recover); };
-    const auto finished = [](Context& c) { c.job = Job::none; };
+    const auto finished = [](Context& c) { c.job = Job::none; c.grasp_return = false; };
     const auto enable = [](Context& c) { c.job = Job::none; c.accepts_control = true; };
     const auto disable = [](Context& c) {
       c.begin(Job::following_impedance); c.settled = false; c.stop_requested = true;
@@ -96,8 +99,14 @@ struct RobotMachine {
       state<READY> + event<RETURN_STANDBY>[home_ok] / home = state<HOMING>,
       state<READY> + event<RETURN_STANDBY>[leave_ok] / leave = state<RELEASING>,
       state<GRASPING> + event<RETURN_STANDBY>[leave_ok] / leave = state<RELEASING>,
+      state<GRASPING> + event<ReturnOnGraspRejection>[leave_ok] / [leave](Context& c) {
+        leave(c); c.grasp_return = true;
+      } = state<RELEASING>,
       state<FOLLOWING> + event<RETURN_STANDBY>[leave_ok] / leave = state<RELEASING>,
       state<CONTROL> + event<RETURN_STANDBY>[leave_ok] / leave = state<RELEASING>,
+      state<CONTROL> + event<ReturnOnInputFault>[leave_ok] / [leave](Context& c) {
+        leave(c); c.fault_return = true;
+      } = state<RELEASING>,
       state<HOMING> + event<RETURN_STANDBY> / [] {},
       state<RELEASING> + event<RETURN_STANDBY> / [] {},
       state<STANDBY> + event<RETURN_STANDBY> / [] {},
@@ -110,7 +119,12 @@ struct RobotMachine {
       state<CONTROL> + event<EXIT_CONTROL>[([](const Context& c) { return c.following_authorized; })] / disable,
       state<CONTROL> + event<Done>[following_done] / finished = state<FOLLOWING>,
       state<FOLLOWING> + event<EXIT_CONTROL> / [] {},
-      state<RELEASING> + event<Done>[release_done] / finished = state<STANDBY>,
+      state<RELEASING> + event<Done>[([release_done](const Done& e, const Context& c) {
+        return release_done(e, c) && c.fault_return;
+      })] / stop = state<ERROR>,
+      state<RELEASING> + event<Done>[([release_done](const Done& e, const Context& c) {
+        return release_done(e, c) && !c.fault_return;
+      })] / finished = state<STANDBY>,
       state<ERROR> + event<RESET_ERROR>[reset_ok] / reset = state<RELEASING>,
       state<INIT> + event<Fault> / stop = state<ERROR>,
       state<INITIALIZING> + event<Fault> / stop = state<ERROR>,
@@ -140,7 +154,12 @@ struct Snapshot {
   bool source_authorized{}, input_ready{}, fault_cleared{}, executor_idle{};
   bool release_authorized{}, emergency_known{}, emergency_latched{};
   bool input_timed_out{}; // Explicit input lease expiry, distinct from transient invalid input.
+  bool rs422_input_lost{}; // Runtime evidence: FLIGHT source has no valid fresh input.
+  FaultCode rs422_input_fault = FaultCode::unmapped; // Fresh gateway channel evidence only.
   std::string fault;
+  FaultCode fault_code = FaultCode::unmapped;
+  std::string emergency_reason;
+  FaultCode emergency_code = FaultCode::unmapped;
 };
 enum class Operation { enter_standby, grasp_wheel, start_control, exit_control, leave_wheel, reset_error };
 enum class Reply { accepted, completed, busy, invalid_state, capability_unavailable };
@@ -154,29 +173,39 @@ class RobotStateMachine {
   Reply request(Operation, const Snapshot&, std::uint64_t now);
   // False means completion evidence is pending; retain the result and retry.
   bool done(std::uint64_t generation, const Snapshot&, std::uint64_t now = 0);
-  void failed(std::uint64_t generation, const std::string&);
-  void fault(const std::string&);
-  void emergency(const std::string&);
+  void failed(std::uint64_t generation, const std::string&, FaultCode = FaultCode::unmapped);
+  FaultCode taskFaultCode() const;
+  void graspRejected(std::uint64_t generation, const Snapshot&, std::uint64_t now, const std::string&);
+  void fault(const std::string&, FaultCode = FaultCode::unmapped);
+  void emergency(const std::string&, FaultCode = FaultCode::unmapped);
   std::optional<Task> takeTask();
   bool takeStop();
   bool takeBrake();
   const char* state() const;
   unsigned stateCode() const;
   bool acceptsControl() const { return machine_.is(sml::state<CONTROL>) && context_.accepts_control; }
+  bool returningOnFault() const { return context_.fault_return; }
+  bool returningAfterGraspRejection() const { return context_.grasp_return; }
   std::uint64_t controlSince() const { return control_since_; }
   std::uint64_t generation() const { return context_.generation; }
   Job job() const { return context_.job; }
   const std::string& currentError() const { return error_; }
   const std::string& lastError() const { return last_error_; }
+  FaultCode currentErrorCode() const { return error_code_; }
+  FaultCode lastErrorCode() const { return last_error_code_; }
  private:
   void snapshot(const Snapshot&);
   void deadline(std::uint64_t now);
+  void inputFault(const Snapshot&, std::uint64_t now, const std::string& why);
   Context context_;
   sml::sm<RobotMachine> machine_{context_};
   Timeouts timeouts_;
   std::uint64_t deadline_ = 0, control_since_ = 0, last_now_ = 0;
   std::optional<std::uint64_t> resource_lost_, following_lost_, input_lost_;
-  std::string error_, last_error_;
+  std::string error_, last_error_, return_error_;
+  std::string secondary_error_;
+  FaultCode error_code_ = FaultCode::none, last_error_code_ = FaultCode::none;
+  FaultCode return_error_code_ = FaultCode::none;
 };
 const char* replyName(Reply);
 } // namespace aviator::fsm

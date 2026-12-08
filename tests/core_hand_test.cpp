@@ -66,6 +66,8 @@ int main(int argc, char** argv) {
             monitored.receive(failed, t, session);
             check(monitored.blockingFault(t).find("3 attempts") != std::string::npos,
                   "three failed clears must block immediately, even without raw error feedback");
+            check(monitored.blockingDiagnostic(t).code == FaultCode::left_hand_overcurrent,
+                  "failed clear lost confirmed vendor fault");
             auto malformed = feedback(command, t + 1, ++seq);
             malformed.body["hands"]["right"]["error_recovery"] =
                 {{"phase", "failed"}, {"attempts", 2}, {"max_attempts", 3}};
@@ -80,7 +82,7 @@ int main(int argc, char** argv) {
         }
         // A live publisher is not proof that the physical hand is available.
         // Monitor each hand through idle/revocation/target changes and recovery.
-        for (int side = 0; side < 2; ++side) for (int failure = 0; failure < 5; ++failure) {
+        for (int side = 0; side < 2; ++side) for (int failure = 0; failure < 9; ++failure) {
             const char* name = side ? "right" : "left";
             auto monitored = create();
             monitored.startMonitoring(now);
@@ -102,8 +104,10 @@ int main(int argc, char** argv) {
                     hand["error_codes"] = {0, dt < 1500000 ? 4 : 2, 0, 0, 0, 0};
                 } else if (failure == 3) {
                     hand["feedback_available"] = false;
-                } else {
+                } else if (failure == 4) {
                     hand["error_code"] = 16;
+                } else {
+                    hand["error_codes"] = {failure == 5 ? 1 : failure == 6 ? 32 : failure == 7 ? 6 : 4, 0, 0, 0, 0, 0};
                 }
                 if (dt == 1000000) monitored.request(false, t);
                 if (dt == 2000000) { monitored.revoke(); m.header.session_id = "restarted-hand"; }
@@ -111,7 +115,14 @@ int main(int argc, char** argv) {
                 check(monitored.messageFault(t).empty(), "live faulty device lost message liveness");
                 const auto fault = monitored.blockingFault(t);
                 check(fault.empty() == (dt < 3000000), "hand recovery deadline incorrect");
-                if (!fault.empty()) check(fault.find(name) != std::string::npos, "wrong faulty hand");
+                if (!fault.empty()) {
+                    check(fault.find(name) != std::string::npos, "wrong faulty hand");
+                    const auto expected = failure == 0 ? (std::string(name) == "left" ? FaultCode::left_hand_offline : FaultCode::right_hand_offline) :
+                        failure == 3 ? (side ? FaultCode::right_hand_feedback_timeout : FaultCode::left_hand_feedback_timeout) :
+                        (failure == 2 || failure == 7) ? (side ? FaultCode::right_hand_overtemperature : FaultCode::left_hand_overtemperature) :
+                        (failure == 5 || failure == 8) ? (side ? FaultCode::right_hand_overcurrent : FaultCode::left_hand_overcurrent) : FaultCode::unmapped;
+                    check(monitored.blockingDiagnostic(t).code == expected, "hand diagnosis lost side/cause");
+                }
             }
             auto malformed = feedback(command, start + 3010000, ++seq);
             malformed.body["hands"]["right"]["error_codes"] = "broken";
@@ -421,7 +432,7 @@ int main(int argc, char** argv) {
         check(!future.command(now, now + 1, session), "invalid clock order accepted");
         check(future.fault(now).find("clock order invalid: ahead_us=1") != std::string::npos,
               "future heartbeat mislabeled as expired");
-        for (int failure = 0; failure < 5; ++failure) {
+        for (int failure = 0; failure < 9; ++failure) {
             auto test = create(); test.request(true, now);
             auto cmd = *test.command(now, now, session);
             auto m = feedback(cmd, now + 1, 1);
@@ -632,6 +643,12 @@ int main(int argc, char** argv) {
             check(hand.complete(now + 20002), "release did not finish after writes and open feedback");
         }
         // SDK delivery is an acknowledged event, with stable retry identity.
+        {
+            auto hand = create(); hand.request(true, now);
+            check(hand.command(now, now, session).has_value(), "missing streaming grasp");
+            hand.emergencyStop(); hand.revoke();
+            check(!hand.command(now + 20000, now + 20000, session), "emergency streamed a command");
+        }
         std::ofstream(path) << "xcore_sdk_hand: {enabled: true}\ncore_hand:\n  enabled: true\n"
             "  close: {left: [0.5,0,0,0,0,0], right: [0.5,0,0,0,0,0]}\n";
         {
@@ -662,6 +679,10 @@ int main(int argc, char** argv) {
             revoked.body["accepted_command"]["control_epoch"] = revoke.body["control_epoch"];
             event.receive(revoked, now + 2040001, session);
             check(!event.command(now + 2060000, now + 2060000, session), "acknowledged revoke kept publishing");
+            event.request(true, now + 2080000);
+            event.emergencyStop();
+            event.revoke(); // shutdown / a later normal revoke cannot reopen the hand
+            check(!event.command(now + 2100000, now + 2100000, session), "emergency sent event invalidation");
             auto missing_ack = create(); missing_ack.request(true, now);
             check(missing_ack.command(now, now, session).has_value(), "event missing first command");
             check(!missing_ack.command(now + 6000000, now + 6000000, session), "event retries unbounded");
@@ -674,6 +695,69 @@ int main(int argc, char** argv) {
         std::ofstream(path) << "core_hand: {enabled: true, close: {left: [1000,1,1,1,1,1], right: [1,1,1,1,1,1]}}\n";
         rejected = false; try { create(); } catch (...) { rejected = true; }
         check(rejected, "raw values accepted as normalized");
+        // Startup admission is stricter than the legacy open_tolerance=1.0.
+        std::ofstream(path) << "core_hand: {enabled: true, completion_timeout_ms: 1000, open_tolerance: 1.0, startup_open_tolerance: 0.03}\n";
+        for (const std::string scenario : {"ok", "left_closed", "right_closed", "old_sample", "stale", "invalid",
+                                          "old_session", "old_epoch", "old_action", "no_ack", "device_fault", "release_pending"}) {
+            auto strict = create(); strict.request(false, now);
+            const auto opening = *strict.command(now, now, session);
+            auto measured = feedback(opening, now + 1000, 1);
+            auto& ack = measured.body["accepted_command"];
+            ack["control_epoch"] = opening.body["control_epoch"];
+            ack["action_id"] = opening.body["action_id"];
+            if (scenario == "left_closed" || scenario == "right_closed")
+                measured.body["hands"][scenario == "left_closed" ? "left" : "right"]["drive_position_normalized"][1] = .2;
+            if (scenario == "old_sample") measured.body["hands"]["right"]["sample_mono_us"] = now;
+            if (scenario == "stale") measured.body["hands"]["right"]["sample_mono_us"] = now - 600000;
+            if (scenario == "invalid") measured.body["hands"]["right"]["valid"] = false;
+            if (scenario == "old_session") ack["session_id"] = "previous-core";
+            if (scenario == "old_epoch") ack["control_epoch"] = "previous-epoch";
+            if (scenario == "old_action") ack["action_id"] = "previous-open";
+            if (scenario == "no_ack") measured.body["command_valid"] = false;
+            if (scenario == "device_fault") measured.body["hands"]["right"]["error_codes"] = {0, 4, 0, 0, 0, 0};
+            if (scenario == "release_pending") measured.body["hands"]["right"]["release_writes_remaining"] = 1;
+            strict.receive(measured, now + 1000, session);
+            check(strict.openDiagnostic(now + 1000).reason.empty() == (scenario == "ok"), "startup opening admitted unconfirmed hands");
+            check(strict.openDeadline() == now + 1000000, "startup opening deadline changed");
+            if (scenario == "ok") {
+                check(!strict.openDiagnostic(now + 601000).reason.empty(), "expired opening still admitted Home");
+                strict.request(false, now + 2000);
+                check(!strict.openDiagnostic(now + 2001).reason.empty(), "old confirmation satisfied a new opening");
+                strict.revoke();
+                check(!strict.openDiagnostic(now + 2002).reason.empty(), "revoked opening admitted Home");
+            }
+        }
+        // Check the omitted default and inclusive endpoints against actual feedback.
+        for (const char* configured : {"", "0", "0.5", "1.0"}) {
+            const double tolerance = *configured ? std::stod(configured) : .5;
+            for (double distance : {0.0, .001, .5, .501, 1.0}) {
+                std::ofstream settings(path);
+                settings << "core_hand: {enabled: true";
+                if (*configured) settings << ", startup_open_tolerance: " << configured;
+                settings << "}\n";
+                settings.close();
+                auto boundary = create(); boundary.request(false, now);
+                const auto opening = *boundary.command(now, now, session);
+                auto measured = feedback(opening, now + 1000, 1);
+                auto& ack = measured.body["accepted_command"];
+                ack["control_epoch"] = opening.body["control_epoch"];
+                ack["action_id"] = opening.body["action_id"];
+                measured.body["hands"]["right"]["drive_position_normalized"][1] = 1.0 - distance;
+                boundary.receive(measured, now + 1000, session);
+                check(boundary.openDiagnostic(now + 1000).reason.empty() == (distance <= tolerance),
+                      "startup tolerance default or inclusive boundary incorrect");
+                measured.header.sequence++;
+                measured.body["hands"]["right"]["valid"] = false;
+                boundary.receive(measured, now + 1001, session);
+                check(!boundary.openDiagnostic(now + 1001).reason.empty(),
+                      "wide startup tolerance bypassed invalid feedback");
+            }
+        }
+        for (const char* bad : {"-0.001", "1.001", ".nan", ".inf"}) {
+            std::ofstream(path) << "core_hand: {enabled: true, startup_open_tolerance: " << bad << "}\n";
+            rejected = false; try { create(); } catch (...) { rejected = true; }
+            check(rejected, "unsafe startup open tolerance accepted");
+        }
         std::cout << "Core hand control passed\n";
         return 0;
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }

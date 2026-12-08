@@ -18,6 +18,7 @@ ManagedGateway::ManagedGateway(const MotionConfig& config, const ManagedGatewayO
     policy_.source = config.flight_source;
     policy_.allow_joystick_position_hold = policy_.source == "JOYSTICK";
     policy_.timeout_us = std::min<uint64_t>(100000, config.origin_timeout_us);
+    if (policy_.source == "FLIGHT") rs422_diagnostics_.emplace(policy_);
     configure(sub_, {64, 64, 0});
     subscribe(sub_, "flight.command");
     sub_.connect(config.subscribe);
@@ -37,6 +38,7 @@ void ManagedGateway::receiveInput() {
         const auto result = receive(sub_, receiving_, wire, error);
         if (result == ReceiveResult::empty) break;
         if (result != ReceiveResult::received || !decode(wire.topic, wire.payload, message, error)) continue;
+        if (rs422_diagnostics_) rs422_diagnostics_->observe(message, monotonic_us());
         if (!input_) {
             auto candidate_policy = policy_;
             candidate_policy.session_id = message.header.session_id;

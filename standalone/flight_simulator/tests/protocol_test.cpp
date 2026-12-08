@@ -27,6 +27,25 @@ void checkPhysicalPositions() {
         check(std::abs(decodeRoll(decoded.roll) - target.roll) <= 25.0 / 32767);
         check(std::abs(decodePitch(decoded.pitch) - target.pitch) <= 37.5 / 32767);
     }
+    // Independent feedback vectors: endpoints, midpoint and physical zero.
+    check(encodeFeedbackRoll(-53) == -32767 && encodeFeedbackRoll(53) == 32767);
+    check(encodeFeedbackPitch(-85) == -32767 && encodeFeedbackPitch(75) == 32767);
+    check(encodeFeedbackPitch(-5) == 0 && encodeFeedbackPitch(0) == 2048);
+    check(decodeFeedbackRoll(-32767) == -53 && decodeFeedbackRoll(32767) == 53);
+    check(decodeFeedbackPitch(-32767) == -85 && decodeFeedbackPitch(32767) == 75);
+    check(std::abs(decodeFeedbackPitch(2048)) <= 40.0 / 32767);
+    for (bool pitch : {false, true}) {
+        bool rejected = false;
+        try { pitch ? decodeFeedbackPitch(invalid_position) : decodeFeedbackRoll(invalid_position); }
+        catch (const std::invalid_argument&) { rejected = true; }
+        check(rejected);
+        for (double value : {-100.0, 100.0, double(INFINITY), double(NAN)}) {
+            rejected = false;
+            try { pitch ? encodeFeedbackPitch(value) : encodeFeedbackRoll(value); }
+            catch (const std::invalid_argument&) { rejected = true; }
+            check(rejected);
+        }
+    }
     // Unknown camera/FK axes remain independent; they must not become physical zero.
     Uplink up;
     up.roll = -32767;
@@ -222,12 +241,12 @@ void checkIcd1127() {
         frame[10] = 0xff; seal(frame);
         check(decode(frame, decoded) && decoded.state == 0xff); // Alarm must not hide emergency stop.
         frame[10] = 0xfe; seal(frame);
-        check(!decode(frame, decoded)); // Startup cannot carry an active alarm.
+        check(decode(frame, decoded)); // Unknown Core state can carry diagnostics.
         frame[10] = 0x10; frame[21] = 0x20; seal(frame);
-        check(!decode(frame, decoded)); // Alarm grade must agree with CSNN.
+        check(decode(frame, decoded)); // Gateway validates grade range independently.
     }
     for (const size_t offset : {size_t(17), size_t(19)}) {
-        for (const uint16_t code : {uint16_t(7201), uint16_t(7207), uint16_t(8213), uint16_t(65535)}) {
+        for (const uint16_t code : {uint16_t(7201), uint16_t(7207), uint16_t(8213)}) {
             auto frame = startup;
             frame[10] = 0x10; frame[offset] = uint8_t(code); frame[offset + 1] = uint8_t(code >> 8);
             frame[21] = offset == 17 ? 0x30 : 0;
@@ -241,7 +260,9 @@ void checkIcd1127() {
     }
     auto legacy = startup;
     legacy[21] = 0xff; seal(legacy);
-    check(!decode(legacy, decoded));
+    check(decode(legacy, decoded) && decoded.severity == unknown);
+    legacy[17] = legacy[18] = legacy[19] = legacy[20] = 0xff; seal(legacy);
+    check(decode(legacy, decoded) && decoded.fault == unknown_fault && decoded.last_fault == unknown_fault);
     unsigned faults = 0;
     for (unsigned code = 1; code <= 65535; ++code) faults += knownFault(uint16_t(code));
     check(faults == 56);
@@ -251,14 +272,14 @@ int main() try {
     checkWireBoundaries();
     checkRingParser();
     checkIcd1127();
-    for (const auto* name : {"SAFE", "UNKNOWN", "TYPO"}) {
+    for (const auto* name : {"SAFE", "NOT_STARTED", "TYPO"}) {
         bool rejected = false;
         try { stateCode(name); } catch (const std::invalid_argument&) { rejected = true; }
         check(rejected);
     }
     check(std::string(stateName(0x09)) == "UNKNOWN");
     check(stateCode("EMERGENCY_STOP") == 0xff && std::string(stateName(0xff)) == "EMERGENCY_STOP");
-    check(stateCode("NOT_STARTED") == 0xfe && std::string(stateName(0xfe)) == "NOT_STARTED");
+    check(stateCode("UNKNOWN") == 0xfe && std::string(stateName(0xfe)) == "UNKNOWN");
     check(stateCode("ERROR") == 0x10 && stateCode("READY") == 0x03);
     Bytes neutral(32, 0);
     neutral[0] = 0xeb;
@@ -307,8 +328,8 @@ int main() try {
     check(encode(reply) == up);
     Uplink startup_reply;
     check(decode(encode(startup_reply), reply));
-    check(reply.state == 0xfe && reply.roll == invalid_position && reply.fault == 0 && reply.last_fault == 0);
-    check(reply.selected == 0xff && reply.rear == 0xff && reply.brake == 0xff && reply.severity == 0);
+    check(reply.state == 0xfe && reply.roll == invalid_position && reply.fault == unknown_fault && reply.last_fault == unknown_fault);
+    check(reply.selected == 0xff && reply.rear == 0 && reply.brake == 0xff && reply.severity == unknown);
     for (uint8_t state : {0xff, 0xfe, 0x00}) {
         auto frame = up;
         frame[10] = state;

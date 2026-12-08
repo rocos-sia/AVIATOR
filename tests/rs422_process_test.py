@@ -148,8 +148,8 @@ def main():
                 assert last[3:5] == bytes([0, 0]), last.hex()
                 assert last[10] == 7 and last[11:13] == b'\x00\xff', last.hex()
                 assert struct.unpack_from('<hh', last, 6) == (125, -250), 'echo must retain ICD signs'
-                assert struct.unpack_from('<hh', last, 13) == (-32767, -32767), last.hex()
-                assert struct.unpack_from('<hh', last, 26) == (-8192, 22937), last.hex()
+                assert struct.unpack_from('<hh', last, 13) == (-30912, -30719), last.hex()
+                assert struct.unpack_from('<hh', last, 26) == (-7728, 21503), last.hex()
                 assert last[30:63] == bytes(33)
                 assert struct.unpack_from('<H', last, 24)[0] == 0x9ca1
             valid = [m for m in seen_commands if m['valid']]
@@ -200,16 +200,16 @@ def main():
             last = received[0][-1]
             assert all(channel[-1][10] == 0xfe for channel in received)
             assert struct.unpack_from('<hh', last, 26) == (-32768, -32768)
-            assert struct.unpack_from('<hh', last, 13) == (-32767, -32767)
+            assert struct.unpack_from('<hh', last, 13) == (-30912, -30719)
             for _ in range(18): cycle(camera=False)
             last = received[0][-1]
             assert struct.unpack_from('<hh', last, 13) == (-32768, -32768)
-            assert struct.unpack_from('<hh', last, 26) == (-8192, 22937)
+            assert struct.unpack_from('<hh', last, 26) == (-7728, 21503)
             for _ in range(4): cycle()
             for _ in range(4): cycle(camera_valid=False)
             assert struct.unpack_from('<hh', received[0][-1], 13) == (-32768, -32768)
             for _ in range(4): cycle(fk_valid=False)
-            assert struct.unpack_from('<hh', received[0][-1], 13) == (-32767, -32767)
+            assert struct.unpack_from('<hh', received[0][-1], 13) == (-30912, -30719)
             assert struct.unpack_from('<hh', received[0][-1], 26) == (-32768, -32768)
             # New samples recover; no old operation is replayed.
             for _ in range(25): cycle()
@@ -250,11 +250,23 @@ def main():
             for channel in received:
                 assert channel[-1][10] == 0xff and channel[-1][12] == 0, channel[-1].hex()
             for _ in range(8): cycle(x1=0, x1_valid=False)
+            assert all(channel[-1][12] == 0 for channel in received)
+            # Wait for delivery through ZMQ + the 80 Hz serial loop. Exact
+            # 499999/500000 us boundaries are checked by the deterministic test.
+            invalid_deadline = time.monotonic() + 1
+            while time.monotonic() < invalid_deadline and not all(channel[-1][12] == 0xff for channel in received):
+                cycle(x1=0, x1_valid=False)
             assert all(channel[-1][12] == 0xff for channel in received)
             for _ in range(8): cycle(x1=0)
             assert all(channel[-1][12] == 1 for channel in received)
-            for _ in range(12): cycle()  # Sensor stops; Core remains fresh.
-            assert all(channel[-1][12] == 0xff for channel in received)
+            sensor_stopped_at = time.monotonic()
+            for _ in range(8): cycle()  # Short sensor gap retains the last value.
+            assert all(channel[-1][12] == 1 for channel in received)
+            silent_deadline = time.monotonic() + 1
+            while time.monotonic() < silent_deadline and not all(channel[-1][12] == 0xff for channel in received):
+                cycle()  # Sensor stops; Core remains fresh.
+            assert all(channel[-1][12] == 0xff for channel in received), (
+                time.monotonic() - sensor_stopped_at, [channel[-1].hex() for channel in received])
             # Actual Core diagnostic -> gateway -> both serial outputs, including
             # successful reset with an unmapped historical code still present.
             for phase, wire_state, fault in (('ERROR', 0x10, 28673), ('RELEASING', 0x14, 28673),
@@ -265,6 +277,24 @@ def main():
                     assert last[10] == wire_state, last.hex()
                     assert struct.unpack_from('<HH', last, 17) == (8212 if fault else 0, 8212), last.hex()
                     assert last[21] == (0x30 if fault else 0), last.hex()
+            # A/B timeout codes remain latched after serial traffic resumes;
+            # successful Core recovery clears only current, never historical.
+            for code in (3101, 3201, 3203, 3301, 4101, 4201, 4203, 4301, 5101, 6301, 7101, 7102, 7107,
+                         8202, 8203, 8204, 8205, 8206, 8207, 8208, 8210, 8211):
+                for phase, wire_state, current in (('RELEASING', 0x14, code),
+                                                    ('ERROR', 0x10, code), ('STANDBY', 0x05, 0)):
+                    for _ in range(8): cycle(core_state=phase, current_fault=current, last_fault=code)
+                    for channel in received:
+                        last = channel[-1]
+                        assert last[10] == wire_state, last.hex()
+                        assert struct.unpack_from('<HH', last, 17) == (current, code), last.hex()
+                        assert last[21] == (((code // 100) % 10 + 1) * 0x10 if current else 0), last.hex()
+            for _ in range(12): cycle(core_state='EMERGENCY_STOP', current_fault=6302, last_fault=6302)
+            for channel in received:
+                last = channel[-1]
+                assert last[10] == 0xff, last.hex()
+                assert struct.unpack_from('<HH', last, 17) == (6302, 6302), last.hex()
+                assert last[21] == 0x40, last.hex()
             print('PASS: real dual-PTY robot, operations, failover, stale Core, X1 high/low/invalid/stale handbrake feedback')
         except Exception:
             log.flush();log.seek(0);print(log.read(), file=sys.stderr)

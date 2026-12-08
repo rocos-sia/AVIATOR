@@ -196,7 +196,9 @@ def prepare_package(args):
                     'bin/simulation', 'bin/aviator_launcher']
         required += ['share/aviator/scripts/' + p.name for p in (ROOT / 'scripts').glob('*.sh')
                      if p.name not in EVALUATION_SCRIPTS]
-        required += ['share/aviator/scripts/test_rs422_loss.py']
+        required += ['share/aviator/scripts/test_rs422_loss.py',
+                     'share/aviator/scripts/log_paths.py',
+                     'share/aviator/deploy/migrate_startup_config.py']
         for name in required:
             if not (stage / name).is_file():
                 raise RuntimeError(f'Incomplete runtime install: missing {name}; rebuild without --skip-build')

@@ -154,6 +154,8 @@ def _conflicting_command(argv):
     if not argv:
         return False
     executable = Path(argv[0]).name
+    if executable == "aviator_photoelectric":
+        return "--check-config" not in argv
     if executable.startswith("python"):
         script = None
         skip = False
@@ -328,6 +330,12 @@ class HandCameraLink:
             fault = self._conflict or self._error or state.get("hold_control_error") or None
             if state.get("feedback_only"):
                 fault = "手节点处于 feedback-only，只读模式不能控制"
+            optical = state.get("photoelectric")
+            if (envelope_fresh and isinstance(optical, dict) and optical.get("enabled") and
+                    not optical.get("write_allowed")):
+                fault = fault or ("光电急停已锁存，手部禁止写入；解除触发后请结束并重新准备环境"
+                                  if optical.get("latched") else
+                                  "手部等待有效 X1=1；请检查光电开关、采集节点及串口配置")
             for side in ("left", "right"):
                 hand = hands.get(side, {})
                 if not isinstance(hand, dict):

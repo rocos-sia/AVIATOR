@@ -47,6 +47,10 @@ using aviator::wheel::encodeRoll;
 using aviator::wheel::encodePitch;
 using aviator::wheel::decodeRoll;
 using aviator::wheel::decodePitch;
+using aviator::wheel::encodeFeedbackRoll;
+using aviator::wheel::encodeFeedbackPitch;
+using aviator::wheel::decodeFeedbackRoll;
+using aviator::wheel::decodeFeedbackPitch;
 bool samePayload(const Downlink&, const Downlink&);
 class Parser {
   public:

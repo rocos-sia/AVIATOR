@@ -61,7 +61,7 @@ python3 ~/.local/share/aviator-evaluate/evaluate_aviator.py \
 ```bash
 # 明确指定实例和日志目录；日志须与该实例 stdout 路径相符。
 python3 scripts/evaluate_aviator.py \
-  --launcher-pid 12345 --log-dir /tmp/aviator-start.XXXXXXXX --duration 300
+  --launcher-pid 12345 --log-dir /opt/aviator-data/logs/aviator-start.XXXXXXXX --duration 300
 
 # 只采集指定节点，并每 5 秒尝试读取 PSS。
 python3 scripts/evaluate_aviator.py --nodes core,logger --pss --duration 120

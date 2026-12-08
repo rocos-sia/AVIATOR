@@ -1,5 +1,6 @@
 #include "monitor.hpp"
 #include "service.hpp"
+#include "wheel_units.hpp"
 #include <algorithm>
 #include <stdexcept>
 
@@ -33,7 +34,8 @@ Json saved_operation(const Json& input, std::uint64_t now, bool same_clock) {
         for (unsigned offset : {4u, 6u}) {
             const auto word = bytes[offset].get<unsigned>() | (bytes[offset + 1].get<unsigned>() << 8);
             const int value = word > 32767 ? int(word) - 65536 : int(word);
-            if (value < -1000 || value > 1000) throw std::invalid_argument("operation position");
+            // ICD 1120 positions use the full signed range; only -32768 is invalid.
+            if (value == aviator::wheel::invalid_position) throw std::invalid_argument("operation position");
         }
         const auto sample = integer(input.at("received_mono_us"), aviator::max_json_integer);
         const auto utc = integer(input.at("received_utc_us"), aviator::max_json_integer);

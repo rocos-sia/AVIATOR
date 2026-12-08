@@ -22,7 +22,7 @@ class NativeSession:
         # xCoreSDK opens ./logs/global_logger_DATE.log during connect and aborts
         # if it cannot write it. Redirecting stderr does not relocate that log.
         # Give each helper a fresh writable working directory alongside its log,
-        # including when the UI fell back from root-owned repository logs to /tmp.
+        # including when the UI selected the persistent user state directory.
         self.sdk_work_dir = self.log_path.with_suffix("")
         (self.sdk_work_dir / "logs").mkdir(parents=True, exist_ok=False)
         executable = Path(executable).resolve()

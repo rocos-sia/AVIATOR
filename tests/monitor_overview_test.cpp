@@ -70,6 +70,24 @@ int main(int argc, char** argv) {
     try {
         monitor::State state;
         check(state.overview(1000000, "clock")["system"]["current"].is_null(), "empty overview");
+        {
+            monitor::State returning;
+            returning.ingest("flight.state", wire(aviator::Topic::flight_state,
+                   {{"system", {{"state", "RELEASING"}, {"control_source", "NONE"}, {"returning_on_fault", true}}}},
+                   1000000, true, "aviator_core"), 1000000);
+            check(returning.overview(1000000, "clock")["system"]["current"]["returning_on_fault"] == true,
+                  "fault return indication missing from Web overview");
+        }
+        {
+            monitor::State returning;
+            returning.ingest("flight.state", wire(aviator::Topic::flight_state,
+                {{"system", {{"state", "RELEASING"}, {"control_source", "NONE"},
+                             {"returning_after_grasp_rejection", true}}}},
+                1000000, true, "aviator_core"), 1000000);
+            const auto system = returning.overview(1000000, "clock")["system"]["current"];
+            check(system["returning_after_grasp_rejection"] == true && system["returning_on_fault"] == false,
+                  "grasp return must be distinguished from RS422 fault return in Web overview");
+        }
         ingest(state, aviator::Topic::flight_command,
                {{"source", "JOYSTICK"}, {"control", {{"roll_deg", .35}, {"pitch_mm", -.12}}}});
         auto command = state.overview(1010000, "clock")["flight_command"];

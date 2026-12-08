@@ -27,6 +27,12 @@ class FakeRH56FTPHand:
         self.actual = {side: list(pose) for side, pose in self.open.items()}
         self.fault_code = 0
         self.unavailable = False
+        self.startup_case = None
+        self.startup_open_tolerance = hand_config.get('startup_open_tolerance', .5)
+        self.startup_actions = []
+        self.startup_open_at = None
+        self.startup_confirmable_at = None
+        self.startup_arm_commands = []
         self.persistent_error = 0
         self.empty_sides = set()
         self.first_open = self.opened_invalid = self.recovered = None
@@ -124,6 +130,11 @@ class FakeRH56FTPHand:
                                     self.recovered_feedback_fresh = True
                             continue
                         if topic == b'arm.command':
+                            # enable() publishes a 2-tick stationary hold; only a real
+                            # trajectory counts as Home motion in the startup fixture.
+                            if self.startup_case and message.get('valid') and message.get('total_ticks', 0) > 2:
+                                with self.lock:
+                                    self.startup_arm_commands.append((now, message))
                             if system_state == 'RELEASING':
                                 with self.lock:
                                     self.release_arm_commands.append(now)
@@ -144,6 +155,10 @@ class FakeRH56FTPHand:
                             continue
                         targets = {side: message['hands'][side]['drive_position_normalized'] for side in self.open}
                         with self.lock:
+                            if self.startup_case and message['action_id'] not in self.startup_actions:
+                                self.startup_actions.append(message['action_id'])
+                                if len(self.startup_actions) == 2:
+                                    self.startup_open_at = now
                             if self.fault_code and self.recovered is None and targets == self.open:
                                 if self.first_open is None:
                                     self.first_open = now
@@ -165,6 +180,9 @@ class FakeRH56FTPHand:
                             code = self.fault_code if blocked else 0
                             if not blocked:
                                 for side in self.actual:
+                                    if self.startup_case and (self.startup_open_at is None or now-self.startup_open_at < .25 or
+                                            self.startup_case == 'stuck-' + side or (self.startup_case == 'flapping' and side == 'right')):
+                                        continue
                                     self.actual[side] = [a + max(-.08, min(.08, b-a))
                                                          for a, b in zip(self.actual[side], targets[side])]
                             if invalid and targets == self.open and all(abs(a-b) <= .03 for side in self.open
@@ -205,13 +223,22 @@ class FakeRH56FTPHand:
                             elif self.persistent_error:
                                 hands['right'].update(status='ERROR', error_code=self.persistent_error,
                                                       error_codes=[0, self.persistent_error, 0, 0, 0, 0])
+                            if self.startup_case == 'stale-right':
+                                hands['right']['sample_mono_us'] = stamp - 1000000
+                            if self.startup_case == 'invalid-right' or (self.startup_case == 'flapping' and int(now * 10) % 2):
+                                hands['right']['valid'] = False
+                                invalid = True
+                            if self.startup_case and self.startup_open_at is not None and not invalid and all(
+                                    abs(a-b) <= self.startup_open_tolerance for side in self.open for a, b in zip(self.actual[side], self.open[side])):
+                                if self.startup_confirmable_at is None:
+                                    self.startup_confirmable_at = now
                         reported_code = self.fault_code if self.latched_error else code
                         message = dict(msg_type='HandState', version='1.0', publisher_id='rh56ftp_hand',
                             session_id=self.session, sequence=sequence, sample_mono_us=stamp,
                             timestamp=time.time_ns()//1000, clock_id=self.clock, valid=not invalid,
                             feedback_only=False,
                             command_valid=ack is not None and 0 <= stamp-ack['sample_mono_us'] < 100000,
-                            accepted_command=ack,
+                            accepted_command=({**ack, 'session_id': 'previous-core-session'} if ack and self.startup_case == 'bad-ack' else ack),
                             hold_control_error=('overcurrent' if reported_code == 4 else 'overtemperature') if reported_code else '',
                             hands=hands)
                         pub.send_multipart([b'hand.state', json.dumps(message).encode()])

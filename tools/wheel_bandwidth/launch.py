@@ -19,6 +19,8 @@ from zoneinfo import ZoneInfo
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+from log_paths import log_root
 
 
 def require_regular_user():
@@ -40,8 +42,8 @@ def select_output(requested, root=ROOT, home=None):
         output = Path(requested).expanduser().resolve()
     else:
         name = "wheel_bandwidth_" + datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y%m%d_%H%M%S_%f")
-        output = (root / "logs" / name).resolve()
-        if not can_create_directory(output):
+        output = (log_root(root) / name).resolve()
+        if not can_create_directory(output) and not os.environ.get("AVIATOR_LOG_ROOT"):
             fallback = ((home or Path.home()) / "aviator_logs" / name).resolve()
             print(f"项目日志目录 {output.parent} 不可写，改用用户日志目录 {fallback.parent}。", flush=True)
             output = fallback
@@ -72,6 +74,9 @@ def prepare_config(source, destination):
     system.setdefault("xcore_sdk_hand", {})["enabled"] = False
     hand = system.setdefault("rh56ftp_hand", {})
     hand["config"] = str((source.parent / hand.get("config", "rh56ftp_hand.yaml")).resolve())
+    core_hand = system.get("core_hand", {})
+    if "grasp_verification_config" in core_hand:
+        core_hand["grasp_verification_config"] = str((source.parent / core_hand["grasp_verification_config"]).resolve())
     system["robot"] = str(Path(destination).resolve() / "robot.yaml")
     return system, robot, robot_path
 
@@ -88,6 +93,8 @@ def parser():
     p.add_argument("--ignore-geometry", action=argparse.BooleanOptionalAction, default=None,
                    help="分析时允许几何超限频点参与带宽估计；保留告警，不改变设备保护")
     p.add_argument("--config", type=Path)
+    p.add_argument("--photoelectric-config", type=Path, default=os.environ.get("PHOTOELECTRIC_CONFIG"),
+                   help="光电配置，默认使用 system 配置同目录的 photoelectric.yaml")
     p.add_argument("--sweep-config", type=Path, default=ROOT / "config/wheel_bandwidth.yaml",
                    help="测试参数 YAML，默认 config/wheel_bandwidth.yaml；命令行参数优先")
     p.add_argument("--output", type=Path)
@@ -180,12 +187,24 @@ def main():
     bin_dir = Path(os.environ.get("AVIATOR_BIN", ROOT / "build/bin")).expanduser().resolve()
     config = str(output / "config/system.yaml")
     plan = [("bus", [str(bin_dir / "aviator_bus"), "--config", config], False)]
+    optical_config = optical_command = None
     if args.simulation:
         command = [str(bin_dir / "simulation"), "--config", config, "--no-camera"]
         if args.headless:
             command += ["--headless"]
         plan.append(("simulation", command, False))
     else:
+        interlock = system.get("photoelectric_emergency", {})
+        if interlock.get("enabled", False):
+            optical_path = (args.photoelectric_config or source.with_name("photoelectric.yaml")).expanduser().resolve()
+            optical_config = yaml.safe_load(optical_path.read_text())
+            if (not isinstance(optical_config, dict) or
+                    optical_config.get("publish_endpoint") != system["bus"]["publish"] or
+                    optical_config.get("publisher_id") != interlock.get("publisher_id", "aviator_photoelectric")):
+                raise ValueError("光电配置的 publish_endpoint / publisher_id 必须与系统总线及光电联锁一致")
+            optical_command = [str(bin_dir / "aviator_photoelectric"), "--config",
+                               str(output / "config/photoelectric.yaml")]
+            plan.append(("photoelectric", optical_command, False))
         command = ["sudo", "-n", str(bin_dir / "manipulator"), "--config", config]
         plan.append(("manipulator", command, True))
         hand_script = ROOT / ("rh56ftp_hand" if (ROOT / "rh56ftp_hand").is_dir() else "nodes/rh56ftp_hand") / "launch.py"
@@ -249,6 +268,8 @@ def main():
         output.mkdir(parents=True, exist_ok=False)
         (output / "config").mkdir()
         (output / "config/system.yaml").write_text(yaml.safe_dump(system, sort_keys=False))
+        if optical_config is not None:
+            (output / "config/photoelectric.yaml").write_text(yaml.safe_dump(optical_config, sort_keys=False))
         (output / "config/robot.yaml").write_text(yaml.safe_dump(robot, sort_keys=False))
         shutil.copyfile(args.sweep_config, output / "config/wheel_bandwidth.yaml")
         # Preserve geometry and posture used by this run for reproducible offline analysis.
@@ -261,6 +282,8 @@ def main():
             "source_system": str(source), "source_robot": str(source_robot),
             "simulation": args.simulation, "options": vars(args)}, default=str, indent=2))
         if not args.simulation:
+            if optical_command:
+                subprocess.run([*optical_command, "--check-config"], check=True)
             subprocess.run([*hand, "--check-config"], check=True)
             subprocess.run(["sudo", "-v"], check=True)
         children = []

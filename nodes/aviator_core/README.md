@@ -116,7 +116,7 @@ ctest --test-dir build -R '^(robot_state_machine|core_sml_demo|core_sml_cli)$' -
 
 | Managed API | 事件 / 行为 |
 | --- | --- |
-| `Init()` | 内部 Boot → initialize 任务；初始化资源、双臂使能及阻抗配置完成后 READY，保持当前位置，不自动回 home |
+| `Init()` | 内部 Boot → initialize 任务；库默认完成初始化后 READY；生产入口默认开启 startup.auto_home，确认双手张开后自动 HOMING → STANDBY |
 | `EnterStandby()` | ENTER_STANDBY；除 ERROR / EMERGENCY_STOP 外均可请求回待机，初始化中记住请求，抓握中可中止；HOMING / RELEASING 继续原任务，STANDBY 幂等 |
 | `GraspWheel()` | GRASP_WHEEL；确认手张开 → approachHandles(from_home=true) → lockHandles；不重复使能或回 home |
 | `StartControl()` | START_CONTROL；直接进入 CONTROL，恢复默认刚度期间暂不接收运动目标，恢复后使用新鲜输入 |
@@ -147,7 +147,7 @@ cmake --build build --target aviator_core_managed -j2
 ./build/bin/aviator_core_managed --config /path/to/mujoco/system.yaml --console
 ```
 
-初始化/使能完成后停在 READY。先输入 ENTER_STANDBY，等待 HOMING → STANDBY，再输入 GRASP_WHEEL，等待 FOLLOWING；输入 START_CONTROL 后需要程序每小于 100 ms 更新
+生产入口默认初始化/使能后严格确认双手张开，自动 HOMING → STANDBY，再输入 GRASP_WHEEL，等待 FOLLOWING；startup.auto_home=false 时保留 READY，需要先输入 ENTER_STANDBY。输入 START_CONTROL 后需要程序每小于 100 ms 更新
 `servo <angle_rad> <displacement_m> [v]`，普通手工打字不适合持续控制。CONTROL/FOLLOWING 可直接 LEAVE_WHEEL，内部等待减速完成后撤离并回 home。Managed 入口没有 `done`，完成事件来自真实执行函数返回和设备执行确认。
 `quit` / Ctrl+C 撤销输出并等待任务退出，不自动执行正常撤离；正常离开可直接调用 LEAVE_WHEEL。
 
@@ -180,7 +180,7 @@ photoelectric_emergency:
   enabled: true
   publisher_id: aviator_photoelectric
   channel: X1
-  timeout_ms: 150
+  timeout_ms: 500
 ```
 
 总线地址沿用所选 system 配置的 `bus.subscribe`；串口仍仅由
@@ -189,7 +189,19 @@ photoelectric_emergency:
 
 - 未收到有效输入时保持 INIT，等待新鲜的 X1=1，不提交初始化/上使能任务。
 - 收到有效 X1=0 立即锁存，包括刚启动时；收到一帧 0 后紧接着收到 1 也不会丢失急停。
-- 首次取得有效 1 后，`valid=false`、非法信号值、样本过期或发布中断均触发急停。
+- 急停后 Core 停止所有手部命令（含事件撤销）。默认 Modbus 与独立 SDK 手节点直接
+  监听同一光电输入并锁存禁写，超时、故障处理及退出清理均不能因此松手；读取反馈继续。
+  X1 恢复为 1 不恢复写入，需要重启控制程序及手节点。
+  普通 `ERROR` 使用原有授权撤销，不进入此禁写路径：光电与手部状态正常时，
+  Modbus 经指令超时松手，SDK 经 `valid=false` 撤销松手。
+  `start_camera_servo.sh` 也启动光电采集供手节点使用；其直接执行器 Core 仍不具备
+  Managed Core 的整机急停状态机，手部禁写不能代替双臂急停。
+- 首次取得有效 1 后，连续 `valid=false` 从首条无效通知接收时起满 `timeout_ms`（默认
+  500 ms）才触发急停。期间保持联锁许可，不采用无效消息的数值、不刷新真实采样时间；
+  后续无效消息不延长计时，有效且新鲜的样本清零计时，有效 X1=0 仍立即锁存。
+- 无无效通知时，原始样本或发布中断达到 500 ms 触发急停；已经过期的输入不能靠无效
+  通知或迟到的 1 恢复。无效确认期间旧样本的年龄不提前结束 500 ms 窗口。
+  标记有效却数值非法或样本过期的消息仍立即触发保护。手节点采用相同规则。
 - 校验发布者、通道、本机时钟、序号及原始采样时间；错误来源不作为信号输入，
   重复发送旧样本不能延长有效期。
 - 监听线程约每 2 ms 检查输入；FSM 所属线程约每 5 ms 优先处理锁存结果。
@@ -244,7 +256,7 @@ ctest --test-dir build -R '^(aviator_managed_api|robot_state_machine|core_sml_de
 有效操控时 `flight.state.system.control_source=JOYSTICK`，否则为 NONE；额外导出 input_ready、source_authorized。
 
 启动即自动使能双臂：Rokae 复用 `prepare()` 的上电、状态订阅及 `setJointImpedance`，随后 `startMove(jointImpedance)` 保持当前位置。
-现有 RemoteLink 使能流程会先张开手并等待确认，因此需先启动手节点。任一准备步骤失败进入 ERROR，不进入 READY。
+RemoteLink 的常规使能张手等待属于兼容流程；生产入口 startup.auto_home=true 时另执行强制张开确认，失败进入 ERROR，禁止自动 Home。core_hand.enabled=false 或手配置不可用也不能跳过。
 新增 READY=11、HOMING=12，原状态编号保留。STANDBY 要求 home 轨迹完成后，每个关节实际位置误差不超过
 `robot.yaml: home_position_tolerance`（当前配置 0.15 rad，约 8.59°；省略时默认 0.02 rad，允许范围 (0, 0.15]），且速度连续 0.15 s 低于 0.02 rad/s；到位等待最多 5 s。
 若报 `Home settling timeout`，错误中会列出左右各关节的 `target_rad`、`actual_rad`、`error_rad`、
@@ -596,13 +608,23 @@ Core 在 `flight.state.hands.<side>.grasp_verified` 中发布本轮真实双手�
 
 抓握任务在接近终点之后、软件 lock 和 FOLLOWING 之前进入验证。默认最多等待 3000 ms，
 左右手必须在同一个连续 600 ms 窗口内同时满足：掌心至少 20 个点读数 >=100、总和 >=10000、
-峰值 >=500；食指/中指/无名指/小指中至少两根各有 8 个点读数 >=100 且总和 >=2000。
+峰值 >=500；食指/中指/无名指中至少两根各有 8 个点读数 >=100 且总和 >=2000。
+小指触觉不参与采集、接触计数或指标校验；小指仍正常执行闭合和张开动作，设备健康检查继续生效。
 这是原始刻度的接触判定，不是牛顿，也不证明物体身份或抗滑脱能力。电流为零、拇指触觉弱、
 实际位置未到空握终点都不会单独阻止通过。阈值来自正常握持样本，需以现场空握/半接触负样本继续验收。
 
-参数放在 `core_hand.grasp_verification`：`timeout_ms`、`stable_ms`、`freshness_ms`（默认 500，
+参数集中在 `config/inspire_hand.yaml` 的 `grasp_verification`：`timeout_ms`、`stable_ms`、`freshness_ms`（默认 500，
 最大 500）、`palm_points`、`palm_sum`、`palm_peak`、`finger_count`、`finger_points`、`finger_sum`。
-触觉统计点阈值固定为 100；不提供关闭真实手验证的开关。无此配置块也执行默认判定。
+`finger_count` 默认 2，可配置为 2～3，只统计食指、中指、无名指。
+`palm_points`、`palm_sum`、`palm_peak` 分别允许 0～112、0～458640、0～4095；
+设为 0 仅跳过对应的掌心接触阈值，三项全为 0 时不要求掌心接触。
+掌心数据仍须存在且合法；手指接触要求、双手稳定窗口、ACK、设备健康及采样时效继续生效。
+`system.yaml` 和 `system-rs422.yaml` 通过 `core_hand.grasp_verification_config: inspire_hand.yaml` 引用，
+相对路径以系统配置文件所在目录为基准。修改后重启 Core 生效；启动日志和状态中的 `thresholds` 显示实际加载值。
+外部文件须包含 `finger_count`、`palm_points`、`palm_sum`、`palm_peak` 四项；文件缺失或参数非法会报告配置错误。
+可执行 `aviator_core_managed --config config/system.yaml --check-config` 离线校验手部配置，不连接设备。
+旧系统文件仍兼容内联 `core_hand.grasp_verification`，但不能与外部引用同时设置；部署会迁移到外部文件。
+触觉统计点阈值固定为 100；不提供关闭真实手验证的开关。旧文件没有配置块时使用默认判定。
 
 只接受配置发布者、本机时钟、当前 Core 会话/epoch/action_id、最终闭合目标序号对应的 ACK。
 位置和触觉采样都须晚于本轮验证开始；触觉具有独立时间戳和序号，重复消息不累计稳定时间。
@@ -619,9 +641,9 @@ Core 在核验当前 ACK 和双侧新鲜健康反馈后标记 `simulated`，跳�
 `flight.state.hands.<side>.grasp_verified=true` 仅表示本轮真实抓握已验证，模拟跳过仍为 false；
 它不是 FOLLOWING/CONTROL 阶段的持续防滑监测。新动作或正常撤销清除成功结果。
 
-验证失败通过抓握任务异常进入现有 ERROR 撤权/机械臂停止路径，不降级成手部 warning。
-失败原因保留左右手指标；接触恢复不会自动离开 ERROR，需要 RESET_ERROR 后重新抓握。
-健康设备在撤权后沿用原手节点安全张开行为；设备故障时仍执行既有保持/张开保护。
+当两手 ACK、设备健康和触觉数据均有效、新鲜，但掌心／手指接触不足或未达到稳定窗口而导致验证超时时，Core 自动从 GRASPING 进入 RELEASING：张开双手 → 撤离方向盘 → 回 home 并验证到位 → STANDBY。整个正常回程不进入 ERROR，不需要 RESET_ERROR，不自动再次抓握；回到 STANDBY 后可重新发送 GRASP_WHEEL。
+回程期间 `current_error` 为空，`last_error` 保留本次未抓握成功的具体原因，`returning_after_grasp_rejection=true`，Web 显示对应提示。接触恢复不会取消回程，普通操作在回程中返回 BUSY。
+若失败原因是通信中断、ACK 异常、设备故障、触觉缺失／损坏／过期，则仍走 ERROR 保护。自动回程中张手、撤离、回 home 失败或超时、反馈失效也进入 ERROR；急停优先。
 本机制仅约束抓握任务准入，不改变正常松手、待机或抓握之后的运行判据。
 
 离线验证（模拟设备和 SocketCAN 写入，不驱动硬件）：
@@ -719,3 +741,32 @@ Managed Core 现在可通过 system YAML 的 `flight_source: FLIGHT` 接受串�
 ACK 的原命令时间不再要求持续刷新，但每帧反馈仍必须新鲜。
 显式撤销发送 `valid=false`，手节点自主保持不再依赖 100 ms 动作续发。
 完整行为及诊断字段见 [SDK 手节点](../xCoreSDK_hand/README.md)。
+
+
+### CONTROL 下 RS422 通信故障回程
+
+`flight_source: FLIGHT` 且正在接收 CONTROL 控制目标时，有效输入丢失达到现有输入超时门限，Core 关闭控制目标入口并锁存通信故障，进入 `RELEASING`。复用现有单任务回程：伺服减速停稳 → 恢复默认阻抗 → 松手并撤离方向盘 → 回 home 并验证到位，完成后直接进入 `ERROR`，不经过 `STANDBY`。沿用现有 release 任务超时；不依赖失效的 RS422 输入规划回程。
+
+回程期间 `system.returning_on_fault=true`，Web 概览提示“RS422 通信故障，正在松手回 home；完成后进入 ERROR”，`task_phase` 显示执行器阶段。重复失联不重新派发任务，六个普通操作返回 BUSY；通信恢复也不会取消回程或自动恢复 CONTROL。到达 home 后保留原始故障，需按原流程显式 `RESET_ERROR` 才能恢复。
+
+启动回程必须有可用设备反馈和释放授权。回程中设备故障、反馈失效、释放授权丢失、动作失败或超时会停止运动进入 ERROR，保留通信故障及后续失败原因；急停优先进入 EMERGENCY_STOP。手柄输入超时及其他状态的故障行为不变。单路 RS422 异常而网关仍提供有效输入时，不触发该回程。
+
+离线验证：`robot_state_machine` / `core_sml_cli` 覆盖状态、超时、恢复、失败及急停；`managed_flight_process` 使用本地模拟器验证运动中丢失输入后，在持续断线条件下松手并回 home 后进入 ERROR。
+
+### 光电急停诊断编码
+
+`PhotoelectricEmergency` 保存首次锁存的结构化原因（`system.photoelectric.cause`）和错误文本。有效、新鲜 X1=0 使用现有业务码6302，经状态机当前／历史故障码传到上行报文，故障状态40。无效超时、采样过期、非法有效样本及接收异常保持内部通用码28673（线上8212），不误报为物理触发。启动与运行阶段均传递原因；监督快照也携带编码，避免先于显式急停调用观察到光电边沿时丢失诊断。急停后普通任务错误写日志但不覆盖原始锁存诊断。500 ms连续无效判据、立即响应有效0及下使能逻辑保持不变。
+
+### 启动自动回 Home
+
+`system.yaml` 和 `system-rs422.yaml` 的 `startup.auto_home` 默认 true，旧配置省略时也为 true。
+生产入口初始化并使能保持当前位置后，重新请求双手张开；确认完成才结束 INITIALIZING，自动进入 HOMING，实际回位停稳后进入 STANDBY。
+关闭该开关保留 READY/手动 ENTER_STANDBY 模式；Direct 工具不读取此开关来自动发起运动。
+
+张开确认要求两只手六个驱动通道达到 `core_hand.open`，使用独立的 `core_hand.startup_open_tolerance`（默认0.5，允许0～1.0，包含两端）。
+该误差按0～1的归一化位置计算：0要求与目标完全一致；1.0允许整个位置范围，位置检查不再能区分是否张开，但有效反馈、当前动作确认等检查仍生效。
+既有 `open_tolerance: 1.0` 不参与这个独立检查。反馈须有效、新鲜、无设备错误，单侧采样时间晚于本次请求，并有匹配当前Core session、control_epoch、action_id和序号的确认；分批松手写入也须结束。
+等待以本次请求起算，沿用 `completion_timeout_ms`，无效反馈或恢复通知不能延长。Home发起前再次核对同一张开目标及新鲜位置；过期、被替换、撤销或急停均拒绝运动。
+
+自动请求每次Core启动一次，重复ENTER_STANDBY不会重新启动；通信恢复也不重新触发。张开/初始化失败报8202或更具体设备码，Home失败报8203或更具体规划/设备码。
+部署迁移脚本补齐两项默认设置，保留明确关闭自动Home、自定义启动误差、现场张开目标和旧普通误差。

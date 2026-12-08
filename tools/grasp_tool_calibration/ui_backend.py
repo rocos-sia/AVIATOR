@@ -306,6 +306,7 @@ class CalibrationController:
         hands_enabled = system.get("rh56ftp_hand", {}).get("enabled", True) and any(
             hand_config.get(side + "_enabled", True) for side in ("left", "right"))
         hand_command = None
+        photoelectric_command = None
         if not self.options.dry_run:
             conflicts = self.conflict_check()
             if conflicts:
@@ -319,12 +320,28 @@ class CalibrationController:
                 if getattr(self.options, "fake_hand", False):
                     hand_command.append("--fake-hand")
                 subprocess.run([*hand_command, "--check-config"], check=True)
+                interlock = system.get("photoelectric_emergency", {})
+                if interlock.get("enabled", False):
+                    optical_path = self.options.photoelectric_config
+                    snapshots[optical_path] = optical_path.read_bytes()
+                    optical = yaml.safe_load(snapshots[optical_path])
+                    if (not isinstance(optical, dict) or
+                            optical.get("publish_endpoint") != system["bus"]["publish"] or
+                            optical.get("publisher_id") != interlock.get("publisher_id", "aviator_photoelectric")):
+                        raise CalibrationError("光电配置的 publish_endpoint / publisher_id 必须与系统总线及光电联锁一致")
+                    optical_helper = executable(self.options.photoelectric_helper, "aviator_photoelectric")
+                    photoelectric_command = [str(optical_helper), "--config", str(optical_path)]
+                    subprocess.run([*photoelectric_command, "--check-config"], check=True)
             bus = executable(self.options.bus_helper, "aviator_bus")
             if source == "camera":
                 camera_python = executable(self.options.camera_python, "相机 Python")
             publish, subscribe = system["bus"]["publish"], system["bus"]["subscribe"]
             self.nodes.start("bus", [str(bus), "--config", str(self.options.system_config)])
             self._check_cancel()
+            if photoelectric_command:
+                self.nodes.start("photoelectric", photoelectric_command)
+                self.log("光电联锁已启用：等待有效 X1=1 后才能控制手部；X1=0 后锁存禁写")
+                self._check_cancel()
             self.link = self.link_factory(publish, subscribe, opened, closed, self.log,
                                           camera_id=self.options.camera_id,
                                           hand_publisher=presets.get("publisher_id", "rh56ftp_hand"),

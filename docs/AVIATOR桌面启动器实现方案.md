@@ -24,7 +24,7 @@
 | 参数以外的配置 | AVIATOR_BIN、CONDA_ROOT、CAMERA_PYTHON、MONITOR_BIN、TTS_CONFIG、START_DELAY | 高级选项以环境变量传入 |
 | 单实例 | `${XDG_RUNTIME_DIR:-/tmp}/aviator-start-${UID}.lock`，由脚本及其相关进程持有 | 最终互斥以此为准，启动器不删除锁文件 |
 | 停止流程 | 向脚本发信号触发 cleanup；先 Core 最多 15 s，再手节点最多 8 s，再其他节点 | UI 不对所有子进程同时 kill，不设置短于脚本清理过程的强杀计时器 |
-| 日志 | 节点诊断日志在本次 `/tmp/aviator-start.*`；录制在资源根的 logs | UI 分开显示“运行日志”和“MCAP 录制” |
+| 日志 | 节点诊断日志在持久化日志根目录的 `aviator-start.*`；录制默认使用同一根目录 | UI 分开显示“运行日志”和“MCAP 录制” |
 | 浏览器 | 脚本自动启动全屏 Chrome；不将 Chrome 纳入节点监督/清理 | 首版不提供脚本尚未支持的“关闭浏览器”开关 |
 | 可选语音 | TTS 运行中退出不停止控制节点 | 可显示附加功能异常，不将整套运行误判为停止 |
 
@@ -277,9 +277,9 @@ AVIATOR_RECORDING_DIR
   设置：MCAP 输出到指定绝对目录。
 ```
 
-该变量已随首版实现加入脚本。启动器默认传入 `${XDG_DATA_HOME:-~/.local/share}/aviator/recordings`；允许用户选择其他可写目录。脚本在启动节点前完成创建和写入检查，dry-run 只展示不创建。避免启动大部分节点后才因 mkdir 失败被动清理。原有 recording.yaml 编码策略和图像伴随文件规则保持不变。
+该变量已随首版实现加入脚本。启动器默认传入 日志根目录（部署默认 `/opt/aviator-data/logs`，源码默认项目 `logs`，可用 `AVIATOR_LOG_ROOT` 覆盖）；允许用户选择其他可写目录。脚本在启动节点前完成创建和写入检查，dry-run 只展示不创建。避免启动大部分节点后才因 mkdir 失败被动清理。原有 recording.yaml 编码策略和图像伴随文件规则保持不变。
 
-启动器自身日志/运行摘要放在 `${XDG_STATE_HOME:-~/.local/state}/aviator-launcher/`，临时控制状态放在 XDG_RUNTIME_DIR。节点日志沿用脚本输出目录。安装包只读运行验收还要检查 SDK/第三方其他落盘位置；仅修正 Logger 路径不能自动证明所有节点均可在只读安装包中运行。
+启动器运行输出放在日志根目录下的 `desktop/runs`；管理器日志放在 `aviator-desktop-*/runner.log`，临时控制状态仍放在 XDG_RUNTIME_DIR。节点日志沿用脚本输出目录。安装包只读运行验收还要检查 SDK/第三方其他落盘位置；仅修正 Logger 路径不能自动证明所有节点均可在只读安装包中运行。
 
 ## 10. 目录与模块职责
 

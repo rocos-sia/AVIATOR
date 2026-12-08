@@ -20,6 +20,14 @@ class Tests(unittest.TestCase):
         raw['index'] = [0] * 184
         with self.assertRaises(ValueError): summarize(raw)
 
+    def test_little_finger_is_not_required_or_validated(self):
+        raw = {name: [500] * n for name, _, n in ZONES}
+        expected = summarize(raw)
+        self.assertEqual(set(expected), {'palm', 'index', 'middle', 'ring'})
+        for little in ([0] * 185, [500] * 185, [4096], None):
+            raw['little'] = little
+            self.assertEqual(summarize(raw), expected)
+
     def test_modbus_byte_offsets_and_no_stride(self):
         path = Path(__file__).parents[2] / 'third_party/RH56FTP/python/pendant/handlink.py'
         spec = importlib.util.spec_from_file_location('tactile_handlink_test', path)
@@ -28,13 +36,16 @@ class Tests(unittest.TestCase):
             spec.loader.exec_module(module)
         link = module.HandLink(); calls = []
         def read(addr, count):
+            if 3000 <= addr < 3370:
+                raise TimeoutError('little finger unavailable')
             calls.append((addr, count)); return [addr + 2*i for i in range(count)]
         link._read = read
         data = link.read_grasp_touch()
         self.assertEqual(data['palm'], list(range(4900, 5124, 2)))
         self.assertEqual(data['index'], list(range(4110, 4480, 2)))
         self.assertIn((4360, 60), calls)
-        self.assertEqual(len(calls), 9)
+        self.assertEqual(set(data), {'palm', 'index', 'middle', 'ring'})
+        self.assertEqual(len(calls), 7)
         self.assertIsNot(link.tactile_reader(), link)
 
     def test_failed_read_replaces_success_and_old_stamp_expires(self):

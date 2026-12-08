@@ -16,6 +16,16 @@ import ui_backend
 
 
 class InterpreterTests(unittest.TestCase):
+    def test_optical_config_follows_system_path_and_cli_overrides_environment(self):
+        with patch.dict(os.environ, {"PHOTOELECTRIC_CONFIG": "/tmp/env-optical.yaml", "AVIATOR_BIN": "/tmp/bin"}):
+            self.assertEqual(ui.parse_args([]).photoelectric_config, Path("/tmp/env-optical.yaml"))
+            options = ui.parse_args(["--photoelectric-config", "/tmp/custom.yaml"])
+            self.assertEqual(options.photoelectric_config, Path("/tmp/custom.yaml"))
+            self.assertEqual(options.photoelectric_helper, Path("/tmp/bin/aviator_photoelectric"))
+        with patch.dict(os.environ, {}, clear=True):
+            options = ui.parse_args(["--system-config", "/tmp/selected/system.yaml"])
+            self.assertEqual(options.photoelectric_config, Path("/tmp/selected/photoelectric.yaml"))
+
     def test_wheel_span_override_requires_finite_positive_value(self):
         self.assertIsNone(ui.parse_args([]).max_wheel_displacement_span_mm)
         self.assertEqual(ui.parse_args(["--max-wheel-displacement-span-mm", "4"])
@@ -50,6 +60,9 @@ class LogDirectoryTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name) / "repository"
         self.root.mkdir()
+        env = patch.dict(os.environ, {"XDG_STATE_HOME": str(Path(self.temporary.name) / "state")})
+        env.start()
+        self.addCleanup(env.stop)
         self.root_patch = patch.object(ui, "ROOT", self.root)
         self.root_patch.start()
         self.addCleanup(self.root_patch.stop)
@@ -86,6 +99,7 @@ class LogDirectoryTests(unittest.TestCase):
             directory = ui.prepare_log_directory(None)
         self.addCleanup(shutil.rmtree, directory)
         self.assertNotIn(self.root, directory.parents)
+        self.assertEqual(directory.parent, Path(self.temporary.name) / "state/aviator/logs")
         self.assert_writable(directory)
         self.assertIn(str(directory), stderr.getvalue())
         self.assertEqual(list(parent.iterdir()), [], "Do not change the inaccessible parent")

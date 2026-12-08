@@ -2,6 +2,7 @@
 #include "StateMachineRuntime.hpp"
 #include "aviator/Aviator.hpp"
 #include "service.hpp"
+#include "Rs422InputDiagnostics.hpp"
 #include <map>
 
 namespace aviator {
@@ -15,6 +16,9 @@ public:
     const std::string& source() const { return policy_.source; }
     bool bound() const { return input_.has_value(); }
     bool fresh() const { return input_ && !input_->expired(monotonic_us()); }
+    FaultCode inputFaultCode() const {
+        return rs422_diagnostics_ ? rs422_diagnostics_->faultCode(monotonic_us()) : FaultCode::unmapped;
+    }
 private:
     Json request(Aviator&, const std::string& core_session, const Json&);
     struct Cached { std::string body; Json reply; };
@@ -23,6 +27,7 @@ private:
     zmq::socket_t router_{context_, zmq::socket_type::router};
     InputPolicy policy_;
     std::optional<InputGuard> input_;
+    std::optional<Rs422InputDiagnostics> rs422_diagnostics_;
     ReceiveState receiving_;
     uint64_t effective_sample_ = 0, forwarded_ = 0, next_servo_ = 0;
     double roll_ = 0, pitch_ = 0;

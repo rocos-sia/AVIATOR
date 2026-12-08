@@ -243,6 +243,9 @@ while true; do sleep .1; done
         self.assertEqual(result["returncode"], 143)
         self.assertEqual((self.home / "cleanup").read_text(), "begin\ndone\n")
         self.assertEqual(Path(result["recording"], "data.mcap").read_text(), "FINALIZED")
+        expected = self.prefix / "share/aviator/logs/remote" / self.run_id
+        self.assertEqual(Path(result["log"]).parent, expected)
+        self.assertEqual(Path(result["recording"]).parent, expected)
         p.wait(timeout=3)
         self.assertEqual(self.query("status")["phase"], "finished")
 

@@ -24,6 +24,9 @@ else:
     from calibration import CalibrationError, calibrate, camera_wheel, save_grasp, validate_grasp
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+from log_paths import new_log_directory
+
 TOPIC = b"camera.detection"
 
 
@@ -229,7 +232,10 @@ def collect(args, helper):
     start = mono_us()
     tracker = sub = context = process = None
     states = []
-    with tempfile.TemporaryFile() as errors, selectors.DefaultSelector() as selector:
+    log_dir = new_log_directory("aviator-grasp-calibration-", ROOT)
+    (log_dir / "logs").mkdir()
+    print(f"日志目录: {log_dir}", file=sys.stderr, flush=True)
+    with (log_dir / "helper.log").open("w+b") as errors, selectors.DefaultSelector() as selector:
         try:
             if args.wheel_source == "camera":
                 import zmq
@@ -253,7 +259,7 @@ def collect(args, helper):
             command += (["--joints-file", str(args.joints_file.resolve())] if args.joints_file else ["--read-robot"])
             print(f"采集 {args.samples} 组静止数据（{'离线关节' if args.joints_file else 'SDK 实测关节'}）…",
                   file=sys.stderr, flush=True)
-            process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=errors)
+            process = subprocess.Popen(command, cwd=log_dir, stdout=subprocess.PIPE, stderr=errors)
             selector.register(process.stdout, selectors.EVENT_READ)
             buffer = b""
             eof = False

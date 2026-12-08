@@ -17,6 +17,8 @@ constexpr Field fields[] = {
     {"following_authorized", &fsm::Snapshot::following_authorized},
     {"source_authorized", &fsm::Snapshot::source_authorized},
     {"input_ready", &fsm::Snapshot::input_ready},
+    {"input_timed_out", &fsm::Snapshot::input_timed_out},
+    {"rs422_input_lost", &fsm::Snapshot::rs422_input_lost},
     {"fault_cleared", &fsm::Snapshot::fault_cleared},
     {"executor_idle", &fsm::Snapshot::executor_idle},
     {"release_authorized", &fsm::Snapshot::release_authorized},
@@ -68,6 +70,7 @@ public:
     OfflineRuntime() {
         for (const auto& [unused, member] : fields) snapshot_.*member = true;
         snapshot_.emergency_latched = false;
+        snapshot_.input_timed_out = snapshot_.rs422_input_lost = false;
         const std::string before = machine_.state();
         machine_.boot(snapshot_, now_);
         effects("Boot", before);

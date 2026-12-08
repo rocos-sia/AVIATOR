@@ -72,12 +72,18 @@ int main() try {
         }
         check(managed.GetSystemState() == "ERROR" && !allowed, "executor failure did not revoke output");
         check(!managed.GetSystemStatus().current_error.empty(), "executor failure lost diagnostic");
+        check(managed.GetSystemStatus().current_error_code == FaultCode::initialization_failed &&
+              managed.GetSystemStatus().last_error_code == FaultCode::initialization_failed,
+              "initialization exception lost operation code");
         check(!managed.ServoWheel(0, 0, .5, 1), "ERROR accepted a target");
         check(managed.ResetError() != fsm::Reply::completed, "Incomplete initialization reset to READY");
-        managed.EmergencyStop("test");
+        managed.EmergencyStop("test", FaultCode::emergency_brake);
         managed.Update();
         check(managed.GetSystemState() == "EMERGENCY_STOP" && brakes == 1, "emergency not latched");
         check(managed.ResetError() == fsm::Reply::invalid_state, "emergency reset accepted");
+        check(managed.GetSystemStatus().current_error_code == FaultCode::emergency_brake &&
+              managed.GetSystemStatus().last_error_code == FaultCode::emergency_brake,
+              "managed API dropped assigned emergency code");
     }
     {
         Aviator cancelled(nullptr, nullptr, nullptr, "/does-not-exist/aviator-managed-test.yaml", options);
@@ -85,6 +91,28 @@ int main() try {
         cancelled.EmergencyStop("cancel pending task");
         for (int i = 0; i < 10; ++i) { cancelled.Update(); std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
         check(cancelled.GetSystemState() == "EMERGENCY_STOP", "late worker result escaped emergency");
+        check(cancelled.GetSystemStatus().current_error_code == FaultCode::unmapped &&
+              cancelled.GetSystemStatus().current_error == "cancel pending task",
+              "generic emergency lost its original diagnostic");
+    }
+    for (auto code : {FaultCode::inverse_kinematics_failed, FaultCode::trajectory_planning_failed,
+                      FaultCode::camera_detection_timeout}) {
+        auto coded = options;
+        coded.allow_motion = [code](bool value) {
+            if (value) throw CodedFault(code, "injected typed task failure");
+        };
+        Aviator failed(nullptr, nullptr, nullptr, "/unused.yaml", coded);
+        failed.Init();
+        check(failed.GetSystemState() == "ERROR", "typed failure did not stop");
+        check(failed.GetSystemStatus().current_error_code == code &&
+              failed.GetSystemStatus().last_error_code == code, "task fallback replaced a more specific code");
+    }
+    {
+        auto unsafe = options;
+        unsafe.auto_home = true;
+        rejects([&] { Aviator missing(nullptr, nullptr, nullptr, "/unused.yaml", unsafe); });
+        unsafe.confirm_startup_hands = [](const std::atomic<bool>&) {};
+        rejects([&] { Aviator missing(nullptr, nullptr, nullptr, "/unused.yaml", unsafe); });
     }
     check(!allowed && heartbeats > 0, "shutdown lease behavior");
     std::cout << "PASS managed API: modes, owner thread, task failure/revoke, emergency and late completion\n";

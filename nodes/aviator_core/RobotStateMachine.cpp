@@ -65,19 +65,28 @@ void RobotStateMachine::boot(const Snapshot& s, std::uint64_t now) {
 void RobotStateMachine::supervise(const Snapshot& s, std::uint64_t now) {
     last_now_ = now;
     snapshot(s);
-    if (!s.emergency_known || s.emergency_latched) { emergency("Emergency latched or evidence unavailable"); return; }
+    if (!s.emergency_known || s.emergency_latched) {
+        emergency(s.emergency_reason.empty() ? "Emergency latched or evidence unavailable" : s.emergency_reason,
+                  s.emergency_code);
+        return;
+    }
     if (machine_.is(sml::state<EMERGENCY_STOP>)) return;
-    if (!s.fault.empty()) { fault(s.fault); return; }
+    if (!s.fault.empty()) {
+        fault(s.fault, (s.fault_code == FaultCode::none || s.fault_code == FaultCode::unmapped) ? taskFaultCode() : s.fault_code); return;
+    }
+    if ((returningOnFault() || returningAfterGraspRejection()) && (!s.ready || !s.release_authorized)) {
+        fault("Fault return lost device feedback or release authorization", taskFaultCode()); return;
+    }
     if (context_.generation >= std::numeric_limits<std::uint64_t>::max() - 4) {
         emergency("Task generation exhausted; maintenance required"); return;
     }
-    if (context_.job != Job::none && now >= deadline_) { fault("Task deadline exceeded"); return; }
+    if (context_.job != Job::none && now >= deadline_) { fault("Task deadline exceeded", taskFaultCode()); return; }
     const bool operating = !machine_.is(sml::state<INIT>) && !machine_.is(sml::state<ERROR>);
     const bool following = machine_.is(sml::state<GRASPING>) || machine_.is(sml::state<FOLLOWING>) ||
                            machine_.is(sml::state<CONTROL>);
     // EXIT_CONTROL closes input admission immediately, before the state changes.
     const bool controlling = acceptsControl();
-    if (controlling && s.input_timed_out) { fault("Control input deadline exceeded"); return; }
+    if (controlling && s.input_timed_out) { inputFault(s, now, "Control input deadline exceeded"); return; }
     // Preserve the state, task and generation during a bounded recoverable loss.
     // Track causes independently so alternating losses cannot renew the deadline.
     const auto expired = [&](bool lost, std::optional<std::uint64_t>& since) {
@@ -88,9 +97,27 @@ void RobotStateMachine::supervise(const Snapshot& s, std::uint64_t now) {
     const bool resource_timeout = expired(operating && !s.ready, resource_lost_);
     const bool following_timeout = expired(following && !s.following_authorized, following_lost_);
     const bool input_timeout = expired(controlling && (!s.source_authorized || !s.input_ready), input_lost_);
-    if (resource_timeout) fault("Required resource recovery deadline exceeded");
-    else if (following_timeout) fault("Following authorization recovery deadline exceeded");
-    else if (input_timeout) fault("Control input/authorization recovery deadline exceeded");
+    if (resource_timeout) fault("Required resource recovery deadline exceeded", taskFaultCode());
+    else if (following_timeout) fault("Following authorization recovery deadline exceeded", taskFaultCode());
+    else if (input_timeout) inputFault(s, now, "Control input/authorization recovery deadline exceeded");
+}
+void RobotStateMachine::inputFault(const Snapshot& s, std::uint64_t now, const std::string& why) {
+    const TransitionLog transition{*this, "RS422 input fault return"};
+    const auto code = s.rs422_input_lost &&
+        (s.rs422_input_fault == FaultCode::rs422_a_receive_timeout ||
+         s.rs422_input_fault == FaultCode::rs422_b_receive_timeout)
+        ? s.rs422_input_fault : FaultCode::unmapped;
+    if (s.rs422_input_lost && acceptsControl() && machine_.process_event(ReturnOnInputFault{})) {
+        const char* cause = code == FaultCode::rs422_a_receive_timeout ? "RS422 A receive timeout: " :
+            code == FaultCode::rs422_b_receive_timeout ? "RS422 B receive timeout: " : "RS422 communication lost: ";
+        error_ = last_error_ = return_error_ = cause + why;
+        error_code_ = last_error_code_ = code;
+        return_error_code_ = code;
+        resource_lost_.reset(); following_lost_.reset(); input_lost_.reset();
+        deadline(now);
+        Logger::error("RS422 communication lost; stopping control, releasing hands and returning home before ERROR; code={}",
+                      static_cast<std::uint16_t>(code));
+    } else fault(why, code);
 }
 Reply RobotStateMachine::request(Operation op, const Snapshot& s, std::uint64_t now) {
     const TransitionLog transition{*this, operationName(op)};
@@ -107,6 +134,7 @@ Reply RobotStateMachine::request(Operation op, const Snapshot& s, std::uint64_t 
     };
     supervise(s, now); // Protection always precedes ordinary requests.
     if (machine_.is(sml::state<EMERGENCY_STOP>)) return reply(Reply::invalid_state);
+    if (returningOnFault() || returningAfterGraspRejection()) return reply(Reply::busy);
     const bool leaving = op == Operation::leave_wheel || op == Operation::enter_standby;
     if (leaving) {
         if (machine_.is(sml::state<ERROR>)) return reply(Reply::invalid_state);
@@ -127,9 +155,13 @@ Reply RobotStateMachine::request(Operation op, const Snapshot& s, std::uint64_t 
     case Operation::reset_error: accepted = machine_.process_event(RESET_ERROR{}); break;
     }
     if (accepted) {
+        if (op == Operation::reset_error) {
+            return_error_.clear(); return_error_code_ = FaultCode::none;
+            secondary_error_.clear();
+        }
         if (context_.job != Job::none) { deadline(now); return reply(Reply::accepted); }
         if (op == Operation::start_control) control_since_ = now;
-        if (op == Operation::reset_error) error_.clear();
+        if (op == Operation::reset_error) { error_.clear(); error_code_ = FaultCode::none; }
         return reply(Reply::completed);
     }
     const bool permitted =
@@ -152,29 +184,91 @@ bool RobotStateMachine::done(std::uint64_t generation, const Snapshot& s, std::u
     supervise(s, now); // Completion cannot beat an expired deadline or a blocking fault.
     if (generation != context_.generation || context_.job == Job::none) return true;
     const auto completed = context_.job;
+    const bool fault_return = returningOnFault();
     // Keep the completion pending while recoverable postconditions settle. The
     // original task deadline remains in force; never resubmit the physical action.
     if (!machine_.process_event(Done{generation})) return false;
-    if (completed == Job::initialize || completed == Job::home || completed == Job::release || completed == Job::recover) error_.clear();
+    if (!fault_return && (completed == Job::initialize || completed == Job::home || completed == Job::release || completed == Job::recover)) {
+        error_.clear(); return_error_.clear();
+        return_error_code_ = FaultCode::none;
+        error_code_ = FaultCode::none;
+    }
+    if (fault_return) Logger::error("RS422 fault return reached home; entering ERROR with communication fault latched");
     if (context_.job != Job::none) deadline(now);
     return true;
 }
-void RobotStateMachine::failed(std::uint64_t generation, const std::string& why) {
-    if (context_.job != Job::none && generation == context_.generation) fault(why);
+void RobotStateMachine::failed(std::uint64_t generation, const std::string& why, FaultCode code) {
+    if (context_.job != Job::none && generation == context_.generation)
+        fault(why, code == FaultCode::unmapped || code == FaultCode::none ? taskFaultCode() : code);
 }
-void RobotStateMachine::fault(const std::string& why) {
+FaultCode RobotStateMachine::taskFaultCode() const {
+    switch (context_.job) {
+    case Job::initialize: return FaultCode::initialization_failed;
+    case Job::home: return FaultCode::standby_failed;
+    case Job::grasp: return FaultCode::grasp_failed;
+    case Job::release: return FaultCode::release_failed;
+    case Job::recover: return FaultCode::recovery_failed;
+    case Job::following_impedance:
+        return machine_.is(sml::state<GRASPING>) ? FaultCode::grasp_failed : FaultCode::exit_control_failed;
+    case Job::none: return FaultCode::unmapped;
+    }
+    return FaultCode::unmapped;
+}
+void RobotStateMachine::graspRejected(std::uint64_t generation, const Snapshot& s,
+                                     std::uint64_t now, const std::string& why) {
+    const TransitionLog transition{*this, "Grasp not confirmed"};
+    if (generation != context_.generation || context_.job != Job::grasp) return;
+    supervise(s, now); // Device faults and emergency retain priority.
+    if (generation != context_.generation || context_.job != Job::grasp) return;
+    if (!machine_.process_event(ReturnOnGraspRejection{})) { fault(why, FaultCode::grasp_failed); return; }
+    return_error_ = last_error_ = why;
+    error_.clear();
+    last_error_code_ = FaultCode::grasp_failed;
+    error_code_ = FaultCode::none;
+    deadline(now);
+    Logger::warn("Grasp not confirmed; opening hands, retreating and returning home to STANDBY: {}", why);
+}
+void RobotStateMachine::fault(const std::string& why, FaultCode code) {
     const TransitionLog transition{*this, "Fault"};
-    if (error_ != why || !machine_.is(sml::state<ERROR>))
+    // A draining worker or failed power-off acknowledgement must not replace the
+    // original emergency diagnostic. Its own logs retain the secondary failure.
+    if (machine_.is(sml::state<EMERGENCY_STOP>)) {
+        Logger::error("Core FSM secondary fault while emergency latched: {}", why);
+        return;
+    }
+    const auto diagnostic = return_error_.empty() || why == return_error_ ? why : return_error_ + "; return failed: " + why;
+    // Once the task is cancelled, subsequent supervision no longer has its
+    // phase. An untyped repeated/secondary report must not erase a known latch.
+    if (machine_.is(sml::state<ERROR>) && error_code_ != FaultCode::none && error_code_ != FaultCode::unmapped &&
+        (code == FaultCode::none || code == FaultCode::unmapped)) {
+        if (error_ != diagnostic && secondary_error_ != why) {
+            Logger::error("Core FSM unclassified secondary fault while code={} latched: {}",
+                          static_cast<uint16_t>(error_code_), why);
+            secondary_error_ = why;
+        }
+        return;
+    }
+    // Retain the primary RS422 diagnosis throughout return and ERROR. A failed
+    // return has its own logged code; it must not erase the cause of the return.
+    if (return_error_code_ != FaultCode::none && return_error_code_ != FaultCode::unmapped) {
+        if (error_ != diagnostic)
+            Logger::error("Core fault return secondary code={} reason={}; primary code={}",
+                static_cast<uint16_t>(code), why, static_cast<uint16_t>(return_error_code_));
+        code = return_error_code_;
+    }
+    if (error_ != diagnostic || !machine_.is(sml::state<ERROR>))
         Logger::error("Core FSM fault state={} job={} generation={} deadline_us={} reason={}",
-            state(), static_cast<int>(context_.job), generation(), deadline_, why);
+            state(), static_cast<int>(context_.job), generation(), deadline_, diagnostic);
     resource_lost_.reset(); following_lost_.reset(); input_lost_.reset();
-    error_ = last_error_ = why;
+    error_ = last_error_ = diagnostic;
+    error_code_ = last_error_code_ = code == FaultCode::none ? FaultCode::unmapped : code;
     machine_.process_event(Fault{}); // ERROR updates diagnostics only; no second stop.
 }
-void RobotStateMachine::emergency(const std::string& why) {
+void RobotStateMachine::emergency(const std::string& why, FaultCode code) {
     const TransitionLog transition{*this, "Emergency"};
     if (machine_.process_event(Emergency{})) {
-        error_ = last_error_ = why;
+        error_ = last_error_ = return_error_.empty() ? why : return_error_ + "; emergency: " + why;
+        error_code_ = last_error_code_ = code == FaultCode::none ? FaultCode::unmapped : code;
         Logger::critical("Core FSM emergency latched generation={} reason={}", generation(), why);
     }
 }

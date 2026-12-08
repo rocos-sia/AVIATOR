@@ -15,6 +15,7 @@ for mode in ("success", "slow_pause", "failure", "cancel", "heartbeat", "timeout
     folder = Path(tempfile.mkdtemp(prefix=f"aviator-impedance-{mode}-"))
     print(folder, flush=True)
     config = yaml.safe_load((root / "config/system.yaml").read_text())
+    config["core_hand"]["grasp_verification_config"] = str(root / "config/inspire_hand.yaml")
     robot = yaml.safe_load((root / "config/robot.yaml").read_text())
     for key in ("model", "urdf", "grasp", "posture"):
         robot[key] = str((root / "config" / robot[key]).resolve())

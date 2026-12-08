@@ -37,4 +37,26 @@ inline double decodePitch(int16_t raw) {
     if (raw == invalid_position) throw std::invalid_argument("Invalid pitch position");
     return raw * 75.0 / 32767.0 - 5.0;
 }
+// Camera and joint FK feedback have wider wire ranges than commands/echoes.
+// These limits do not change the mechanical travel or command limits above.
+inline constexpr double feedback_roll_limit_deg = 53.0;
+inline constexpr double feedback_pitch_min_mm = -85.0, feedback_pitch_max_mm = 75.0;
+inline int16_t encodeFeedbackRoll(double deg) {
+    if (!std::isfinite(deg) || std::abs(deg) > feedback_roll_limit_deg)
+        throw std::invalid_argument("Feedback roll outside [-53,53] deg");
+    return static_cast<int16_t>(std::lround(deg * 32767.0 / feedback_roll_limit_deg));
+}
+inline int16_t encodeFeedbackPitch(double mm) {
+    if (!std::isfinite(mm) || mm < feedback_pitch_min_mm || mm > feedback_pitch_max_mm)
+        throw std::invalid_argument("Feedback pitch outside [-85,75] mm");
+    return static_cast<int16_t>(std::lround((mm + 5.0) * 32767.0 / 80.0));
+}
+inline double decodeFeedbackRoll(int16_t raw) {
+    if (raw == invalid_position) throw std::invalid_argument("Invalid feedback roll position");
+    return raw * feedback_roll_limit_deg / 32767.0;
+}
+inline double decodeFeedbackPitch(int16_t raw) {
+    if (raw == invalid_position) throw std::invalid_argument("Invalid feedback pitch position");
+    return raw * 80.0 / 32767.0 - 5.0;
+}
 } // namespace aviator::wheel

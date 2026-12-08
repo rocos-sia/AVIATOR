@@ -51,8 +51,17 @@ void HandLink::stop() {
 }
 void HandLink::allow(bool allowed) {
     std::lock_guard<std::mutex> lock(mutex_);
+    if (allowed && emergency_stopped_) throw MotionCancelled();
     allowed_ = allowed;
     if (!allowed) { control_.revoke(); ++version_; }
+    changed_.notify_all();
+}
+void HandLink::emergencyStop() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    emergency_stopped_ = true;
+    allowed_ = false;
+    control_.emergencyStop();
+    ++version_;
     changed_.notify_all();
 }
 uint64_t HandLink::request(bool close) {
@@ -105,6 +114,43 @@ bool HandLink::wait(uint64_t version, const std::atomic<bool>* cancel) {
         changed_.wait_for(lock, std::chrono::milliseconds(5));
     }
 }
+void HandLink::confirmOpen(const std::atomic<bool>& cancel) {
+    if (!enabled()) throw CodedFault(FaultCode::initialization_failed,
+        "Startup hand opening unavailable: core_hand disabled or invalid configuration");
+    const auto version = request(false);
+    std::unique_lock<std::mutex> lock(mutex_);
+    confirmed_open_version_ = 0;
+    const auto deadline = control_.openDeadline(); // Fixed to this request; invalid feedback cannot extend it.
+    Logger::info("Startup waiting for both hands to open: target_version={}", version);
+    for (;;) {
+        if (cancel || !allowed_) throw MotionCancelled();
+        if (!version || version != version_ || stopping_ || failed_ || control_.failed())
+            throw CodedFault(FaultCode::initialization_failed, "Startup hand opening interrupted: target or hand IO unavailable");
+        const auto now = monotonic_us();
+        const auto blocking = control_.blockingDiagnostic(now);
+        if (!blocking.reason.empty()) throw CodedFault(blocking.code, blocking.reason);
+        const auto diagnostic = control_.openDiagnostic(now);
+        // A late successful sample cannot beat the fixed completion deadline.
+        if (now >= deadline)
+            throw CodedFault(diagnostic.code == FaultCode::unmapped ? FaultCode::initialization_failed : diagnostic.code,
+                "Startup hand opening timeout: " + (diagnostic.reason.empty() ? "confirmation arrived too late" : diagnostic.reason));
+        if (diagnostic.reason.empty()) {
+            confirmed_open_version_ = version;
+            Logger::info("Startup both hands open confirmed: target_version={}", version);
+            return;
+        }
+        changed_.wait_for(lock, std::chrono::milliseconds(5));
+    }
+}
+void HandLink::checkOpen() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!allowed_ || emergency_stopped_) throw MotionCancelled();
+    if (!confirmed_open_version_ || confirmed_open_version_ != version_ || stopping_ || failed_)
+        throw CodedFault(FaultCode::standby_failed, "Startup hand opening confirmation lost before Home");
+    const auto diagnostic = control_.openDiagnostic(monotonic_us());
+    if (!diagnostic.reason.empty())
+        throw CodedFault(diagnostic.code, "Startup hand opening confirmation lost before Home: " + diagnostic.reason);
+}
 void HandLink::fail(const std::string& reason) {
     std::lock_guard<std::mutex> lock(mutex_);
     control_.fail(reason);
@@ -123,6 +169,10 @@ void HandLink::verifyGrasp(uint64_t version, const std::atomic<bool>* cancel) {
             throw std::runtime_error("Grasp verification interrupted: hand target/connection unavailable");
         verification.poll(monotonic_us());
         if (const auto error = verification.failure(); !error.empty()) {
+            if (verification.contactNotConfirmed()) {
+                Logger::warn("{}; requesting release and return to STANDBY", error);
+                throw GraspNotConfirmed(error);
+            }
             Logger::error("{}", error);
             throw std::runtime_error(error); // Propagate to managed task failure, never a hand warning.
         }
@@ -141,9 +191,9 @@ std::string HandLink::messageFault() const {
     std::lock_guard<std::mutex> lock(mutex_);
     return control_.messageFault(monotonic_us());
 }
-std::string HandLink::blockingFault() const {
+FaultDiagnostic HandLink::blockingDiagnostic() const {
     std::lock_guard<std::mutex> lock(mutex_);
-    return control_.blockingFault(monotonic_us());
+    return control_.blockingDiagnostic(monotonic_us());
 }
 HandLink::Status HandLink::status() const {
     std::lock_guard<std::mutex> lock(mutex_);

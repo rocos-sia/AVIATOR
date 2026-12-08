@@ -5,7 +5,12 @@
 详见 [aviator_photoelectric](../nodes/aviator_photoelectric/README.md)。
 
 `system.yaml` / `system-rs422.yaml` 的 `photoelectric_emergency` 默认启用 Managed Core 的 X1 急停联锁。
-启动需先收到新鲜的 1；0、运行中无效或超过 150 ms 的旧样本会锁存急停并请求双臂下使能。
+启动需先收到新鲜的 1；有效 0 立即锁存急停并请求双臂下使能。Core 与手节点共用
+`timeout_ms: 500`：首次有效 1 后，连续 `valid=false` 从首条无效通知起满 500 ms 才锁存；
+期间保留运行许可，不采用无效消息的数值或刷新真实采样时间，有效恢复清零计时。
+无无效通知时，断流或原始样本达到 500 ms 同样锁存；已过期输入不能靠无效通知续期。
+采集节点的 `stale_timeout_ms: 150` 只决定何时报告无效，不直接决定联锁时限。
+`photoelectric.yaml` 的响应超时与失败后重试等待均为100 ms；修改后重启采集节点生效。
 信号恢复不自动上使能；仿真配置显式关闭。`scripts/start_aviator.sh` 在真机模式
 （包括 `--fake-hand`、`--rs422`）自动在 Bus 之后、设备和 Core 之前启动光电节点，
 无需另开终端。`--simulation` 不启动串口采集。可用 `PHOTOELECTRIC_CONFIG` 指定配置文件；
@@ -35,7 +40,7 @@ FK tool 中心到对应抓握目标的距离分别触发闭合，以五次平滑
 - `monitor.yaml`：Monitor 的消息来源、超时、RGB 预览及显示标定。可在网页“配置”页保存并即时应用，详见 [Monitor 说明](../nodes/aviator_monitor/README.md)。
 - `recording.yaml`：Logger 配置 v1。通过 `aviator_logger --config config/recording.yaml` 加载；`camera.mode` 选择 `disabled`、`raw` 或 `compressed`。字段、默认值、校验及 CLI 覆盖规则见 [Logger 说明](../nodes/aviator_logger/README.md)。
 - `camera.yaml`：相机节点的设备选择、彩色采集、深度尺寸与 ChArUco/AprilTag 参数。`detector.type` 每次只选择一种识别模式，当前选择 `charuco`。`visualization.show`、`visualization.print_pose` 默认关闭；可用 `--show --print-pose` 临时开启视频和位姿输出，`print_interval_s` 默认 0.5 秒。传入启用图像的 `--recording-config` 后发送 RGB8；对应 `camera.sources[].record_depth: true` 时才额外采集和记录 Z16。`--camera-id` 必须匹配录制配置。完整命令见 [相机说明](../nodes/camera/README.md)。
-- SocketCAN 手节点配置位于 [`inspire_hand.yaml`](inspire_hand.yaml)；RH56FTP 的速度和力设定在 [`rh56ftp_hand.yaml`](rh56ftp_hand.yaml)，一键启动自动加载，IP/端口仍通过命令行指定，说明见 [`rh56ftp_hand`](../nodes/rh56ftp_hand/README.md)。
+- [`inspire_hand.yaml`](inspire_hand.yaml) 同时保存 SocketCAN 配置和 Core 的 `grasp_verification` 抓握判据：达标手指数 `finger_count`、掌心有效点数 `palm_points`、掌心读数总和 `palm_sum`、掌心峰值 `palm_peak`。系统配置通过 `core_hand.grasp_verification_config` 引用，修改后重启 Core 生效。RH56FTP 的速度和力设定在 [`rh56ftp_hand.yaml`](rh56ftp_hand.yaml)，一键启动自动加载，IP/端口仍通过命令行指定，说明见 [`rh56ftp_hand`](../nodes/rh56ftp_hand/README.md)。
 - 方向盘 AprilTag 标定结果写入 [`steering_wheel_calibration.yaml`](steering_wheel_calibration.yaml)，标定和验证程序见 [`tools/steering_wheel_calibration`](../tools/steering_wheel_calibration/README.md)。
 - `robot.yaml`：机械臂后端、模型与规划参数。`system.yaml`：总线、设备服务与 Core 配置；`core_hand` 控制真实手接入、双手归一化开合目标与反馈时限，当前张开为 `[0,1,1,1,1,1]`、闭合为 `[0.3,0,0,0,0,0]`。MuJoCo 后端不发布真实手命令；见 [Core 使用说明](../nodes/aviator_core/README.md#core-控制真实机械手)。
 

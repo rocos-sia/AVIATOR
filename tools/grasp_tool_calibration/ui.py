@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 import webbrowser
 
 from calibrate import ROOT
+from log_paths import log_root
 from calibration import CalibrationError
 from ui_backend import CalibrationController
 
@@ -33,7 +34,7 @@ def python_default(env, candidate):
 def prepare_log_directory(requested):
     """Keep an explicit path strict; a default path must not require sudo."""
     directory = (requested if requested is not None else
-                 ROOT / "logs/grasp_calibration_ui" / f"{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}")
+                 log_root(ROOT) / "grasp_calibration_ui" / f"{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}")
     directory = Path(directory).expanduser().resolve()
     try:
         directory.mkdir(parents=True, exist_ok=True)
@@ -42,10 +43,15 @@ def prepare_log_directory(requested):
         with tempfile.TemporaryFile(dir=directory):
             pass
     except OSError as exc:
-        if requested is not None:
+        if requested is not None or os.environ.get("AVIATOR_LOG_ROOT"):
             raise CalibrationError(f"无法写入指定日志目录 {directory}：{exc}。"
                                    "请用 --log-dir 指定可写目录，或省略此参数以自动选择。") from exc
-        fallback = Path(tempfile.mkdtemp(prefix="aviator-grasp-calibration-ui-"))
+        state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
+        if not state.is_absolute():
+            state = Path.home() / ".local/state"
+        fallback_root = state / "aviator/logs"
+        fallback_root.mkdir(parents=True, exist_ok=True)
+        fallback = Path(tempfile.mkdtemp(prefix="aviator-grasp-calibration-ui-", dir=fallback_root))
         print(f"默认日志目录不可写：{directory}（{exc}）；已改用 {fallback}", file=sys.stderr, flush=True)
         return fallback
     return directory
@@ -61,9 +67,13 @@ def parse_args(argv=None):
     parser.add_argument("--camera-config", type=Path, default=ROOT / "config/camera.yaml")
     parser.add_argument("--fake-hand", action="store_true", help="真实机械臂搭配独立模拟手节点")
     parser.add_argument("--hand-config", type=Path, default=ROOT / "config/rh56ftp_hand.yaml")
+    parser.add_argument("--photoelectric-config", type=Path,
+                        default=os.environ.get("PHOTOELECTRIC_CONFIG"),
+                        help="光电配置；默认使用 system 配置同目录的 photoelectric.yaml")
     binary_dir = Path(os.environ.get("AVIATOR_BIN", ROOT / "build/bin"))
     parser.add_argument("--session-helper", type=Path, default=binary_dir / "aviator_grasp_tool_session")
     parser.add_argument("--bus-helper", type=Path, default=binary_dir / "aviator_bus")
+    parser.add_argument("--photoelectric-helper", type=Path, default=binary_dir / "aviator_photoelectric")
     conda = Path(os.environ.get("CONDA_ROOT", str(Path.home() / "miniconda3")))
     parser.add_argument("--hand-python", type=Path,
                         default=python_default("HAND_PYTHON", conda / "envs/rh56-pendant/bin/python3"))
@@ -73,9 +83,11 @@ def parse_args(argv=None):
     parser.add_argument("--max-wheel-displacement-span-mm", type=float,
                         help="轮盘位移采样最大值减最小值的上限，mm（默认 3）；确认实物静止后按测量噪声设置")
     parser.add_argument("--log-dir", type=Path,
-                        help="指定日志目录；默认优先使用仓库 logs，无法写入时自动使用临时目录")
+                        help="指定日志目录；默认优先使用仓库 logs，无法写入时使用用户持久化目录；AVIATOR_LOG_ROOT 可统一指定日志根目录")
     parser.add_argument("--lease-timeout", type=float, default=10, help="浏览器失联清理等待秒数（3..60）")
     options = parser.parse_args(argv)
+    if options.photoelectric_config is None:
+        options.photoelectric_config = options.system_config.with_name("photoelectric.yaml")
     span = options.max_wheel_displacement_span_mm
     if span is not None and (not math.isfinite(span) or span <= 0):
         parser.error("max-wheel-displacement-span-mm 必须为有限正数")

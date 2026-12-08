@@ -26,6 +26,7 @@ def main():
     for sock in reservations:
         sock.close()
     config = yaml.safe_load((root / "config/system.yaml").read_text())
+    config["core_hand"]["grasp_verification_config"] = str(root / "config/inspire_hand.yaml")
     config["photoelectric_emergency"] = {"enabled": False}
     config.update(robot="robot.yaml", bus=dict(publish=endpoints[0], subscribe=endpoints[1]),
                   manipulator_service=endpoints[2])
@@ -60,7 +61,7 @@ def main():
                 assert controller.phase not in ("ERROR", "EMERGENCY_STOP"), controller.state
             if predicate():
                 return
-            time.sleep(.01)
+            time.sleep(.005)  # Same acquisition cadence as the sine UI.
         raise AssertionError(f"Timed out: {controller.message}; {controller.status}")
 
     def operation(name, phase):
@@ -83,7 +84,7 @@ def main():
         settings = Settings(amplitude=1., frequency=.5, settle_cycles=1, measure_cycles=2,
                             feedback="wheel_joint_measurement")
         experiment.start(settings, directory / "results")
-        wait(lambda: not experiment.active, timeout=35)
+        wait(lambda: not experiment.active and not experiment.saving, timeout=35)
         assert experiment.metadata['completed'], experiment.message
         assert len(experiment.rows) > 100, len(experiment.rows)
         assert (experiment.directory / 'samples.csv').stat().st_size > 1000
@@ -94,7 +95,7 @@ def main():
         physical = Settings(axis='translation', amplitude=2., frequency=.5,
                             settle_cycles=1, measure_cycles=2, feedback='wheel_measurement')
         experiment.start(physical, directory / 'results')
-        wait(lambda: not experiment.active, timeout=35)
+        wait(lambda: not experiment.active and not experiment.saving, timeout=35)
         assert experiment.metadata['completed'], experiment.message
         assert len(experiment.rows) > 100
         assert all(r['feedback_source'] == 'wheel_measurement' and r['unit'] == 'mm'
@@ -102,6 +103,24 @@ def main():
         assert experiment.result['valid'] or experiment.result['reason']
         print(f"PASS translation physical feedback: {experiment.result}", flush=True)
         wait(lambda: controller.pending is None and controller.phase == 'FOLLOWING')
+        # Run the upper input limit through the real transport and motion chain.
+        # Extra settling avoids treating the start transient as a 6 Hz response.
+        for axis, feedback in (('rotation', 'wheel_joint_measurement'), ('translation', 'wheel_measurement')):
+            high = Settings(axis=axis, amplitude=.2, frequency=6., settle_cycles=20,
+                            measure_cycles=12, feedback=feedback)
+            experiment.start(high, directory / 'results')
+            wait(lambda: not experiment.active and not experiment.saving, timeout=35)
+            assert experiment.metadata['completed'], experiment.message
+            assert len(experiment.rows) > 200, len(experiment.rows)
+            result = experiment.result
+            assert result['sample_rate_hz'] / high.frequency >= 6, result
+            assert result['command_rate_hz'] / high.frequency >= 6, result
+            # The physical plant may attenuate/distort high-frequency targets;
+            # acquisition completion must not override the fit quality guards.
+            assert result['valid'] or result['reason'] in (
+                '激励或反馈幅值过小，无法可靠计算相位', '波形偏离正弦过大，无法可靠计算相位'), result
+            print(f"PASS 6 Hz {axis}: {result}", flush=True)
+            wait(lambda: controller.pending is None and controller.phase == 'FOLLOWING')
         # Stop mid-test preserves partial data and never reports a complete phase.
         experiment.start(settings, directory / "results")
         wait(lambda: len(experiment.rows) > 10)
@@ -112,6 +131,7 @@ def main():
         print("PASS stop, partial CSV and release", flush=True)
     finally:
         controller.close()
+        experiment.close_files()
         # Let Core release/disable while the device and bus are still alive.
         for child in reversed(children):
             if child.poll() is None:

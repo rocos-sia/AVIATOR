@@ -17,6 +17,7 @@ class CollisionChecker;
 // 公共状态：抓取状态 + 轮盘位形
 struct Status {
     std::string motion_error; // 异步 Servo 故障/超时原因；新运动开始时清空
+    FaultCode motion_error_code = FaultCode::none;
     bool open_loop = false; // 真机开环阶段标记，locked 不代表外部机构反馈
     double angle = 0;              // 轮盘转角 (rad)
     double displacement = 0;       // 轮盘推拉位移 (m)
@@ -36,9 +37,16 @@ struct SystemStatus {
     uint64_t generation = 0;
     bool accepts_control = false, brake_requested = false;
     fsm::Snapshot conditions;
+    bool returning_on_fault = false;
+    bool returning_after_grasp_rejection = false;
+    FaultCode current_error_code = FaultCode::none, last_error_code = FaultCode::none;
 };
 // Supplied by a trusted same-host runtime; no simulated defaults in managed mode.
 struct ManagedOptions {
+    // Runtime explicitly opts in. Both callbacks are required for automatic Home.
+    bool auto_home = false;
+    std::function<void(const std::atomic<bool>&)> confirm_startup_hands;
+    std::function<void()> check_startup_hands;
     std::function<fsm::Snapshot()> snapshot;
     std::function<void(bool)> allow_motion;
     std::function<void()> heartbeat;
@@ -47,7 +55,7 @@ struct ManagedOptions {
 };
 
 // Lowercase: direct executor API. Uppercase operations: managed FSM API.
-// Managed Init enables/configures impedance and ends in READY; EnterStandby homes before STANDBY.
+// Managed Init normally ends in READY. With auto_home it confirms both hands and homes to STANDBY.
 // Managed API/queries must be called by the creating thread; Update() runs every ~5 ms.
 // Blocking executor tasks use one worker; it never calls the state machine.
 class Aviator {
@@ -75,7 +83,7 @@ class Aviator {
     // sample_mono_us must come from the validated input, in local monotonic time.
     // POSITION_HOLD adapters supply the validated device-check time, not a fabricated local refresh.
     bool ServoWheel(double angle_rad, double displacement_m, double v, uint64_t sample_mono_us);
-    void EmergencyStop(const std::string& reason); // Internal safety input, not a normal operation.
+    void EmergencyStop(const std::string& reason, FaultCode code = FaultCode::unmapped); // Internal safety input.
     SystemStatus GetSystemStatus() const;
     std::string GetSystemState() const;
 

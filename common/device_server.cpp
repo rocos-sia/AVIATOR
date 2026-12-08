@@ -62,7 +62,7 @@ Json armState(const DeviceState& s, const ArmFeedback& f, const DeviceServerOpti
             a["tcp_pose"] = nullptr;
     }
     b["execution"] = {{"trajectory_id", s.id},  {"tick", s.cursor}, {"target", s.target},
-                      {"stopping", s.stopping}, {"fault", s.fault}, {"error", s.error}};
+                      {"stopping", s.stopping}, {"fault", s.fault}, {"error", s.error}, {"error_code", static_cast<uint16_t>(s.error_code)}};
     b["execution"]["servo_active"] = s.servo_active;
     b["execution"]["servo_stopped"] = s.servo_stopped;
     b["execution"]["servo_input_sample_mono_us"] = s.servo_input_sample;
@@ -134,6 +134,7 @@ void executor(Shared& shared, DataLink& device, const MotionConfig& config, cons
         state.id = state.cursor = 0;
         state.fault = true;
         state.error = "Emergency power-off latched";
+        state.error_code = FaultCode::unmapped;
         if (!emergency_complete && monotonic_us() >= next_emergency_attempt) {
             next_emergency_attempt = monotonic_us() + 100000;
             std::string error;
@@ -391,6 +392,7 @@ void executor(Shared& shared, DataLink& device, const MotionConfig& config, cons
                     device.sendGraspCommand(GraspCommand::ResetFault);
                     state.fault = false;
                     state.error.clear();
+                    state.error_code = FaultCode::none;
                     state.locked = false;
                     have = false;
                 } else
@@ -593,6 +595,7 @@ void executor(Shared& shared, DataLink& device, const MotionConfig& config, cons
             state.impedance_switching = false;
             state.fault = true;
             state.error = e.what();
+            state.error_code = faultCode(e);
             // A software fault that can stop locally holds its final target with
             // power retained. Failed braking/SDK feedback still requires protection.
             try {

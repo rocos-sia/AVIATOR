@@ -80,10 +80,32 @@ class AnalysisTest(unittest.TestCase):
             self.assertFalse(output.exists())
             self.assertIn("--axis translation --amplitude-mm 20", text.getvalue())
             self.assertIn("--fake-hand", text.getvalue())
+            plan = [line.split(":", 1)[0] for line in text.getvalue().splitlines()
+                    if line.startswith(("bus:", "photoelectric:", "manipulator:", "hand:"))]
+            self.assertEqual(plan, ["bus", "photoelectric", "manipulator", "hand"])
             self.assertIn("-100..-60 mm", text.getvalue())
             with patch("sys.argv", argv + ["--simulation"]), patch("launch.require_regular_user"):
                 with self.assertRaisesRegex(ValueError, "不能同时使用"):
                     main()
+
+    def test_simulation_skips_optical_and_invalid_real_optical_fails_before_launch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "run"
+            optical = Path(directory) / "optical.yaml"
+            optical.write_text('publisher_id: wrong\npublish_endpoint: tcp://127.0.0.1:5555\n')
+            argv = ["launch.py", "--dry-run", "--output", str(output),
+                    "--photoelectric-config", str(optical), "--no-fake-hand"]
+            with patch("sys.argv", argv), patch("launch.require_regular_user"), \
+                    patch("launch.subprocess.Popen") as popen:
+                with self.assertRaisesRegex(ValueError, "光电配置"):
+                    main()
+                popen.assert_not_called()
+            text = io.StringIO()
+            with patch("sys.argv", argv + ["--simulation", "--headless"]), \
+                    patch("launch.require_regular_user"), contextlib.redirect_stdout(text):
+                self.assertEqual(main(), 0)
+            self.assertNotIn("photoelectric:", text.getvalue())
+            self.assertFalse(output.exists())
 
     def test_sudo_rejected_before_user_environment_lookup(self):
         with patch("launch.os.geteuid", return_value=0):
@@ -353,6 +375,7 @@ class AnalysisTest(unittest.TestCase):
             self.assertTrue(Path(system["robot"]).is_absolute())
             self.assertFalse(system["xcore_sdk_hand"]["enabled"])
             self.assertEqual(Path(system["rh56ftp_hand"]["config"]), ROOT / "config/rh56ftp_hand.yaml")
+            self.assertEqual(Path(system["core_hand"]["grasp_verification_config"]), ROOT / "config/inspire_hand.yaml")
             for key in ("model", "urdf", "grasp", "posture"):
                 self.assertTrue(Path(robot[key]).is_absolute())
                 robot[key] = expected[key]

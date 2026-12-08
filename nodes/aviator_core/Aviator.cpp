@@ -30,9 +30,9 @@ using Joints = std::array<double, 14>;
 namespace {
 [[noreturn]] void fail(const std::string &message) { throw std::runtime_error(message); }
 
-void require(bool ok, const std::string &message) {
+void require(bool ok, const std::string &message, FaultCode code = FaultCode::unmapped) {
     if (!ok)
-        fail(message);
+        throw CodedFault(code, message);
 }
 
 double smooth(double u) { return u * u * u * (10 + u * (-15 + 6 * u)); }
@@ -300,7 +300,7 @@ class Aviator::Impl {
             homeMotion(true);
             setState("ENABLED");
         } catch (const std::exception& e) {
-            setMotionError(std::string("MoveHome: ") + e.what());
+            setMotionError(std::string("MoveHome: ") + e.what(), faultCode(e));
             stopSafely(); setState("FAULT"); throw;
         } catch (...) { stopSafely(); setState("FAULT"); throw; }
     }
@@ -375,10 +375,10 @@ class Aviator::Impl {
             throw;
         } catch (const std::exception &e) {
             const std::string error = std::string("ApproachHandles [") + phase + "]: " + e.what();
-            setMotionError(error);
+            setMotionError(error, faultCode(e));
             stopSafely();
             setState("FAULT");
-            throw std::runtime_error(error);
+            throw CodedFault(faultCode(e), error);
         } catch (...) {
             stopSafely();
             setState("FAULT");
@@ -438,7 +438,7 @@ class Aviator::Impl {
             dwell(settle_duration_);
             setState("LOCKED");
         } catch (const std::exception &error) {
-            setMotionError(error.what());
+            setMotionError(error.what(), faultCode(error));
             stopSafely();
             setState("FAULT");
             throw;
@@ -523,9 +523,9 @@ class Aviator::Impl {
         } catch (const std::exception& e) {
             const auto error = std::string("ReleaseHandles [") + phase + "]: " + e.what();
             // Publish the original cause before the owner observes FAULT.
-            setMotionError(error);
+            setMotionError(error, faultCode(e));
             stopSafely(); setState("FAULT");
-            throw std::runtime_error(error);
+            throw CodedFault(faultCode(e), error);
         } catch (...) {
             setMotionError(std::string("ReleaseHandles [") + phase + "]: unknown exception");
             stopSafely(); setState("FAULT"); throw;
@@ -642,7 +642,7 @@ class Aviator::Impl {
             setState(previous); // The Managed protection path owns the stop/revoke.
             throw;
         } catch (const std::exception& e) {
-            setMotionError(e.what());
+            setMotionError(e.what(), faultCode(e));
             setState("FAULT");
             throw;
         }
@@ -659,6 +659,7 @@ class Aviator::Impl {
         {
             std::lock_guard<std::mutex> lock(status_mutex_);
             status.motion_error = motion_error_;
+            status.motion_error_code = motion_error_code_;
         }
         status.angle = gs.angle;
         status.displacement = gs.displacement;
@@ -699,11 +700,12 @@ class Aviator::Impl {
                 "Wheel target out of range or speed ratio v not in (0, 1]");
     }
 
-    void setMotionError(const std::string &error) {
+    void setMotionError(const std::string &error, FaultCode code = FaultCode::unmapped) {
         std::lock_guard<std::mutex> lock(status_mutex_);
         if (!error.empty() && motion_error_ != error)
             aviator::Logger::error("Core executor state={} motion failed: {}", state_, error);
         motion_error_ = error;
+        motion_error_code_ = error.empty() ? FaultCode::none : code;
     }
 
     double jointTravelTime(const Joints &from, const Joints &to, double v) const {
@@ -809,11 +811,11 @@ class Aviator::Impl {
             try {
                 runServo();
             } catch (const MotionCancelled& error) {
-                setMotionError(error.what());
+                setMotionError(error.what(), faultCode(error));
                 if (stopSafely()) setMotionError("");
                 else next_state = "FAULT";
             } catch (const std::exception &error) {
-                setMotionError(error.what());
+                setMotionError(error.what(), faultCode(error));
                 // Stop and stale commands hold in the current impedance mode. Other failures latch FAULT.
                 next_state = "FAULT";
                 stopSafely();
@@ -962,7 +964,7 @@ class Aviator::Impl {
             for (int axis = 0; axis < 7; ++axis)
                 initial[axis] = seed[side * 7 + axis];
             require(kinematics_->solveIk(static_cast<Side>(side), initial, targets[side], output),
-                    std::string(side == 0 ? "Left" : "Right") + " arm IK failed");
+                    std::string(side == 0 ? "Left" : "Right") + " arm IK failed", FaultCode::inverse_kinematics_failed);
             for (int axis = 0; axis < 7; ++axis)
                 result[side * 7 + axis] = output[axis];
         }
@@ -1024,9 +1026,9 @@ class Aviator::Impl {
 
         ruckig::Trajectory<14> trajectory;
         const auto result = planner.calculate(input, trajectory);
-        require(result >= 0, "Ruckig joint planning failed: " + std::to_string(int(result)));
+        require(result >= 0, "Ruckig joint planning failed: " + std::to_string(int(result)), FaultCode::trajectory_planning_failed);
         const double duration = trajectory.get_duration();
-        require(std::isfinite(duration) && duration >= 0, "Invalid Ruckig duration");
+        require(std::isfinite(duration) && duration >= 0, "Invalid Ruckig duration", FaultCode::trajectory_planning_failed);
         const auto w = wheel_reference ? *wheel_reference : grasp();
         // 沿实际曲线检查，包括原规划间隔的中点，不能用端点间直线替代。
         const size_t checks = std::max<size_t>(1, std::ceil(duration / (planning_period_ * 0.5)));
@@ -1144,6 +1146,7 @@ class Aviator::Impl {
     std::thread servo_thread_;
     std::atomic<bool> servo_active_{false}, shutdown_{false};
     std::string motion_error_;
+    FaultCode motion_error_code_ = FaultCode::none;
     std::atomic<bool> recovery_pose_known_{false};
     std::atomic<bool> cancel_{false};
     std::atomic<bool> backend_stop_requested_{false};
@@ -1164,6 +1167,9 @@ public:
         : executor_(executor), options_(std::move(options)), owner_(std::this_thread::get_id()) {
         require(options_.snapshot && options_.allow_motion && options_.heartbeat && options_.request_brake,
                 "Managed Aviator requires live evidence, motion gate, heartbeat and brake adapters");
+        require(!options_.auto_home || (options_.confirm_startup_hands && options_.check_startup_hands),
+                "Automatic Home requires confirmed hand opening adapters");
+        startup_home_pending_ = options_.auto_home;
         options_.allow_motion(false);
     }
     ~Managed() {
@@ -1190,7 +1196,13 @@ public:
             // a known clear pose or confirmed retreat start. Interrupted motion stays ERROR.
             if (std::string(machine_.state()) != "ERROR" && machine_.job() != fsm::Job::recover) {
                 s.ready = false;
-                s.fault = executor_.GetStatus().motion_error;
+                const auto diagnostic = executor_.GetStatus();
+                if (s.fault.empty()) {
+                    s.fault = diagnostic.motion_error;
+                    s.fault_code = diagnostic.motion_error_code;
+                    if (s.fault_code == FaultCode::none || s.fault_code == FaultCode::unmapped)
+                        s.fault_code = restoring_default_ ? FaultCode::start_control_failed : machine_.taskFaultCode();
+                }
                 if (s.fault.empty()) s.fault = "Executor entered FAULT without a diagnostic";
             }
         }
@@ -1212,7 +1224,8 @@ public:
         return {machine_.state(), machine_.currentError(), machine_.lastError(), machine_.stateCode(),
                 machine_.generation(), machine_.acceptsControl() && !restoring_default_ && conditions.ready &&
                 conditions.following_authorized && conditions.source_authorized && conditions.input_ready,
-                brake_requested_, conditions};
+                brake_requested_, conditions, machine_.returningOnFault(), machine_.returningAfterGraspRejection(),
+                machine_.currentErrorCode(), machine_.lastErrorCode()};
     }
     void init() {
         owner();
@@ -1220,6 +1233,10 @@ public:
         booted_ = true;
         options_.heartbeat();
         machine_.boot(snapshot(), managedNow());
+        if (options_.auto_home) {
+            Logger::info("Startup automatic Home requested; both hands must be confirmed open first");
+            machine_.request(fsm::Operation::enter_standby, snapshot(), managedNow());
+        }
         effects();
     }
     void update() {
@@ -1236,27 +1253,30 @@ public:
                         input_at_ = 0;
                     }
                 } catch (const MotionCancelled& e) {
-                    if (restore_generation_ == machine_.generation()) machine_.fault(e.what());
+                    if (restore_generation_ == machine_.generation()) machine_.fault(e.what(), faultCode(e, FaultCode::start_control_failed));
                 } catch (const std::exception& e) {
                     if (restore_generation_ == machine_.generation() || machine_.job() == fsm::Job::release)
-                        machine_.fault(e.what());
+                        machine_.fault(e.what(), faultCode(e, FaultCode::start_control_failed));
                 } catch (...) {
                     if (restore_generation_ == machine_.generation() || machine_.job() == fsm::Job::release)
-                        machine_.fault("Default impedance restoration failed");
+                        machine_.fault("Default impedance restoration failed", FaultCode::start_control_failed);
                 }
                 restoring_default_ = false;
             } else {
                 try { worker_.get(); completion_ = active_; }
                 catch (const MotionCancelled& e) { machine_.failed(active_->generation, e.what()); }
+                catch (const GraspNotConfirmed& e) {
+                    machine_.graspRejected(active_->generation, snapshot(), managedNow(), e.what());
+                }
                 catch (const std::exception& e) {
                     // An old task may be superseded by a standby request, but a
                     // genuine failure while it drains must still stop the return.
                     if (active_->generation == machine_.generation() || machine_.job() == fsm::Job::release)
-                        machine_.fault(e.what());
+                        machine_.fault(e.what(), faultCode(e, machine_.taskFaultCode()));
                 }
                 catch (...) {
                     if (active_->generation == machine_.generation() || machine_.job() == fsm::Job::release)
-                        machine_.fault("Unknown executor failure");
+                        machine_.fault("Unknown executor failure", machine_.taskFaultCode());
                 }
                 active_.reset();
             }
@@ -1291,7 +1311,7 @@ public:
                 });
             } catch (const std::exception& e) {
                 restoring_default_ = false;
-                machine_.fault(e.what());
+                machine_.fault(e.what(), faultCode(e, FaultCode::start_control_failed));
             }
         }
         effects();
@@ -1326,11 +1346,11 @@ public:
             }
             return true;
         } catch (const std::exception& e) {
-            machine_.fault(e.what()); effects(); return false;
+            machine_.fault(e.what(), faultCode(e, machine_.taskFaultCode())); effects(); return false;
         }
     }
-    void emergency(const std::string& reason) {
-        owner(); machine_.emergency(reason); effects();
+    void emergency(const std::string& reason, FaultCode code) {
+        owner(); machine_.emergency(reason, code); effects();
     }
 private:
     void report() { if (options_.report) options_.report(status()); }
@@ -1341,7 +1361,7 @@ private:
             executor_.stop();
             brake_requested_ = true;
             try { options_.request_brake(); }
-            catch (const std::exception& e) { machine_.fault(e.what()); }
+            catch (const std::exception& e) { machine_.fault(e.what(), faultCode(e, machine_.taskFaultCode())); }
         }
         if (machine_.takeStop()) {
             cancelled_ = true;
@@ -1363,20 +1383,27 @@ private:
             if (worker_.valid()) { machine_.failed(task->generation, "Executor slot occupied"); protection(); report(); return; }
             active_ = task;
             cancelled_ = false;
+            const bool startup_home = task->job == fsm::Job::home && startup_home_pending_;
+            if (startup_home) startup_home_pending_ = false;
             try {
                 options_.allow_motion(true);
-                worker_ = std::async(std::launch::async, [this, job = task->job] {
+                worker_ = std::async(std::launch::async, [this, job = task->job, startup_home] {
                     const auto check = [&] { if (cancelled_) throw MotionCancelled(); };
                     check();
                     if (job == fsm::Job::initialize) {
                         if (executor_.GetState() == "UNINITIALIZED") executor_.init();
                         check();
                         executor_.enable(); // Rokae prepare/start configures joint impedance and holds current pose.
+                        check();
+                        if (options_.auto_home) options_.confirm_startup_hands(cancelled_);
+                        check();
                     } else if (job == fsm::Job::home) {
                         if (executor_.GetState() == "INITIALIZED" || executor_.GetState() == "DISABLED") {
                             executor_.enable(); check();
                         }
                         executor_.setImpedanceProfile(false, cancelled_); check();
+                        if (startup_home) options_.check_startup_hands();
+                        check();
                         executor_.moveHome();
                     } else if (job == fsm::Job::grasp) {
                         executor_.prepareGrasp(); check();
@@ -1391,7 +1418,7 @@ private:
                     }
                 });
             } catch (const std::exception& e) {
-                active_.reset(); machine_.failed(task->generation, e.what()); protection(); report();
+                active_.reset(); machine_.failed(task->generation, e.what(), faultCode(e)); protection(); report();
             }
         }
     }
@@ -1402,6 +1429,7 @@ private:
     std::future<void> worker_;
     std::optional<fsm::Task> active_, completion_;
     std::atomic<bool> cancelled_{false};
+    bool startup_home_pending_ = false;
     bool booted_ = false, brake_requested_ = false;
     bool restoring_default_ = false;
     uint64_t restore_generation_ = 0, control_ready_at_ = 0;
@@ -1434,7 +1462,7 @@ fsm::Reply Aviator::ResetError() { return managed().request(fsm::Operation::rese
 bool Aviator::ServoWheel(double angle, double displacement, double speed, uint64_t sample) {
     return managed().servo(angle, displacement, speed, sample);
 }
-void Aviator::EmergencyStop(const std::string& reason) { managed().emergency(reason); }
+void Aviator::EmergencyStop(const std::string& reason, FaultCode code) { managed().emergency(reason, code); }
 SystemStatus Aviator::GetSystemStatus() const { return managed().status(); }
 std::string Aviator::GetSystemState() const { return GetSystemStatus().state; }
 void Aviator::init() { requireDirect(); impl_->init(); }

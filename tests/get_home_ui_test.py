@@ -59,6 +59,9 @@ class HomeUiTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory(prefix="aviator-home-ui-test-")
         self.addCleanup(self.temp.cleanup)
         self.directory = Path(self.temp.name)
+        logs = patch.dict(os.environ, {"AVIATOR_LOG_ROOT": str(self.directory / "logs")})
+        logs.start()
+        self.addCleanup(logs.stop)
         self.posture = self.directory / "posture.json"
         self.original = (ROOT / "config/posture.json").read_bytes()
         self.posture.write_bytes(self.original)
@@ -138,7 +141,7 @@ class HomeUiTests(unittest.TestCase):
         tools = resource / "tools/grasp_tool_calibration"
         scripts.mkdir(parents=True)
         tools.mkdir(parents=True)
-        for name in ("get_home.sh", "get_home.py", "get_home_ui.py", "runtime_env.sh"):
+        for name in ("get_home.sh", "get_home.py", "get_home_ui.py", "runtime_env.sh", "log_paths.py"):
             shutil.copy2(ROOT / "scripts" / name, scripts / name)
         shutil.copy2(ROOT / "tools/grasp_tool_calibration/native_session.py", tools)
         (prefix / "release-version.json").write_text("{}")

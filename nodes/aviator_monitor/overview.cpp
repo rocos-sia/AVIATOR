@@ -320,6 +320,8 @@ Json State::overview(std::uint64_t now, const std::string& clock) {
         else
             sg["current"] = {{"state", b["state"]},
                              {"control_source", b["control_source"]},
+                             {"returning_on_fault", at(b, "returning_on_fault") == true},
+                             {"returning_after_grasp_rejection", at(b, "returning_after_grasp_rejection") == true},
                              {"current_error_code", at(b, "current_error_code")},
                              {"last_error_code", at(b, "last_error_code")}};
     }

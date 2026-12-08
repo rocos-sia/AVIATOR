@@ -54,6 +54,12 @@ MotionConfig loadMotionConfig(const std::filesystem::path &path) {
     c.service = y["manipulator_service"].as<std::string>();
     c.config_id = y["config_id"].as<std::string>();
     c.flight_source = y["flight_source"].as<std::string>("JOYSTICK");
+    if (const auto startup = y["startup"]) {
+        require(startup.IsMap(), "startup must be a map");
+        for (const auto& entry : startup)
+            require(entry.first.as<std::string>() == "auto_home", "Unknown startup key");
+        c.auto_home = startup["auto_home"].as<bool>(true);
+    }
     if (const auto p = y["photoelectric_emergency"]) {
         require(p.IsMap(), "photoelectric_emergency must be a map");
         for (const auto& entry : p) {
@@ -64,7 +70,7 @@ MotionConfig loadMotionConfig(const std::filesystem::path &path) {
         c.photoelectric.enabled = p["enabled"].as<bool>();
         c.photoelectric.publisher = p["publisher_id"].as<std::string>("aviator_photoelectric");
         c.photoelectric.channel = p["channel"].as<std::string>("X1");
-        const int timeout = p["timeout_ms"].as<int>(150);
+        const int timeout = p["timeout_ms"].as<int>(500);
         require(timeout >= 50 && timeout <= 5000, "Photoelectric timeout_ms must be 50..5000");
         c.photoelectric.timeout_us = uint64_t(timeout) * 1000;
         require(!c.photoelectric.publisher.empty() && c.photoelectric.publisher.size() <= 128 &&

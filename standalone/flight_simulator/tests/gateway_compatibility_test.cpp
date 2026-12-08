@@ -14,10 +14,15 @@ void check(bool ok, const char* message) {
 
 int main() try {
     check(sim::encode(sim::Downlink{}) == peer::encode(peer::Downlink{}), "neutral target differs");
-    // The gateway still implements the older unknown-fault telemetry semantics.
-    // Test shared wire layout without pretending that default telemetry is compatible.
-    sim::Uplink legacy;
-    check(!sim::decode(peer::encode(peer::Uplink{}), legacy), "legacy unknown fault must be rejected");
+    sim::Uplink startup;
+    check(sim::encode(startup) == peer::encode(peer::Uplink{}), "default unavailable telemetry differs");
+    check(sim::decode(peer::encode(peer::Uplink{}), startup), "gateway startup telemetry rejected");
+    for (int raw = -32767; raw <= 32767; ++raw) {
+        check(sim::decodeRoll(raw) == peer::decodeRoll(raw) &&
+              sim::decodePitch(raw) == peer::decodePitch(raw), "command scaling differs");
+        check(sim::decodeFeedbackRoll(raw) == peer::decodeFeedbackRoll(raw) &&
+              sim::decodeFeedbackPitch(raw) == peer::decodeFeedbackPitch(raw), "feedback scaling differs");
+    }
 
     // Simulator commands must be accepted by the actual gateway and dispatched once.
     for (uint8_t operation : {0x10, 0x20, 0x30, 0x40, 0x50, 0x60}) {
@@ -59,8 +64,7 @@ int main() try {
     feedback.version = 0x0201;
     feedback.checksum = 0xabcd;
     for (unsigned state = 0; state < 256; ++state) {
-        if (state != 0xfe)
-            check(std::string(sim::stateName(state)) == peer::stateName(state), "shared state label differs");
+        check(std::string(sim::stateName(state)) == peer::stateName(state), "shared state label differs");
         feedback.state = uint8_t(state);
         feedback.fault = state == 0xfe ? 0 : 8201;
         feedback.severity = state == 0xfe ? 0 : 0x30;
@@ -73,8 +77,9 @@ int main() try {
             check(sim::encode(decoded) == wire, "uplink fields differ");
     }
 
-    // Exactly six additions are intentional; all previous business codes remain valid.
-    const auto added = [](unsigned code) { return (code >= 7202 && code <= 7206) || code == 8212; };
+    // The gateway now emits 8212 for unmapped Core diagnostics. The five Core
+    // transport alarms remain simulator-only until the rest of ICD 1127 is adapted.
+    const auto added = [](unsigned code) { return code >= 7202 && code <= 7206; };
     for (unsigned code = 0; code <= 0xffff; ++code)
         check(sim::knownFault(code) == (peer::knownFault(code) || added(code)), "unexpected dictionary difference");
     for (uint16_t code : {7202, 7203, 7204, 7205, 7206, 8212}) {
@@ -84,13 +89,46 @@ int main() try {
         check(sim::decode(wire, decoded) && sim::encode(decoded) == wire, "new alarm wire layout differs");
     }
 
-    // Compare unchanged fields, including every reserved byte. Status/fault rules
-    // deliberately differ and are covered above and by independent 1127 vectors.
+    // Failed grasp -> recovery -> standby: an unmapped historical diagnostic
+    // must not leave the UI stuck on the last accepted GRASPING frame.
+    sim::Parser parser(true);
+    for (uint8_t state : {0x13, 0x10, 0x14, 0x05}) {
+        feedback.state = state;
+        feedback.operation = state == 0x13 ? 0x20 : 0x60;
+        feedback.fault = state == 0x10 ? 8212 : 0;
+        feedback.last_fault = state == 0x13 ? 0 : 8212;
+        feedback.severity = feedback.fault ? 0x30 : 0;
+        const auto wire = peer::encode(feedback);
+        const auto frames = parser.feed(wire.data(), wire.size());
+        sim::Uplink decoded;
+        check(frames.size() == 1 && sim::decode(frames.front(), decoded), "recovery feedback rejected");
+        check(decoded.state == state && decoded.last_fault == feedback.last_fault &&
+                  decoded.operation == feedback.operation, "recovery feedback remained stale");
+    }
+    check(parser.rejected == 0, "valid diagnostic frames counted as bad bytes");
+
+    // Exhaust all diagnostic values independently against the actual gateway.
+    for (bool history : {false, true}) {
+        for (unsigned code = 0; code <= 0xffff; ++code) {
+            feedback.state = peer::unknown_state;
+            feedback.fault = history ? 0 : code;
+            feedback.last_fault = history ? code : 0;
+            feedback.severity = peer::unknown;
+            const auto wire = peer::encode(feedback);
+            sim::Uplink decoded;
+            peer::Uplink peer_decoded;
+            check(sim::decode(wire, decoded) == (peer::decode(wire, peer_decoded) || added(code)),
+                  "diagnostic acceptance differs");
+        }
+    }
+
+    // Compare field validation, including state, severity and every reserved byte.
     feedback.state = 7; feedback.fault = feedback.last_fault = 0; feedback.severity = 0;
     for (bool uplink : {false, true}) {
         const auto baseline = uplink ? peer::encode(feedback) : sim::encode(sim::Downlink{});
         for (size_t offset = 2; offset < baseline.size() - 1; ++offset) {
-            if (uplink && (offset == 10 || (offset >= 17 && offset <= 21))) continue;
+            // All states/grades and sentinels must match; only 7202..7206 are extensions.
+            if (uplink && offset >= 17 && offset <= 20) continue;
             for (unsigned value = 0; value < 256; ++value) {
                 auto wire = baseline;
                 wire[offset] = uint8_t(value);
@@ -109,7 +147,7 @@ int main() try {
             }
         }
     }
-    std::cout << "PASS: shared gateway layout/commands; ICD 1127 dictionary additions and legacy telemetry rejection\n";
+    std::cout << "PASS: current gateway layout/commands/feedback scaling/unknown telemetry and dictionary extensions\n";
     return 0;
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';

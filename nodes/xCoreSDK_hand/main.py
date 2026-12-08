@@ -66,6 +66,7 @@ def main(argv=None):
         default('--endpoint', root['bus']['subscribe'])
         default('--state-endpoint', root['bus']['publish'])
         default('--publisher-id', root.get('core_hand', {}).get('publisher_id', 'rh56ftp_hand'))
+        default('--photoelectric-system-config', known.system_config)
     fake = known.fake_hand or section.get('fake_hand', False)
     if fake:
         from fake_rh56ftp_hand import FakeHandLink

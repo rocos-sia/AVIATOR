@@ -1,0 +1,52 @@
+approach_speed: 0.8
+collision_check_enabled: false
+final_approach_duration: 3.0
+grasp: /home/sia/Documents/GitHub/AVIATOR/config/grasp.json
+grasp_wheel:
+  source: wheel_initial
+home_position_tolerance: 0.15
+home_speed: 0.8
+impedance_hold_duration: 0.5
+joint_acceleration: 1.5
+joint_jerk: 2.0
+joint_speed: 2.9
+model: /home/sia/Documents/GitHub/AVIATOR/models/mjcf/aviator.xml
+planning_period: 0.05
+posture: /home/sia/Documents/GitHub/AVIATOR/config/posture.json
+rokae:
+  following_joint_stiffness:
+  - 500
+  - 500
+  - 500
+  - 500
+  - 200
+  - 200
+  - 200
+  grasp_mode: open_loop
+  joint_stiffness:
+  - 500
+  - 500
+  - 500
+  - 500
+  - 200
+  - 200
+  - 200
+  left_ip: 192.168.1.160
+  left_local_ip: 192.168.1.100
+  right_ip: 192.168.2.160
+  right_local_ip: 192.168.2.100
+servo_period: 0.01
+servo_timeout: 0.25
+settle_duration: 0.2
+stop_acceleration: 4.0
+urdf: /home/sia/Documents/GitHub/AVIATOR/models/urdf/aviator.urdf
+viewer: false
+wheel_angular_acceleration: 30.0
+wheel_angular_jerk: 300.0
+wheel_angular_speed: 3.0
+wheel_initial:
+  angle: 0.0
+  displacement: -0.08
+wheel_linear_acceleration: 20.0
+wheel_linear_jerk: 200.0
+wheel_linear_speed: 2.5

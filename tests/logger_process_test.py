@@ -1,5 +1,6 @@
 """Process lifecycle and storage failures; no third-party Python dependencies."""
 import pathlib
+import os
 import resource
 import selectors
 import signal
@@ -46,6 +47,28 @@ with tempfile.TemporaryDirectory(prefix="aviator-logger-process-") as root:
             assert output.is_file()
             assert not pathlib.Path(str(output) + ".partial").exists()
             assert b"recorded 0 messages" in data
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+
+    # Default output must follow persistent storage, including recording overrides.
+    for override in (False, True):
+        env = dict(os.environ, AVIATOR_LOG_ROOT=str(root / 'persistent logs'))
+        env.pop('AVIATOR_RECORDING_DIR', None)
+        expected = root / 'persistent logs'
+        if override:
+            expected = root / 'recordings'
+            env['AVIATOR_RECORDING_DIR'] = str(expected)
+        process = subprocess.Popen([executable], env=env,
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        try:
+            ready(process)
+            process.send_signal(signal.SIGTERM)
+            data, _ = process.communicate(timeout=5)
+            assert process.returncode == 0, data
+            assert len(list(expected.glob('*.mcap'))) == 1
+            assert not list(expected.glob('*.partial'))
         finally:
             if process.poll() is None:
                 process.kill()

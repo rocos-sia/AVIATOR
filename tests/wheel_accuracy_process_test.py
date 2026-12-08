@@ -39,6 +39,7 @@ def main():
     for sock in reservations:
         sock.close()
     config = yaml.safe_load((root / "config/system.yaml").read_text())
+    config["core_hand"]["grasp_verification_config"] = str(root / "config/inspire_hand.yaml")
     config["photoelectric_emergency"] = {"enabled": False}
     config.update(robot="robot.yaml", bus=dict(publish=endpoints[0], subscribe=endpoints[1]),
                   manipulator_service=endpoints[2])

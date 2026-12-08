@@ -1,0 +1,30 @@
+[
+  {
+    "frequency_hz": 0.5,
+    "amplitude_deg": 3.0,
+    "result": {
+      "valid": true,
+      "completed": true,
+      "phase_convention": "positive lag; principal interval [-180,180)",
+      "feedback": "wheel_joint_measurement",
+      "unit": "deg",
+      "samples": 290,
+      "sample_rate_hz": 48.34392773502843,
+      "samples_per_cycle": 96.68785547005686,
+      "command_rate_hz": 49.97352731252498,
+      "command_samples_per_cycle": 99.94705462504996,
+      "input_amplitude": 2.9994764181546474,
+      "output_amplitude": 2.669991737069568,
+      "input_residual_rms": 0.03945220518584923,
+      "residual_rms": 0.019952849346702852,
+      "reason": "",
+      "phase_lag_deg": 38.62252348203331,
+      "delay_ms": 214.56957490018505,
+      "gain": 0.8901526016037871
+    },
+    "reference_amplitude": 3.009207649134178,
+    "reference_over_command": 1.0032443098804282,
+    "feedback_over_reference": 0.887274009767252,
+    "csv": "/home/sia/Documents/GitHub/AVIATOR/output/wheel_sine_diagnostics/20261203_low_frequency/wrist_200/results/20261203_093424_249629/samples.csv"
+  }
+]

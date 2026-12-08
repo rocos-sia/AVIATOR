@@ -3,6 +3,10 @@ from dataclasses import dataclass
 from pathlib import Path
 import json
 import os
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+from log_paths import log_root, new_log_directory
 
 
 @dataclass(frozen=True)

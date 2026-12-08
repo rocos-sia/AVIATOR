@@ -1,4 +1,5 @@
 #include "ServoPlanner.hpp"
+#include "aviator/FaultCode.hpp"
 #include "Logger.hpp"
 #include <algorithm>
 #include <cmath>
@@ -6,9 +7,9 @@
 
 namespace aviator {
 namespace {
-void require(bool ok, const std::string& message) {
+void require(bool ok, const std::string& message, FaultCode code = FaultCode::unmapped) {
     if (!ok)
-        throw std::runtime_error(message);
+        throw CodedFault(code, message);
 }
 } // namespace
 ServoPlanner::ServoPlanner(Kinematics& kinematics, Target target, Check check,
@@ -97,7 +98,7 @@ JointFrame ServoPlanner::endpoint(const std::array<double, 2>& p, const std::arr
             }
             require(kinematics_.jointDerivatives(arm, q, error, Eigen::Matrix<double, 6, 1>::Zero(),
                                                  dq, ddq),
-                    "Servo differential IK singular");
+                    "Servo differential IK singular", FaultCode::inverse_kinematics_failed);
             double scale = 1;
             if (takeover) {
                 double largest = 0;
@@ -107,7 +108,7 @@ JointFrame ServoPlanner::endpoint(const std::array<double, 2>& p, const std::arr
             for (int j = 0; j < 7; ++j)
                 q[j] += scale * dq[j];
         }
-        require(solved, "Servo local IK failed to converge");
+        require(solved, "Servo local IK failed to converge", FaultCode::inverse_kinematics_failed);
         // Flange velocity = angular velocity cross radius + axial translation.
         const Eigen::Vector3d radial = desired.translation() - center_;
         Eigen::Matrix<double, 6, 1> twist, accel;
@@ -117,7 +118,7 @@ JointFrame ServoPlanner::endpoint(const std::array<double, 2>& p, const std::arr
                           axis_.cross(axis_.cross(radial)) * v[0] * v[0] + axis_ * a[1];
         accel.tail<3>() = axis_ * a[0];
         require(kinematics_.jointDerivatives(arm, q, twist, accel, dq, ddq),
-                "Servo differential IK singular");
+                "Servo differential IK singular", FaultCode::inverse_kinematics_failed);
         for (int j = 0; j < 7; ++j) {
             int i = side * 7 + j;
             frame.q[i] = q[j];
@@ -152,7 +153,7 @@ std::vector<JointFrame> ServoPlanner::advance(double angle, double displacement,
                          *retry.minimum_duration, retry.to_string());
     }
     if (result < 0)
-        throw std::runtime_error("Servo Ruckig failed: " + std::to_string(int(result)) +
+        throw CodedFault(FaultCode::trajectory_planning_failed, "Servo Ruckig failed: " + std::to_string(int(result)) +
                                  " period=" + std::to_string(period_) +
                                  " stop=" + std::to_string(stop) + " input:" + input_.to_string());
     std::array<double, 2> p{}, v{}, a{};
@@ -250,7 +251,7 @@ std::vector<JointFrame> ServoPlanner::align(double angle, double displacement, d
                          *retry.minimum_duration);
     }
     if (result < 0)
-        throw std::runtime_error("Servo takeover Ruckig failed: " + std::to_string(int(result)) +
+        throw CodedFault(FaultCode::trajectory_planning_failed, "Servo takeover Ruckig failed: " + std::to_string(int(result)) +
                                  " input:" + alignment_input_.to_string());
     const size_t ticks = std::llround(period_ / .001);
     std::vector<JointFrame> frames;

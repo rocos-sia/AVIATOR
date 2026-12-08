@@ -6,8 +6,9 @@ Do not apply the pendant heatmap's historical stride to these values.
 import threading
 import time
 
+# Grasp admission uses the palm and these three fingers only.
 ZONES = (("palm", 4900, 112), ("index", 4110, 185),
-         ("middle", 3740, 185), ("ring", 3370, 185), ("little", 3000, 185))
+         ("middle", 3740, 185), ("ring", 3370, 185))
 POINT_THRESHOLD = 100
 
 

@@ -1,0 +1,2 @@
+Dec 03 16:25:51 rocos-controller kernel: igc 0000:aa:00.0 enp170s0: NIC Link is Down
+Dec 03 16:26:03 rocos-controller kernel: igc 0000:aa:00.0 enp170s0: NIC Link is Up 1000 Mbps Full Duplex, Flow Control: RX/TX

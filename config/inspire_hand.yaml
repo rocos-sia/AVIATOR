@@ -1,10 +1,24 @@
-# Inspire 灵巧手（因时手）SocketCAN 节点配置
+# Inspire 灵巧手（因时手）配置：Core 抓握验证 + SocketCAN 节点
 #
 # 两只手各占一条 CAN 总线：
 #   右手 -> can.right_interface，左手 -> can.left_interface
 # 六指顺序（所有 6 元素数组统一使用）:
 #   [拇指旋转, 拇指, 食指, 中指, 无名指, 小指]
 # 数值 0-1000：1000 = 张开/伸直，0 = 闭合。
+
+# Core 读取本段，适用于 Modbus / SDK RS485 真实手；左右手使用相同阈值。
+# system*.yaml 的 core_hand.grasp_verification_config 引用本文件。
+# 修改后重启 Core 生效；读数为原始触觉刻度，不是牛顿。
+grasp_verification:
+  finger_count: 2       # 达标手指数下限（2～3）；只统计食指、中指、无名指
+  palm_points: 20       # 掌心有效点数下限（0～112）；有效点读数 >=100；0 跳过此项
+  palm_sum: 10000       # 掌心 112 点读数总和下限（0～458640）；0 跳过此项
+  palm_peak: 500        # 掌心峰值下限（0～4095）；0 跳过此项
+  finger_points: 8      # 单指达标：至少此数量的点读数 >=100
+  finger_sum: 2000      # 单指达标：读数总和至少为此值
+  timeout_ms: 3000      # 本轮验证总期限
+  stable_ms: 600        # 双手同时达标的连续时长
+  freshness_ms: 500     # 采样时效上限
 
 can:
   right_interface: can0            # 右手总线（SocketCAN 接口名）

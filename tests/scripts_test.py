@@ -41,6 +41,41 @@ class ScriptsTests(unittest.TestCase):
                 if path.name == 'runtime_env.sh': continue
                 self.run_script(path.name,'--help')
                 self.run_script(path.name,'--this-option-does-not-exist',ok=False)
+    def test_logs_persist_outside_temporary_storage_and_do_not_overwrite(self):
+        persistent = self.directory / 'persistent logs'
+        transient = self.directory / 'tmp'
+        transient.mkdir()
+        env = {'AVIATOR_LOG_ROOT': str(persistent), 'TMPDIR': str(transient)}
+        first = Path(self.run_script('log_paths.py', '--new', 'aviator-start.', env=env).strip())
+        (first / 'core.log').write_text('first run')
+        shutil.rmtree(transient)
+        second = Path(self.run_script('log_paths.py', '--new', 'aviator-start.', env=env).strip())
+        self.assertEqual(first.parent, persistent)
+        self.assertEqual(second.parent, persistent)
+        self.assertNotEqual(first, second)
+        self.assertEqual((first / 'core.log').read_text(), 'first run')
+        # Explicit invalid storage must fail, never silently fall back to /tmp.
+        blocked = self.directory / 'not-a-directory'
+        blocked.write_text('keep')
+        self.run_script('log_paths.py', '--new', 'aviator-start.', ok=False,
+                        env={'AVIATOR_LOG_ROOT': str(blocked)})
+        self.run_script('log_paths.py', ok=False, env={'AVIATOR_LOG_ROOT': 'relative'})
+
+    def test_installed_log_default_follows_persistent_link(self):
+        resource = self.directory / 'install/share/aviator'
+        scripts = resource / 'scripts'
+        scripts.mkdir(parents=True)
+        persistent = self.directory / 'aviator-data/logs'
+        persistent.mkdir(parents=True)
+        (resource / 'logs').symlink_to(persistent)
+        helper = scripts / 'log_paths.py'
+        shutil.copy2(SCRIPTS / 'log_paths.py', helper)
+        env = dict(os.environ)
+        env.pop('AVIATOR_LOG_ROOT', None)
+        output = subprocess.check_output([sys.executable, str(helper), '--new', 'aviator-home-ui-'],
+                                         env=env, text=True)
+        self.assertEqual(Path(output.strip()).parent, persistent)
+
     def test_control_launch_matrix(self):
         for name in ('start_aviator.sh','start_camera_servo.sh'):
             for options in ([],['--fake-hand'],['--logger'],['--fake-hand','--logger']):
@@ -54,7 +89,7 @@ class ScriptsTests(unittest.TestCase):
                 self.assertNotIn('rh56ftp_node.py',text)
                 self.assertNotIn('fake_rh56ftp_hand.py',text)
                 self.assertEqual('--fake-hand' in text,'--fake-hand' in options)
-                if name == 'start_aviator.sh':
+                if name in ('start_aviator.sh', 'start_camera_servo.sh'):
                     order = re.findall(r'^启动 ([^:]+):', text, re.M)
                     self.assertLess(order.index('bus'), order.index('photoelectric'))
                     self.assertLess(order.index('photoelectric'), order.index('manipulator'))
@@ -288,8 +323,11 @@ while True:
             env={'PATH': str(mock) + ':' + os.environ['PATH'], 'AVIATOR_BIN': str(mock),
                  'MONITOR_BIN': str(mock / 'aviator_monitor'), 'UI_PYTHON': str(mock / 'ui-python'),
                  'START_DELAY': '0', 'DEVICE_READY_TIMEOUT': '2', 'TEST_EVENTS': str(events),
-                 'XDG_RUNTIME_DIR': str(self.directory), 'TMPDIR': str(self.directory)})
+                 'XDG_RUNTIME_DIR': str(self.directory), 'TMPDIR': str(self.directory), 'AVIATOR_LOG_ROOT': str(self.directory / 'logs')})
         self.assertIn('测试窗口已关闭', output)
+        directory = Path(re.search(r'^日志目录: (.+)$', output, re.M).group(1))
+        self.assertEqual(directory.parent, self.directory / 'logs')
+        self.assertTrue((directory / 'core.log').is_file())
         rows = events.read_text().splitlines()
         self.assertLess(rows.index('aviator_core_managed:stop'), rows.index('simulation:stop'))
         self.assertLess(rows.index('aviator_core_managed:stop'), rows.index('aviator_bus:stop'))
@@ -323,7 +361,7 @@ while True:
         env={'PATH':str(mock)+':'+os.environ['PATH'],'AVIATOR_BIN':str(mock),
              'MONITOR_BIN':str(mock/'aviator_monitor'),'START_DELAY':'0',
              'DEVICE_READY_TIMEOUT':'2','TEST_EVENTS':str(events),
-             'TMPDIR':str(self.directory),'XDG_RUNTIME_DIR':str(self.directory)}
+             'TMPDIR':str(self.directory), 'AVIATOR_LOG_ROOT':str(self.directory / 'logs'),'XDG_RUNTIME_DIR':str(self.directory)}
         for mode in ('ready','hang','exit'):
             with self.subTest(mode=mode):
                 events.write_text('')
@@ -390,7 +428,7 @@ while True:
         (mock/'sudo').chmod(0o755)
         env = {**os.environ, 'PATH':str(mock)+':'+os.environ['PATH'], 'AVIATOR_BIN':str(mock),
                'CAMERA_PYTHON':str(mock/'camera-python'), 'HAND_PYTHON':str(mock/'hand-python'), 'START_DELAY':'.1',
-               'TEST_EVENTS':str(events), 'TMPDIR':str(self.directory), 'XDG_RUNTIME_DIR':str(self.directory)}
+               'TEST_EVENTS':str(events), 'TMPDIR':str(self.directory), 'AVIATOR_LOG_ROOT':str(self.directory / 'logs'), 'XDG_RUNTIME_DIR':str(self.directory)}
         # START_DELAY deliberately uses the accepted decimal spelling.
         env['START_DELAY']='0.1'
         # Missing/invalid optical configuration must fail before starting any node.

@@ -24,6 +24,11 @@ enum class GraspResult { Ok, NotAligned, NotEnabled, Fault };
 struct MotionCancelled : std::runtime_error {
     MotionCancelled() : std::runtime_error("Core motion authorization revoked") {}
 };
+// Fresh, healthy hand evidence did not confirm contact within the grasp window.
+// Distinct from transport, sensor, acknowledgement and actuator failures.
+struct GraspNotConfirmed : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
 
 // 抓取状态
 struct GraspState {

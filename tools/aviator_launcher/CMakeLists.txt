@@ -10,3 +10,6 @@ install(FILES main.py app.py window.py tray.py options.py paths.py settings.py r
 install(DIRECTORY assets/ DESTINATION ${CMAKE_INSTALL_DATADIR}/aviator/tools/aviator_launcher/assets)
 install(FILES assets/aviator-launcher.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/org.aviator.Launcher.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/log_paths.py"
+  DESTINATION ${CMAKE_INSTALL_DATADIR}/aviator/scripts)

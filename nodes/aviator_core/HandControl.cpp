@@ -1,4 +1,5 @@
 #include "HandControl.hpp"
+#include "Logger.hpp"
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -11,15 +12,34 @@ void HandControl::configure(const std::filesystem::path& path) {
     event_delivery_ = root["xcore_sdk_hand"] && root["xcore_sdk_hand"]["enabled"].as<bool>(true);
     enabled_ = node && node["enabled"].as<bool>(false);
     if (!enabled_) return;
-    grasp_verification_.configure(node["grasp_verification"]);
+    if (node["grasp_verification_config"]) {
+        if (node["grasp_verification"])
+            throw std::runtime_error("Use only core_hand.grasp_verification_config; remove inline grasp_verification");
+        const auto name = node["grasp_verification_config"].as<std::string>();
+        if (name.empty()) throw std::runtime_error("Empty core_hand.grasp_verification_config");
+        const auto file = (path.parent_path() / name).lexically_normal();
+        const auto settings = YAML::LoadFile(file.string())["grasp_verification"];
+        if (!settings || !settings.IsMap())
+            throw std::runtime_error(file.string() + ": missing grasp_verification map");
+        for (const char* key : {"finger_count", "palm_points", "palm_sum", "palm_peak"})
+            if (!settings[key]) throw std::runtime_error(file.string() + ": missing grasp_verification." + key);
+        grasp_verification_.configure(settings);
+        Logger::info("Core grasp verification config={} thresholds={}", file.string(),
+                     grasp_verification_.status().at("thresholds").dump());
+    } else {
+        // Compatibility for older system files; deployed profiles migrate to the external file.
+        grasp_verification_.configure(node["grasp_verification"]);
+    }
     publisher_ = node["publisher_id"].as<std::string>("inspire_hand");
     const int timeout = node["completion_timeout_ms"].as<int>(5000);
     const int feedback = node["feedback_timeout_ms"].as<int>(500);
     const int recovery = node["recovery_timeout_ms"].as<int>(3000);
     tolerance_ = node["open_tolerance"].as<double>(.03);
+    startup_open_tolerance_ = node["startup_open_tolerance"].as<double>(.5);
     if (publisher_.empty() || timeout < 500 || timeout > 30000 || feedback < 200 || feedback > 1000 ||
         recovery < 1000 || recovery > 60000 ||
-        !std::isfinite(tolerance_) || tolerance_ <= 0 || tolerance_ > 1.1)
+        !std::isfinite(tolerance_) || tolerance_ <= 0 || tolerance_ > 1.1 ||
+        !std::isfinite(startup_open_tolerance_) || startup_open_tolerance_ < 0 || startup_open_tolerance_ > 1.0)
         throw std::runtime_error("Invalid core_hand timing/publisher/open_tolerance");
     timeout_ = uint64_t(timeout) * 1000;
     feedback_timeout_ = uint64_t(feedback) * 1000;
@@ -62,6 +82,7 @@ void HandControl::request(bool close, uint64_t now) {
     accepted_at_ = 0;
     progress_at_ = progress_sequence_ = 0;
     acknowledged_ = false;
+    opening_ack_ = false;
     error_.clear();
 }
 void HandControl::beginApproach(uint64_t now) {
@@ -107,6 +128,11 @@ void HandControl::revoke() {
     }
     active_ = false; // Protective revocation is not itself a new device fault.
 }
+void HandControl::emergencyStop() {
+    emergency_stopped_ = true;
+    revoke();
+    revoking_ = false;
+}
 void HandControl::fail(const std::string& reason) {
     revoke();
     error_ = reason;
@@ -127,13 +153,13 @@ std::string HandControl::messageFault(uint64_t now) const {
         return "hand.state message timeout (>1000 ms): publisher=" + publisher_;
     return {};
 }
-std::string HandControl::blockingFault(uint64_t now) const {
-    if (auto error = messageFault(now); !error.empty()) return error;
+FaultDiagnostic HandControl::blockingDiagnostic(uint64_t now) const {
+    if (auto error = messageFault(now); !error.empty()) return {error, FaultCode::bus_communication};
     if (!enabled_ || !monitor_started_) return {};
     for (int side = 0; side < 2; ++side) {
         if (clear_failed_[side])
-            return std::string("Hand unavailable: ") + (side ? "right" : "left") +
-                " device error clear failed after 3 attempts";
+            return {std::string("Hand unavailable: ") + (side ? "right" : "left") +
+                " device error clear failed after 3 attempts", health_codes_[side]};
         auto since = unhealthy_since_[side];
         // A fresh envelope must not keep old physical measurements alive.
         if (!since) {
@@ -142,9 +168,11 @@ std::string HandControl::blockingFault(uint64_t now) const {
             since = healthy_sample_[side] ? healthy_sample_[side] + feedback_timeout_ : monitor_started_;
         }
         if (now >= since && now - since >= recovery_timeout_)
-            return std::string("Hand unavailable: ") + (side ? "right" : "left") +
+            return {std::string("Hand unavailable: ") + (side ? "right" : "left") +
                 " recovery timeout (" + std::to_string(recovery_timeout_ / 1000) + " ms): " +
-                (health_reason_[side].empty() ? "no fresh valid feedback" : health_reason_[side]);
+                (health_reason_[side].empty() ? "no fresh valid feedback" : health_reason_[side]),
+                health_reason_[side].empty() ? (side ? FaultCode::right_hand_feedback_timeout : FaultCode::left_hand_feedback_timeout)
+                                            : health_codes_[side]};
     }
     return {};
 }
@@ -174,6 +202,7 @@ void HandControl::receive(const Message& m, uint64_t now, const std::string& cor
         bool timely = true;
         std::array<uint64_t, 2> healthy_samples{};
         std::array<std::string, 2> reasons{};
+        std::array<FaultCode, 2> codes{FaultCode::unmapped, FaultCode::unmapped};
         std::array<bool, 2> clear_failed{};
         int index = 0;
         for (const char* side : {"left", "right"}) {
@@ -213,10 +242,30 @@ void HandControl::receive(const Message& m, uint64_t now, const std::string& cor
                 reason = "device status=" + status;
             else if (hand.value("error_code", 0) != 0)
                 reason = "device error_code=" + hand.at("error_code").dump();
+            // Use device fields, not the prose above, to identify a confirmed
+            // offline hand or missing feedback. Vendor error bits remain unmapped.
+            if (status == "OFFLINE")
+                codes[index] = index ? FaultCode::right_hand_offline : FaultCode::left_hand_offline;
+            else if (status != "ERROR" && hand.value("error_code", 0) == 0 &&
+                     (!side_valid || !hand.value("feedback_available", true) ||
+                      !sample || sample > now || now - sample >= feedback_timeout_ || status == "STALE"))
+                codes[index] = index ? FaultCode::right_hand_feedback_timeout : FaultCode::left_hand_feedback_timeout;
             if (hand.contains("error_codes")) {
-                const auto codes = hand.at("error_codes").get<std::vector<int>>();
-                if (std::any_of(codes.begin(), codes.end(), [](int code) { return code != 0; }))
+                const auto vendor_codes = hand.at("error_codes").get<std::vector<int>>();
+                if (std::any_of(vendor_codes.begin(), vendor_codes.end(), [](int code) { return code != 0; })) {
                     reason = "device error_codes=" + hand.at("error_codes").dump();
+                    codes[index] = FaultCode::unmapped;
+                    // RH56FTP register bits, also decoded by rh56ftp_node.py:
+                    // 1=stall, 2=overtemperature, 4=overcurrent. Require all six
+                    // channels and no unknown/motor/internal-communication bits.
+                    // The scalar error_code is a maximum, not a bitwise aggregate.
+                    int bits = 0;
+                    for (int value : vendor_codes) bits |= value;
+                    if (vendor_codes.size() == 6 && bits > 0 && (bits & ~7) == 0) {
+                        if (bits & 2) codes[index] = index ? FaultCode::right_hand_overtemperature : FaultCode::left_hand_overtemperature;
+                        else if (bits & 5) codes[index] = index ? FaultCode::right_hand_overcurrent : FaultCode::left_hand_overcurrent;
+                    }
+                }
             }
             if (clearing) reason = "device error clearing in progress";
             if (clear_failed[index]) reason = "device error clear failed after 3 attempts";
@@ -237,6 +286,8 @@ void HandControl::receive(const Message& m, uint64_t now, const std::string& cor
         for (int side = 0; side < 2; ++side) {
             // Do not let a malformed/older or still-unhealthy report erase a
             // terminal result; require new healthy measurements to recover.
+            const bool retain_clear_cause = (clear_failed_[side] || clear_failed[side]) && !healthy_samples[side] &&
+                                           codes[side] == FaultCode::unmapped;
             clear_failed_[side] = clear_failed[side] || (clear_failed_[side] && !healthy_samples[side]);
             if (healthy_samples[side]) {
                 healthy_sample_[side] = healthy_samples[side];
@@ -246,6 +297,7 @@ void HandControl::receive(const Message& m, uint64_t now, const std::string& cor
                 unhealthy_since_[side] = expired ? std::min(now, expired) : now;
             }
             health_reason_[side] = reasons[side];
+            if (!retain_clear_cause) health_codes_[side] = codes[side];
         }
         // Give recovered measurements a full completion window without changing
         // the original target/ACK identity or replay checks.
@@ -261,6 +313,10 @@ void HandControl::receive(const Message& m, uint64_t now, const std::string& cor
             ack.value("session_id", "") == core_session && ack.value("control_epoch", "") == epoch_ &&
             ack.value("action_id", "") == action_id_ && seq >= delivery_first_ &&
             seq <= command_sequence_;
+        opening_ack_ = !readonly && accepted && !ack.is_null() && publisher == "aviator_core" &&
+            ack.value("session_id", "") == core_session && ack.value("control_epoch", "") == epoch_ &&
+            ack.value("action_id", "") == action_id_ && seq >= first_sequence_ && seq <= command_sequence_ &&
+            stamp >= requested_ && stamp <= now;
         if (event_ack_match && (revoking_ ? !accepted : accepted)) {
             delivery_ack_ = true;
             if (revoking_) revoking_ = false;
@@ -316,6 +372,31 @@ bool HandControl::complete(uint64_t now) const {
     }
     return true;
 }
+FaultDiagnostic HandControl::openDiagnostic(uint64_t now) const {
+    if (!enabled_ || !active_ || closing_ || synchronized_ || failed())
+        return {"Hand opening unavailable: disabled, revoked, superseded or failed", FaultCode::unmapped};
+    if (!opening_ack_ || !fresh(now))
+        return {"Hand opening requires fresh feedback and acknowledgement of this session/action", FaultCode::unmapped};
+    for (int side = 0; side < 2; ++side) {
+        const std::string name = side ? "right" : "left";
+        const auto& hand = body_.at("hands").at(name);
+        const auto sample = hand.at("sample_mono_us").get<uint64_t>();
+        if (!health_reason_[side].empty() || clear_failed_[side])
+            return {name + " hand unhealthy: " + health_reason_[side], health_codes_[side]};
+        if (sample <= requested_ || sample > now || now - sample >= feedback_timeout_)
+            return {name + " hand opening feedback predates request or has expired",
+                side ? FaultCode::right_hand_feedback_timeout : FaultCode::left_hand_feedback_timeout};
+        if (hand.value("release_writes_remaining", 0) != 0)
+            return {name + " hand release writes incomplete", FaultCode::unmapped};
+        const auto actual = hand.at("drive_position_normalized").get<std::array<double, 6>>();
+        for (int joint = 0; joint < 6; ++joint)
+            if (std::abs(actual[joint] - open_[side][joint]) > startup_open_tolerance_)
+                return {name + " hand not open: channel=" + std::to_string(joint) +
+                        " actual=" + std::to_string(actual[joint]) + " target=" + std::to_string(open_[side][joint]) +
+                        " tolerance=" + std::to_string(startup_open_tolerance_), FaultCode::unmapped};
+    }
+    return {};
+}
 std::string HandControl::fault(uint64_t now) const {
     if (!error_.empty()) return error_;
     if (!active_) return {};
@@ -333,6 +414,7 @@ bool HandControl::waitExpired(uint64_t now) const {
            now >= completion_started_ && now - completion_started_ >= timeout_;
 }
 std::optional<Message> HandControl::command(uint64_t now, uint64_t heartbeat, const std::string& session) {
+    if (emergency_stopped_) return {};
     if (!enabled_ || (!active_ && !revoking_)) return {};
     if (!revoking_) {
         if (!heartbeat) fail("Core heartbeat missing");

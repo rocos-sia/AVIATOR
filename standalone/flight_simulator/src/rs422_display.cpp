@@ -31,15 +31,19 @@ std::vector<UplinkField> describeUplink(const rs422::Bytes& frame) {
                           name, hexBytes(frame, offset, std::min(length, size_t(4))) + (length > 4 ? " …" : ""),
                           std::move(value)});
     };
-    const auto position = [](int16_t raw, bool pitch) {
+    const auto position = [](int16_t raw, bool pitch, bool feedback = false) {
         if (raw == rs422::invalid_position) return std::string("-32768 → 无效 / unknown");
+        const double physical = feedback
+            ? (pitch ? rs422::decodeFeedbackPitch(raw) : rs422::decodeFeedbackRoll(raw))
+            : (pitch ? rs422::decodePitch(raw) : rs422::decodeRoll(raw));
         std::ostringstream value;
         value << raw << " → " << std::fixed << std::setprecision(6)
-              << (pitch ? rs422::decodePitch(raw) : rs422::decodeRoll(raw)) << (pitch ? " mm" : " deg");
+              << physical << (pitch ? " mm" : " deg");
         return value.str();
     };
     const auto fault = [](uint16_t code, bool history = false) {
-        if (!code) return std::string(history ? "0 → 本次网关运行尚无上一条记录" : "0 → 无故障");
+        if (code == rs422::unknown_fault) return std::string("65535 → 未知 / unknown");
+        if (!code) return std::string(history ? "0 → 无历史故障" : "0 → 无故障");
         const auto* name = rs422::faultName(code);
         return std::to_string(code) + (*name ? std::string(" → ") + name : "");
     };
@@ -51,21 +55,21 @@ std::vector<UplinkField> describeUplink(const rs422::Bytes& frame) {
     add(5, 1, "操作回绕", f.operation ? rs422::operationName(f.operation) : "空闲 / 无新操作");
     add(6, 2, "滚转目标回绕", position(f.roll_echo, false));
     add(8, 2, "俯仰目标回绕", position(f.pitch_echo, true));
-    add(10, 1, "机器人运行状态", f.state == rs422::not_started ? "未启动 / NOT_STARTED" : rs422::stateName(f.state));
+    add(10, 1, "机器人运行状态", f.state == rs422::unknown_state ? "未知 / UNKNOWN" : rs422::stateName(f.state));
     add(11, 1, "后退到位", f.rear == 0 ? "未到位" : f.rear == 1 ? "到位" : "未知 / unknown");
     add(12, 1, "应急手刹（X1）", f.brake == 0 ? "未触发（X1=1）" : f.brake == 1 ? "已触发（X1=0）"
                                                                                  : "X1 信号无效 / 未接收 / 过期");
-    add(13, 2, "相机滚转反馈", position(f.roll, false));
-    add(15, 2, "相机俯仰反馈", position(f.pitch, true));
+    add(13, 2, "相机滚转反馈", position(f.roll, false, true));
+    add(15, 2, "相机俯仰反馈", position(f.pitch, true, true));
     add(17, 2, "当前故障码", fault(f.fault));
     add(19, 2, "历史故障码", fault(f.last_fault, true));
-    const char* severity = f.severity == 0 ? "正常" : f.severity == 0x10 ? "注意" : f.severity == 0x20 ? "提示"
+    const char* severity = f.severity == rs422::unknown ? "未知 / unknown" : f.severity == 0 ? "正常" : f.severity == 0x10 ? "注意" : f.severity == 0x20 ? "提示"
                            : f.severity == 0x30 ? "告警" : "危险";
     add(21, 1, "故障等级", severity);
     add(22, 2, "软件版本", std::to_string(f.version >> 8) + "." + std::to_string(f.version & 255) + " · PATCH 不上串口");
     add(24, 2, "软件短校验码", "0x" + hexBytes({uint8_t(f.checksum >> 8)}, 0, 1) + hexBytes({uint8_t(f.checksum)}, 0, 1));
-    add(26, 2, "关节 FK 滚转反馈", position(f.joint_roll, false));
-    add(28, 2, "关节 FK 俯仰反馈", position(f.joint_pitch, true));
+    add(26, 2, "关节 FK 滚转反馈", position(f.joint_roll, false, true));
+    add(28, 2, "关节 FK 俯仰反馈", position(f.joint_pitch, true, true));
     add(30, 33, "保留位（33 字节）", std::any_of(frame.begin() + 30, frame.begin() + 63, [](uint8_t v) { return v != 0; })
         ? "含非零字节 · 原样保留，见上方 HEX" : "全零");
     add(63, 1, "帧累加校验", "通过 · sum(bytes[2..62]) & FF = " + hexBytes(frame, 63, 1));

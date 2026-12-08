@@ -22,7 +22,7 @@ Modbus 寄存器实现，将 RH56FTP 接入 AVIATOR 的两帧 ZMQ 总线：
 
 - 订阅 `hand.command`，支持 `NORMALIZED_POSITION` 和 `GRASP_SETPOINT`；
 - 发布 `hand.state`，反馈角度、力、电流、错误码、状态码和温度；
-- 独立只读线程以最高 5 Hz 读取掌心与四指触觉，发布接触统计与采样时效；
+- 独立只读线程以最高 5 Hz 读取掌心与食指、中指、无名指触觉，发布接触统计与采样时效；
 - 正常启动/退出写入安全张开姿态（侧摆 `500`，其余五路 `1000`）；故障后按每手同轮六路故障证据决定保持或张开，超时/无效命令不会绕过该判定；
 - 支持右手单机，也可用 `--left-host` 接入第二台 RH56FTP。
 
@@ -49,13 +49,13 @@ AVIATOR 的 `[拇指侧摆, 拇指弯曲, 食指, 中指, 无名指, 小指]`。
 ## 抓握触觉反馈
 
 真实 Modbus 手每侧使用第三个独立 TCP 连接（100 ms 请求超时上限）及只读线程，
-最高 5 Hz 读取掌心 112 点和四指各 185 点；不读取拇指，不写触觉校准、位置或模式寄存器。
-手册地址按字节偏移，掌心从 4900 读 112 个寄存器；四指分段的后续地址为 `start + 2*offset`，
+最高 5 Hz 读取掌心 112 点和食指、中指、无名指各 185 点；不读取拇指和小指触觉，不写触觉校准、位置或模式寄存器。
+手册地址按字节偏移，掌心从 4900 读 112 个寄存器；三指分段的后续地址为 `start + 2*offset`，
 返回值直接使用，不再隔点抽取。原六路反馈/命令线程保持原有节奏。
 
 `hands.<side>.tactile` 包含 `valid`、`sample_mono_us`（本轮最早读请求）、`sequence`、
 `point_threshold=100`、`read_duration_ms`、`age_ms`、`error` 和 `zones`。
-`zones` 的 `palm/index/middle/ring/little` 各含 `points`、`active_points`、`sum`、`peak`。
+`zones` 的 `palm/index/middle/ring` 各含 `points`、`active_points`、`sum`、`peak`，不再发布 `little`。
 值为 0..4095 原始触觉刻度，不换算为 N；任何长度/数值异常使整侧触觉无效，不把坏点改为零。
 每侧完整读取后原子替换；读取失败立即发布无效结果，500 ms 未更新也失效，
 不会随 hand.state 心跳刷新旧采样时间，也不会影响六路位置的独立 valid。
@@ -220,6 +220,25 @@ Core 根据当前反馈有效性、位置和 ACK 判断张开完成，保留 `ho
 主循环持续检查新反馈；清错期间维持暂停，失败后的六路故障保护保留张开请求并在写失败后重试。
 正常启动、正常退出，以及无手部故障且反馈正常的普通指令超时仍安全张开。
 故障未确认恢复时，普通指令继续执行上述保护；故障恢复后可接受新的开合目标。
+
+普通 Core `ERROR` 不锁存光电禁写：在 X1 持续有效为 1、手设备及反馈正常时，
+Modbus 在 Core 撤销授权、停止目标流后按指令超时张开；SDK 在收到 Core 的
+`valid=false` 撤销后张开。手部自身故障或反馈异常仍使用上述设备保护规则。
+
+光电急停优先于上述全部写入策略。通过 `launch.py --system-config` 启动时，手节点
+读取同一 `photoelectric_emergency` 配置，独立订阅 `photoelectric.state`，避免仅靠
+Core 停发造成指令超时张开。启用联锁后，首次取得有效且新鲜的 X1=1 前禁止写入；
+有效 X1=0 立即锁存。首次取得 1 后，连续 `valid=false` 从首条无效通知起满
+`timeout_ms`（默认 500 ms）才锁存，期间保留写入许可；重复无效通知不延长计时，
+有效新鲜样本清零计时。无无效通知时，断流或原始样本过期达到同一时限也锁存；
+无效窗口内不因旧样本年龄提前锁存，已过期输入不能由无效通知续期。
+标记有效但数值非法或采样过期仍立即锁存。锁存后不再下发位置、速度、力、
+模式、暂停或清错指令，普通指令、超时保护和进程退出均不能触发张开。
+X1 恢复为 1 不解除锁存，需要重启控制程序及手节点。已发送的设备事务无法撤回，
+禁写也不等于物理停止或保证握持力；状态及触觉读取继续运行。
+`hand.state.photoelectric` 导出 `enabled/latched/write_allowed/reason`，禁写时
+`command_valid=false`。直接运行 `rh56ftp_node.py` 时须传
+`--photoelectric-system-config config/system.yaml` 才启用所选系统的联锁。
 
 `hands.<side>.fault_protection` 提供本轮故障通道、计数和张开请求；
 `hands.<side>.hold_control` 为兼容诊断保留各通道 `phase`，不再有减载步数或目标。

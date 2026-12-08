@@ -8,8 +8,12 @@
 #include <sstream>
 namespace flight_simulator {
 namespace {
-std::string position(int16_t value, bool pitch = false) {
-    return value == rs422::invalid_position ? "unknown" : std::to_string(pitch ? rs422::decodePitch(value) : rs422::decodeRoll(value)) + (pitch ? " mm" : " deg");
+std::string position(int16_t value, bool pitch = false, bool feedback = false) {
+    if (value == rs422::invalid_position) return "unknown";
+    const double physical = feedback
+        ? (pitch ? rs422::decodeFeedbackPitch(value) : rs422::decodeFeedbackRoll(value))
+        : (pitch ? rs422::decodePitch(value) : rs422::decodeRoll(value));
+    return std::to_string(physical) + (pitch ? " mm" : " deg");
 }
 } // namespace
 void run(const Config& config, int stop_fd) {
@@ -152,9 +156,9 @@ void run(const Config& config, int stop_fd) {
                      << " seq=" << unsigned(f.counter) << " selected=" << unsigned(f.selected)
                      << " comm=" << unsigned(f.communication) << " state=" << stateName(f.state)
                      << " echo_op=" << unsigned(f.operation) << " echo=(" << position(f.roll_echo)
-                     << ", " << position(f.pitch_echo, true) << ") camera=(" << position(f.roll) << ", "
-                     << position(f.pitch, true) << ") joint_fk=(" << position(f.joint_roll) << ", "
-                     << position(f.joint_pitch, true) << ") rear=" << unsigned(f.rear)
+                     << ", " << position(f.pitch_echo, true) << ") camera=(" << position(f.roll, false, true) << ", "
+                     << position(f.pitch, true, true) << ") joint_fk=(" << position(f.joint_roll, false, true) << ", "
+                     << position(f.joint_pitch, true, true) << ") rear=" << unsigned(f.rear)
                      << " brake=" << unsigned(f.brake) << " fault=" << f.fault
                      << " previous=" << f.last_fault << " severity=" << unsigned(f.severity)
                      << " fault_detail=" << (f.fault ? faultName(f.fault) : "无故障")

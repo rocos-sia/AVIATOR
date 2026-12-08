@@ -32,19 +32,19 @@ void checkPhotoelectricTelemetry() {
     check(up.brake == 0, "unrelated source must not replace X1");
     ++m.header.sequence; // Re-published unchanged sample must retain its original age.
     check(input.accept(m, t + 50000), "unchanged X1 sample allowed");
-    input.populate(up, t + 99999);
+    input.populate(up, t + 499999);
     check(up.brake == 0, "X1 fresh below timeout");
-    input.populate(up, t + 100000);
+    input.populate(up, t + 500000);
     check(up.brake == 0xff, "republication cannot extend X1 sample lifetime");
-    ++m.header.sequence; m.header.sample_mono_us = t + 100001; m.body["value"] = 0;
-    check(input.accept(m, t + 100001), "X1 low accepted");
-    input.populate(up, t + 100001);
+    ++m.header.sequence; m.header.sample_mono_us = t + 500001; m.body["value"] = 0;
+    check(input.accept(m, t + 500001), "X1 low accepted");
+    input.populate(up, t + 500001);
     check(encode(up)[12] == 0x01, "X1=0 means triggered");
-    // Invalid notification with an old timestamp still revokes the displayed measurement.
+    // Brief invalid notifications retain the last measured trigger state.
     ++m.header.sequence; m.header.valid = false;
-    check(!input.accept(m, t + 100002), "invalid X1 notification rejected");
-    input.populate(up, t + 100002);
-    check(up.brake == 0xff, "invalid X1 clears old trigger measurement");
+    check(!input.accept(m, t + 500002), "invalid X1 notification rejected");
+    input.populate(up, t + 500002);
+    check(up.brake == 1, "brief invalid X1 must retain the last trigger measurement");
     m.header.valid = true;
     for (const auto& value : {nlohmann::json(true), nlohmann::json(2), nlohmann::json("0"), nlohmann::json(0.0)}) {
         ++m.header.sequence; ++m.header.sample_mono_us; m.body["value"] = value;
@@ -82,6 +82,85 @@ void checkPhotoelectricTelemetry() {
     m.header.publisher_id = "custom_sensor";
     check(configured.accept(m, now + 3), "custom X1 publisher accepted");
 }
+void checkPhotoelectricInvalidDelay() {
+    constexpr uint64_t t = 1000000;
+    for (int initial : {0, 1}) {
+        PhotoelectricTelemetry input("clock");
+        Uplink up;
+        aviator::Message m;
+        m.topic = aviator::Topic::photoelectric_state;
+        m.header = {"1.0", 1, t, t, "clock", "aviator_photoelectric", "sensor", true};
+        m.body = {{"channel", "X1"}, {"value", initial}};
+        check(input.accept(m, t), "initial X1 accepted");
+        m.header.valid = false;
+        m.header.sample_mono_us = 0; // Invalid notifications may have no usable sample.
+        for (uint64_t elapsed = 0; elapsed < 500000; elapsed += 50000) {
+            ++m.header.sequence;
+            check(!input.accept(m, t + 100000 + elapsed), "invalid X1 is not a measurement");
+            input.populate(up, t + 100000 + elapsed);
+            check(up.brake == (initial ? 0 : 1), "invalid stream must hold for full 500 ms");
+        }
+        input.populate(up, t + 599999);
+        check(up.brake == (initial ? 0 : 1), "invalid hold ended before 500 ms");
+        ++m.header.sequence;
+        input.accept(m, t + 600000);
+        input.populate(up, t + 600000);
+        check(up.brake == 0xff, "continuing invalid frames must not renew the 500 ms timer");
+        ++m.header.sequence; m.header.valid = true; m.header.sample_mono_us = t + 600001;
+        m.body["value"] = 0;
+        check(input.accept(m, t + 600001), "valid low recovers immediately");
+        input.populate(up, t + 600001);
+        check(up.brake == 1, "physical handbrake trigger must never be delayed");
+    }
+    {
+        PhotoelectricTelemetry input("clock");
+        Uplink up;
+        aviator::Message m;
+        m.topic = aviator::Topic::photoelectric_state;
+        m.header = {"1.0", 0, t, t, "clock", "aviator_photoelectric", "sensor", true};
+        m.body = {{"channel", "X1"}, {"value", 1}};
+        auto send = [&](uint64_t elapsed, bool valid, int value) {
+            ++m.header.sequence; m.header.valid = valid;
+            if (valid) m.header.sample_mono_us = t + elapsed;
+            m.body["value"] = value;
+            check(input.accept(m, t + elapsed) == valid, "unexpected X1 acceptance");
+            input.populate(up, t + elapsed);
+        };
+        send(0, false, 1);
+        check(up.brake == 0xff, "startup must not invent a held measurement");
+        send(1, true, 1);
+        send(100000, false, 0);
+        send(400000, false, 0);
+        check(up.brake == 0, "invalid numeric values must not change brake state");
+        send(450000, true, 0);
+        check(up.brake == 1, "valid trigger during debounce must be immediate");
+        send(500000, false, 1);
+        send(900000, false, 1);
+        input.populate(up, t + 999999);
+        check(up.brake == 1, "valid recovery must reset, not accumulate invalid intervals");
+        input.populate(up, t + 1000000);
+        check(up.brake == 0xff, "second continuous invalid interval must expire");
+        send(1000001, true, 1);
+        input.populate(up, t + 1500001);
+        check(up.brake == 0xff, "silent publisher must expire after 500 ms");
+        send(1500002, false, 1);
+        check(up.brake == 0xff, "invalid receipt after silence must not resurrect an expired value");
+    }
+    {
+        PhotoelectricTelemetry input("clock");
+        Uplink up;
+        aviator::Message m;
+        m.topic = aviator::Topic::photoelectric_state;
+        m.header = {"1.0", 0, t, t, "clock", "aviator_photoelectric", "sensor", true};
+        m.body = {{"channel", "X1"}, {"value", 1}};
+        for (uint64_t elapsed = 0; elapsed < 500000; elapsed += 100000) {
+            ++m.header.sequence;
+            check(input.accept(m, t + elapsed), "unchanged sample within reporting lifetime");
+        }
+        input.populate(up, t + 500000);
+        check(up.brake == 0xff, "valid=true republication must not refresh the original sample time");
+    }
+}
 void checkDualFeedback() {
     constexpr uint64_t t = 1000000;
     constexpr double radians = 3.14159265358979323846 / 180;
@@ -89,7 +168,7 @@ void checkDualFeedback() {
     camera.topic = aviator::Topic::camera_detection;
     camera.header = {"1.0", 1, t, t, "clock", "camera", "session", true};
     camera.body = {{"camera_id", "cockpit"}, {"steering_wheel", {
-        {"valid", true}, {"theta_rad", 50 * radians}, {"translation_along_axis_m", -.080}}}};
+        {"valid", true}, {"theta_rad", 53 * radians}, {"translation_along_axis_m", -.085}}}};
     CameraTelemetry vision("clock");
     check(vision.accept(camera, t), "camera sample accepted");
     aviator::Message state;
@@ -97,7 +176,7 @@ void checkDualFeedback() {
     state.header.sample_mono_us = t;
     state.body = {{"system", {{"state", "CONTROL"}, {"current_error_code", 0}, {"last_error_code", 0}}},
         {"software_lock", true}, {"wheel_joint_measurement", {{"source", "joint_fk"},
-         {"valid", true}, {"sample_mono_us", t}, {"angle", 50 * radians}, {"displacement", -.150}}}};
+         {"valid", true}, {"sample_mono_us", t}, {"angle", 53 * radians}, {"displacement", -.155}}}};
     Uplink up;
     populateTelemetry(up, state, t);
     vision.populate(up, t);
@@ -131,7 +210,7 @@ void checkDualFeedback() {
     vision.populate(up, t + 2);
     state.body["wheel_joint_measurement"]["valid"] = false;
     populateTelemetry(up, state, t + 2);
-    check(up.roll == encodeRoll(49) && up.pitch == encodePitch(69) && up.joint_roll == invalid_position,
+    check(up.roll == encodeFeedbackRoll(49) && up.pitch == encodeFeedbackPitch(69) && up.joint_roll == invalid_position,
           "invalid FK leaves fresh expanded camera measurement intact");
     state.body["wheel_joint_measurement"]["valid"] = true;
     state.body["software_lock"] = false;
@@ -142,7 +221,7 @@ void checkDualFeedback() {
     populateTelemetry(up, state, t + 2);
     check(up.joint_roll == invalid_position, "reference cannot masquerade as joint FK");
     camera.header.sequence++; camera.header.sample_mono_us++;
-    camera.body["steering_wheel"]["theta_rad"] = 53 * radians;
+    camera.body["steering_wheel"]["theta_rad"] = 54 * radians;
     camera.body["steering_wheel"]["translation_along_axis_m"] = -.091;
     check(!vision.accept(camera, t + 3), "out-of-physical-range visual measurement invalid");
     vision.populate(up, t + 3);
@@ -232,6 +311,32 @@ void checkPhysicalEncoding() {
         check(encodeRoll(decodeRoll(raw)) == raw && encodePitch(decodePitch(raw)) == raw,
               "all valid wire positions survive physical-unit roundtrip");
     }
+    check(encodeFeedbackRoll(-53) == -32767 && encodeFeedbackRoll(53) == 32767,
+          "feedback roll endpoints differ from command endpoints");
+    check(encodeFeedbackPitch(-85) == -32767 && encodeFeedbackPitch(75) == 32767,
+          "feedback pitch endpoints differ from command endpoints");
+    check(encodeFeedbackPitch(0) == 2048 && decodeFeedbackPitch(0) == -5,
+          "feedback physical zero and raw zero");
+    for (int raw = -32767; raw <= 32767; ++raw) {
+        check(encodeFeedbackRoll(decodeFeedbackRoll(raw)) == raw &&
+              encodeFeedbackPitch(decodeFeedbackPitch(raw)) == raw,
+              "all feedback positions survive physical-unit roundtrip");
+    }
+    for (auto decoder : {decodeFeedbackRoll, decodeFeedbackPitch}) {
+        bool rejected = false;
+        try { decoder(invalid_position); } catch (const std::invalid_argument&) { rejected = true; }
+        check(rejected, "invalid feedback cannot become physical measurement");
+    }
+    for (double value : {-85.01, 75.01, double(INFINITY), -double(INFINITY), double(NAN)}) {
+        bool rejected = false;
+        try { encodeFeedbackPitch(value); } catch (const std::invalid_argument&) { rejected = true; }
+        check(rejected, "pitch feedback rejects outliers and nonfinite values");
+    }
+    for (double value : {-53.01, 53.01, double(INFINITY), -double(INFINITY), double(NAN)}) {
+        bool rejected = false;
+        try { encodeFeedbackRoll(value); } catch (const std::invalid_argument&) { rejected = true; }
+        check(rejected, "roll feedback rejects outliers and nonfinite values");
+    }
     auto bytes = encode(Downlink{});
     bytes[4] = 0; bytes[5] = 0x80;
     bytes.back() = checksum(bytes.data()+2, bytes.size()-3);
@@ -252,9 +357,13 @@ void checkIcdPolarity() {
     constexpr uint64_t t = 1000000;
     constexpr double radians = 3.14159265358979323846 / 180;
     // Fixed physical poses: left/push positive, right/pull negative, then center.
-    for (const auto& pose : std::array<std::array<double, 4>, 5>{{
-             {50, -.080, 32767, 2184}, {-50, -.080, -32767, 2184},
-             {0, -.150, 0, 32767}, {0, 0, 0, -32767}, {0, -.080, 0, 2184}}}) {
+    for (const auto& pose : std::array<std::array<double, 4>, 13>{{
+             {50, -.080, 30912, 2048}, {-50, -.080, -30912, 2048},
+             {0, -.150, 0, 30719}, {0, 0, 0, -30719}, {0, -.080, 0, 2048},
+             {53, -.155, 32767, 32767}, {-53, .005, -32767, -32767},
+             {26.5, -.115, 16384, 16384}, {-26.5, -.035, -16384, -16384},
+             {53.01, -.080, invalid_position, 2048}, {-53.01, -.080, invalid_position, 2048},
+             {0, -.15501, 0, invalid_position}, {0, .00501, 0, invalid_position}}}) {
         const double angle = pose[0] * radians, displacement = pose[1];
         aviator::Message camera;
         camera.topic = aviator::Topic::camera_detection;
@@ -653,8 +762,16 @@ int main() try {
     up = Uplink{};
     populateTelemetry(up, state, t + 1000);
     check(up.state == 0x14 && up.fault == diagnostic_fault && up.severity == 0x30 && up.last_fault == 1203 && up.joint_roll == 0 &&
-              up.joint_pitch == 2184 && up.roll == invalid_position && up.pitch == invalid_position && up.rear == 0x00,
+              up.joint_pitch == 2048 && up.roll == invalid_position && up.pitch == invalid_position && up.rear == 0x00,
           "real feedback and diagnostic alarm mapping");
+    state.body["system"] = {{"state", "EMERGENCY_STOP"}, {"current_error_code", 6302}, {"last_error_code", 6302}};
+    populateTelemetry(up, state, t);
+    const auto optical_wire = encode(up);
+    Uplink optical_received;
+    check(decode(optical_wire, optical_received) && optical_received.state == 0xff &&
+              optical_received.fault == 6302 && optical_received.last_fault == 6302 &&
+              optical_received.severity == 0x40 && optical_wire[17] == 0x9e && optical_wire[18] == 0x18,
+          "physical optical emergency must retain assigned brake code and danger severity");
     // The deployed Core uses 28673 for a failed grasp. Both current and historical
     // values must become assigned codes, otherwise the simulator drops every frame.
     for (const auto& bad : {nlohmann::json(28673), nlohmann::json(65535), nlohmann::json(-1),
@@ -700,6 +817,7 @@ int main() try {
     check(up.roll == invalid_position && up.joint_roll == invalid_position, "reference is not measurement");
     checkDualFeedback();
     checkPhotoelectricTelemetry();
+    checkPhotoelectricInvalidDelay();
     std::cout << "RS422 codec, gate, redundancy, telemetry and Core parameters passed\n";
     return 0;
 } catch (const std::exception& e) {

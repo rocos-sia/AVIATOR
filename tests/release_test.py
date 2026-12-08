@@ -152,6 +152,17 @@ class ReleaseTest(unittest.TestCase):
             self.assertEqual(release.verify(self.root), original)
             log.write_text('robot connected\nrobot stopped\n')
             self.assertEqual(release.verify(self.root), original)
+
+    def test_external_log_links_do_not_change_release_identity(self):
+        original = release.verify(self.root)
+        external = Path(self.temp.name) / 'aviator-data/logs'
+        external.mkdir(parents=True)
+        for relative in ('logs', '_rokae_log_', 'share/aviator/logs', 'share/aviator/_rokae_log_'):
+            link = self.root / relative
+            link.parent.mkdir(parents=True, exist_ok=True)
+            link.symlink_to(external)
+        (external / 'core.log').write_text('persistent diagnostic')
+        self.assertEqual(release.verify(self.root), original)
         # Limit exclusions to the two known runtime locations.
         for name in ('share/aviator/config/system-rs422.yaml', 'bin/_rokae_log_/payload',
                      'share/aviator/_rokae_log_extra/payload'):

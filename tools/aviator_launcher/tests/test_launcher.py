@@ -320,7 +320,7 @@ while true; do sleep .05; done
             result = subprocess.run(command, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
         resource = prefix / 'share/aviator'
-        shutil.copytree(self.root / 'scripts', resource / 'scripts')
+        shutil.copytree(self.root / 'scripts', resource / 'scripts', dirs_exist_ok=True)
         (resource / 'config').mkdir()
         (prefix / 'release-version.json').write_text('{"version":"6.0.0"}')
         moved = self.base / 'moved package'

@@ -1,0 +1,42 @@
+{
+  "settings": {
+    "axis": "rotation",
+    "amplitude": 3.0,
+    "frequency": 0.5,
+    "settle_cycles": 2,
+    "measure_cycles": 3,
+    "feedback": "wheel_joint_measurement"
+  },
+  "center": {
+    "angle": -0.00021889209921957902,
+    "displacement": -0.07980367047596189
+  },
+  "mode": "MuJoCo 仿真",
+  "configuration": {
+    "grasp_source": "wheel_initial"
+  },
+  "completed": true,
+  "status": "测试完成",
+  "created_at": "2026-12-03T09:34:24.249876+08:00",
+  "feedback_note": "joint FK is an estimate, not a camera measurement; fake-hand only simulates hands",
+  "result": {
+    "valid": true,
+    "completed": true,
+    "phase_convention": "positive lag; principal interval [-180,180)",
+    "feedback": "wheel_joint_measurement",
+    "unit": "deg",
+    "samples": 290,
+    "sample_rate_hz": 48.34392773502843,
+    "samples_per_cycle": 96.68785547005686,
+    "command_rate_hz": 49.97352731252498,
+    "command_samples_per_cycle": 99.94705462504996,
+    "input_amplitude": 2.9994764181546474,
+    "output_amplitude": 2.669991737069568,
+    "input_residual_rms": 0.03945220518584923,
+    "residual_rms": 0.019952849346702852,
+    "reason": "",
+    "phase_lag_deg": 38.62252348203331,
+    "delay_ms": 214.56957490018505,
+    "gain": 0.8901526016037871
+  }
+}

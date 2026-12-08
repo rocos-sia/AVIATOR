@@ -3,6 +3,7 @@
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -10,6 +11,7 @@ import tarfile
 import tempfile
 from types import SimpleNamespace
 import unittest
+import yaml
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,6 +27,186 @@ def module(name, path):
 remote = module('deploy_remote', ROOT / 'deploy/remote.py')
 release = module('deploy_release', ROOT / 'scripts/aviator_release.py')
 deploy = module('deploy_local', ROOT / 'deploy/deploy.py')
+grasp_migration = module('deploy_grasp_migration', ROOT / 'deploy/migrate_grasp_config.py')
+optical_migration = module('deploy_optical_migration', ROOT / 'deploy/migrate_photoelectric_config.py')
+startup_migration = module('deploy_startup_migration', ROOT / 'deploy/migrate_startup_config.py')
+
+
+class StartupMigrationTest(unittest.TestCase):
+    def test_defaults_and_explicit_override_are_preserved(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = root / 'share/aviator/config'
+            cfg.mkdir(parents=True)
+            one, two = cfg / 'system.yaml', cfg / 'system-rs422.yaml'
+            one.write_text('robot: tuned.yaml\ncore_hand: {enabled: true, open_tolerance: 1.0}\n')
+            two.write_text('startup: {auto_home: false}\ncore_hand: {enabled: false, startup_open_tolerance: 0.02}\n')
+            startup_migration.migrate(root)
+            a, b = yaml.safe_load(one.read_text()), yaml.safe_load(two.read_text())
+            self.assertTrue(a['startup']['auto_home'])
+            self.assertEqual(a['core_hand']['startup_open_tolerance'], .5)
+            self.assertEqual(a['core_hand']['open_tolerance'], 1.0)
+            self.assertEqual(a['robot'], 'tuned.yaml')
+            self.assertFalse(b['startup']['auto_home'])
+            self.assertFalse(b['core_hand']['enabled'])
+            self.assertEqual(b['core_hand']['startup_open_tolerance'], .02)
+            before = [p.read_bytes() for p in (one, two)]
+            startup_migration.migrate(root)
+            self.assertEqual(before, [p.read_bytes() for p in (one, two)])
+
+    def test_inclusive_bounds_and_existing_tolerance_are_preserved(self):
+        for tolerance in (0, .03, .5, 1.0):
+            with self.subTest(tolerance=tolerance), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                path = root / 'share/aviator/config/system.yaml'
+                path.parent.mkdir(parents=True)
+                path.write_text(yaml.safe_dump({'core_hand': {'startup_open_tolerance': tolerance}}))
+                startup_migration.migrate(root)
+                self.assertEqual(yaml.safe_load(path.read_text())['core_hand']['startup_open_tolerance'], tolerance)
+
+    def test_invalid_second_profile_does_not_partially_write(self):
+        for bad in ('startup: {auto_home: invalid}', 'core_hand: {startup_open_tolerance: 1.01}',
+                    'core_hand: {startup_open_tolerance: -0.01}', 'core_hand: {startup_open_tolerance: true}',
+                    'startup: {auto_hmoe: true}', 'core_hand: {startup_open_tolerance: .nan}',
+                    'core_hand: {startup_open_tolerance: .inf}'):
+            with self.subTest(bad=bad), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                cfg = root / 'share/aviator/config'
+                cfg.mkdir(parents=True)
+                first = cfg / 'system.yaml'
+                first.write_text('core_hand: {enabled: true}\n')
+                (cfg / 'system-rs422.yaml').write_text(bad)
+                with self.assertRaises(ValueError):
+                    startup_migration.migrate(root)
+                self.assertEqual(first.read_text(), 'core_hand: {enabled: true}\n')
+
+
+class PhotoelectricMigrationTest(unittest.TestCase):
+    def test_preserved_legacy_profiles_are_updated_and_idempotent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            previous, new = Path(tmp) / 'previous', Path(tmp) / 'new'
+            for root, timeout in ((previous, 150), (new, 500)):
+                cfg = root / 'share/aviator/config'
+                cfg.mkdir(parents=True)
+                for name in ('system.yaml', 'system-rs422.yaml'):
+                    (cfg / name).write_text(yaml.safe_dump(dict(robot='field-robot.yaml',
+                        photoelectric_emergency=dict(enabled=True, channel='X1',
+                            publisher_id='field-optical', timeout_ms=timeout))))
+                (cfg / 'photoelectric.yaml').write_text('serial: {device: /dev/field-optical}\n')
+            remote.preserve_configuration(previous, new)
+            optical_migration.migrate(new)
+            cfg = new / 'share/aviator/config'
+            for name in ('system.yaml', 'system-rs422.yaml'):
+                data = yaml.safe_load((cfg / name).read_text())
+                self.assertEqual(data['photoelectric_emergency']['timeout_ms'], 500)
+                self.assertEqual(data['photoelectric_emergency']['publisher_id'], 'field-optical')
+                self.assertEqual(data['robot'], 'field-robot.yaml')
+                self.assertEqual(yaml.safe_load((previous / 'share/aviator/config' / name).read_text())
+                                 ['photoelectric_emergency']['timeout_ms'], 150)
+            self.assertEqual((cfg / 'photoelectric.yaml').read_text(),
+                             'serial: {device: /dev/field-optical}\n')
+            before = {p: p.read_bytes() for p in cfg.iterdir()}
+            optical_migration.migrate(new)
+            self.assertEqual(before, {p: p.read_bytes() for p in cfg.iterdir()})
+
+    def test_missing_default_custom_timeout_and_disabled_settings(self):
+        for section, expected in (({'enabled': True}, 500),
+                                  ({'enabled': True, 'timeout_ms': 800}, 800),
+                                  ({'enabled': False, 'timeout_ms': 150}, 150),
+                                  (None, None)):
+            with self.subTest(section=section), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                cfg = root / 'share/aviator/config/system.yaml'
+                cfg.parent.mkdir(parents=True)
+                cfg.write_text(yaml.safe_dump({'photoelectric_emergency': section} if section else {}))
+                optical_migration.migrate(root)
+                data = yaml.safe_load(cfg.read_text())
+                self.assertEqual(data.get('photoelectric_emergency', {}).get('timeout_ms'), expected)
+
+    def test_invalid_second_profile_does_not_partially_migrate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = root / 'share/aviator/config'
+            cfg.mkdir(parents=True)
+            (cfg / 'system.yaml').write_text('photoelectric_emergency: {enabled: true, timeout_ms: 150}\n')
+            (cfg / 'system-rs422.yaml').write_text('photoelectric_emergency: {enabled: true, timeout_ms: false}\n')
+            before = {p: p.read_bytes() for p in cfg.iterdir()}
+            with self.assertRaisesRegex(ValueError, 'invalid photoelectric'):
+                optical_migration.migrate(root)
+            self.assertEqual(before, {p: p.read_bytes() for p in cfg.iterdir()})
+
+
+class GraspConfigMigrationTest(unittest.TestCase):
+    def test_zero_palm_thresholds_are_preserved(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = root / 'share/aviator/config'
+            cfg.mkdir(parents=True)
+            (cfg / 'inspire_hand.yaml').write_text(
+                'grasp_verification: {palm_points: 0, palm_sum: 0, palm_peak: 0}\n')
+            (cfg / 'system.yaml').write_text('core_hand: {grasp_verification: {palm_points: 20}}\n')
+            grasp_migration.migrate(root)
+            settings = yaml.safe_load((cfg / 'inspire_hand.yaml').read_text())['grasp_verification']
+            for key in ('palm_points', 'palm_sum', 'palm_peak'):
+                self.assertEqual(settings[key], 0)
+            self.assertEqual(settings['finger_count'], 2)
+
+    def test_preserves_field_values_completes_config_and_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = root / 'share/aviator/config'
+            cfg.mkdir(parents=True)
+            hand = cfg / 'inspire_hand.yaml'
+            hand.write_text('# field CAN settings\nhand: {left_id: 7}\n')
+            for name in ('system.yaml', 'system-rs422.yaml'):
+                (cfg / name).write_text('robot: field-robot.yaml\ncore_hand:\n  enabled: true\n'
+                                       '  close: {left: [0.5,0,0,0,0,0]}\n'
+                                       '  grasp_verification: {palm_points: 13, palm_sum: 4321}\n')
+            grasp_migration.migrate(root)
+            data = yaml.safe_load(hand.read_text())
+            self.assertEqual(data['hand']['left_id'], 7)
+            self.assertTrue(hand.read_text().startswith('# field CAN settings'))
+            self.assertEqual(data['grasp_verification'],
+                             {**grasp_migration.DEFAULTS, 'palm_points': 13, 'palm_sum': 4321})
+            for name in ('system.yaml', 'system-rs422.yaml'):
+                system = yaml.safe_load((cfg / name).read_text())
+                self.assertEqual(system['robot'], 'field-robot.yaml')
+                self.assertEqual(system['core_hand']['grasp_verification_config'], 'inspire_hand.yaml')
+                self.assertNotIn('grasp_verification', system['core_hand'])
+                self.assertEqual(system['core_hand']['close']['left'], [.5,0,0,0,0,0])
+            before = {p: p.read_bytes() for p in cfg.iterdir()}
+            grasp_migration.migrate(root)
+            self.assertEqual(before, {p: p.read_bytes() for p in cfg.iterdir()})
+
+    def test_external_values_win_and_legacy_conflicts_do_not_partially_write(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = root / 'share/aviator/config'
+            cfg.mkdir(parents=True)
+            hand = cfg / 'inspire_hand.yaml'
+            hand.write_text('hand: {}\n')
+            for name, points in (('system.yaml', 13), ('system-rs422.yaml', 18)):
+                (cfg / name).write_text(f'core_hand: {{grasp_verification: {{palm_points: {points}}}}}\n')
+            before = {p: p.read_bytes() for p in cfg.iterdir()}
+            with self.assertRaisesRegex(ValueError, 'Conflicting legacy'):
+                grasp_migration.migrate(root)
+            self.assertEqual(before, {p: p.read_bytes() for p in cfg.iterdir()})
+            hand.write_text('grasp_verification: {palm_points: 16}\n')
+            grasp_migration.migrate(root)
+            self.assertEqual(yaml.safe_load(hand.read_text())['grasp_verification']['palm_points'], 16)
+
+    def test_newly_shipped_hand_file_does_not_override_legacy_tuning(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            previous, new = Path(tmp) / 'previous', Path(tmp) / 'new'
+            cfg = new / 'share/aviator/config'
+            cfg.mkdir(parents=True)
+            (cfg / 'inspire_hand.yaml').write_text((ROOT / 'config/inspire_hand.yaml').read_text())
+            (cfg / 'system.yaml').write_text('core_hand: {grasp_verification: {palm_sum: 6000}}\n')
+            grasp_migration.migrate(new, previous)
+            settings = yaml.safe_load((cfg / 'inspire_hand.yaml').read_text())['grasp_verification']
+            self.assertEqual(settings['palm_sum'], 6000)
+            shipped = yaml.safe_load((ROOT / 'config/inspire_hand.yaml').read_text())['grasp_verification']
+            self.assertEqual(shipped, grasp_migration.DEFAULTS)
 
 
 class PythonWheelCacheTest(unittest.TestCase):
@@ -156,6 +338,35 @@ class DeploymentTest(unittest.TestCase):
                                 ('aviator/lib/libx.so', tarfile.SYMTYPE, 'libx.so.1')])
         remote.safe_extract(archive, self.root / 'unpacked')
         self.assertEqual((self.root / 'unpacked/aviator/lib/libx.so').read_bytes(), b'library')
+
+    def test_sdk_and_node_logs_live_outside_installation(self):
+        (self.root / 'share/aviator').mkdir(parents=True)
+        logs = remote.DATA / 'logs'
+        logs.mkdir(parents=True)
+        (logs / 'old.log').write_text('keep previous run')
+        remote.setup_log_storage(self.root, SimpleNamespace(pw_uid=os.getuid(), pw_gid=os.getgid()))
+        for working in (self.root, self.root / 'share/aviator'):
+            self.assertEqual((working / 'logs').resolve(), logs)
+            self.assertEqual((working / '_rokae_log_').resolve(), logs / '_rokae_log_')
+            (working / '_rokae_log_/sdk.log').write_text('SDK diagnostic')
+        self.assertEqual((logs / 'old.log').read_text(), 'keep previous run')
+        self.assertEqual((logs / '_rokae_log_/sdk.log').read_text(), 'SDK diagnostic')
+
+    def test_upgrade_preserves_old_internal_sdk_logs(self):
+        previous = self.root / 'old'
+        sdk = previous / 'share/aviator/_rokae_log_'
+        sdk.mkdir(parents=True)
+        (sdk / 'old.log').write_text('old SDK diagnostics')
+        logs = remote.DATA / 'logs'
+        logs.mkdir(parents=True)
+        (logs / 'retained.log').write_text('external data')
+        (previous / 'logs').symlink_to(logs)
+        remote.preserve_legacy_logs(previous, SimpleNamespace(pw_uid=os.getuid(), pw_gid=os.getgid()))
+        copies = list(logs.glob('previous-install-*/share/aviator/_rokae_log_/old.log'))
+        self.assertEqual(len(copies), 1)
+        self.assertEqual(copies[0].read_text(), 'old SDK diagnostics')
+        self.assertEqual((logs / 'retained.log').read_text(), 'external data')
+        self.assertFalse((copies[0].parents[3] / 'logs').exists())
 
     def test_old_and_new_manifests_request_concrete_python_venv(self):
         resource = self.root / 'share/aviator/deploy'

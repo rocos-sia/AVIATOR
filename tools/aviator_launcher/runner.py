@@ -10,7 +10,7 @@ import time
 import uuid
 
 from options import Options
-from paths import resolve_layout, runtime_dir, user_dir
+from paths import resolve_layout, runtime_dir, log_root
 from protocol import peer_uid, receive, send
 from settings import atomic_json
 
@@ -67,12 +67,8 @@ class Runner:
         layout = resolve_layout(data['root'])
         options = Options.from_dict(data['options'])
         environment = options.preflight(layout)
-        root = user_dir('XDG_STATE_HOME', '.local/state') / 'aviator-launcher/runs'
+        root = log_root(layout.root) / 'desktop/runs'
         root.mkdir(parents=True, exist_ok=True, mode=0o700)
-        # Only prune our own closed run files; never touch node logs or recordings.
-        prior = sorted(root.glob('*.log'), key=lambda p: p.stat().st_mtime)
-        for old in prior[:-19]:
-            old.unlink()
         run_id = time.strftime('%Y%m%d-%H%M%S') + '-' + uuid.uuid4().hex[:8]
         path = root / (run_id + '.log')
         self.log = path.open('ab', buffering=0)

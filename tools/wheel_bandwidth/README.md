@@ -47,6 +47,13 @@ cmake --build build --target simulation -j2
 请直接以普通用户运行，不要在整个脚本前加 `sudo`；脚本会单独为 manipulator 请求认证。
 输出目录会先完成可写检查和实际创建，再请求认证或启动节点。
 Ctrl+C 先通知 Core 减速、解锁和下使能，最多等待 15 秒，再停止本次启动的其他节点。
+
+真机配置启用光电联锁时（含 `--fake-hand`），脚本在 Bus 后、手节点前启动光电采集，
+并在手节点退出后停止采集。`--photoelectric-config` 或 `PHOTOELECTRIC_CONFIG` 可指定
+采集配置，默认使用 system 配置同目录的 `photoelectric.yaml`。配置会复制到本次输出目录，
+启动前检查发布地址和发布者与 system 联锁一致，并执行采集程序 `--check-config`。
+首次有效 X1=1 前手部禁写；X1=0 后保持禁写，不会因超时或退出自动张开。
+`--simulation` 不启动光电采集。
 正常结束也会自动退出节点、生成分析结果。不会自动执行真实硬件测试来验证安装。
 
 ## 输入与抓取

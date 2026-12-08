@@ -51,8 +51,8 @@ def main():
                 assert [f for _,f in received[0]] == [f for _,f in received[1]]
                 log.flush();log.seek(0);text=log.read()
                 assert 'FOLLOWING' in text and 'checksum=ABCD' in text, text
-                assert 'camera=(-50.000000 deg' in text and 'joint_fk=(50.000000 deg' in text, text
-                assert '70.000000 mm' in text and '-80.000000 mm' in text, text
+                assert 'camera=(-53.000000 deg' in text and 'joint_fk=(53.000000 deg' in text, text
+                assert '75.000000 mm' in text and '-85.000000 mm' in text, text
                 print('PASS: production flight simulator, virtual joystick axes/button, dual identical frames, ten-cycle operation, uplink display, disconnect stops TX')
             except Exception:
                 log.flush();log.seek(0);print(log.read(),file=sys.stderr);raise

@@ -16,6 +16,7 @@ public:
     bool verified() const { return phase_ == "verified"; }
     bool waiting() const { return phase_ == "waiting"; }
     std::string failure() const;
+    bool contactNotConfirmed() const { return phase_ == "failed" && contact_failure_; }
     Json status() const;
 private:
     uint64_t timeout_ = 3000000, stable_ = 600000, freshness_ = 500000;
@@ -28,5 +29,7 @@ private:
     Json sides_ = Json::object();
     std::string phase_ = "idle", action_, session_;
     int mode_ = -1; // Bind real/simulated for this attempt; missing marker means real.
+    std::array<bool, 2> contact_evidence_{};
+    bool contact_failure_ = false;
 };
 } // namespace aviator

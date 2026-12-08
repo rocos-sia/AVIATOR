@@ -1,0 +1,69 @@
+bus:
+  publish: tcp://127.0.0.1:53241
+  subscribe: tcp://127.0.0.1:60871
+command_timeout_ms: 50
+config_id: aviator-control-v1
+core_hand:
+  close:
+    left:
+    - 0.5
+    - 0
+    - 0
+    - 0
+    - 0
+    - 0
+    right:
+    - 0.5
+    - 0
+    - 0
+    - 0
+    - 0
+    - 0
+  closing_start:
+    left:
+    - 0.5
+    - 1
+    - 0.55
+    - 0.55
+    - 0.55
+    - 0.55
+    right:
+    - 0.5
+    - 1
+    - 0.55
+    - 0.55
+    - 0.55
+    - 0.55
+  completion_timeout_ms: 1000
+  enabled: true
+  feedback_timeout_ms: 500
+  grasp_verification_config: /home/sia/Documents/GitHub/AVIATOR/config/inspire_hand.yaml
+  open:
+    left:
+    - 0.5
+    - 1
+    - 1
+    - 1
+    - 1
+    - 1
+    right:
+    - 0.5
+    - 1
+    - 1
+    - 1
+    - 1
+    - 1
+  open_tolerance: 1.0
+  publisher_id: rh56ftp_hand
+  recovery_timeout_ms: 3000
+manipulator_service: tcp://127.0.0.1:45485
+origin_timeout_ms: 100
+photoelectric_emergency:
+  enabled: false
+rh56ftp_hand:
+  config: rh56ftp_hand.yaml
+  enabled: true
+  fake_hand: false
+robot: robot.yaml
+xcore_sdk_hand:
+  enabled: false
