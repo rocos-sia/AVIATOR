@@ -32,6 +32,8 @@ int runStateMachine(const MotionConfig& config, const volatile std::sig_atomic_t
         const auto safety = photoelectric.snapshot();
         s.emergency_known = safety.healthy;
         s.emergency_latched = safety.latched;
+        s.emergency_reason = safety.reason;
+        s.emergency_code = safety.faultCode();
         s.following_authorized = s.release_authorized = true;
         s.source_authorized = !gateway || gateway->bound();
         s.input_ready = !gateway || gateway->fresh();
@@ -75,10 +77,11 @@ int runStateMachine(const MotionConfig& config, const volatile std::sig_atomic_t
             {"brake_requested", status.brake_requested}, {"brake_confirmed", false},
             {"brake_status", status.brake_requested ? "UNAVAILABLE" : "NOT_REQUESTED"}, {"emergency_power_off", power_off},
             {"photoelectric", {{"enabled", config.photoelectric.enabled}, {"healthy", safety.healthy},
-                {"latched", safety.latched}, {"reason", safety.reason}, {"sample_mono_us", safety.sample}}}};
+                {"latched", safety.latched}, {"reason", safety.reason}, {"cause", safety.causeName()},
+                {"sample_mono_us", safety.sample}}}};
         report["input_source"] = gateway ? gateway->source() : "NONE";
-        report["current_error_code"] = status.current_error.empty() ? 0 : 28673;
-        report["last_error_code"] = status.last_error.empty() ? 0 : 28673;
+        report["current_error_code"] = static_cast<uint16_t>(status.current_error_code);
+        report["last_error_code"] = static_cast<uint16_t>(status.last_error_code);
         connection->reportSystem(report);
         if (last_state != status.state) {
             last_state = status.state;
@@ -91,7 +94,7 @@ int runStateMachine(const MotionConfig& config, const volatile std::sig_atomic_t
         Logger::info("Waiting for fresh photoelectric X1=1 before initialization/power-on");
     while (!interrupted) {
         const auto safety = photoelectric.snapshot();
-        if (safety.latched) { robot.EmergencyStop(safety.reason); break; }
+        if (safety.latched) { robot.EmergencyStop(safety.reason, safety.faultCode()); break; }
         if (safety.healthy) break;
         connection->heartbeat();
         connection->reportSystem({{"state", "INIT"}, {"state_code", 0}, {"ready", false},
@@ -112,7 +115,7 @@ int runStateMachine(const MotionConfig& config, const volatile std::sig_atomic_t
     bool console_open = true;
     while (!quit && !interrupted) {
         const auto safety = photoelectric.snapshot();
-        if (safety.latched) robot.EmergencyStop(safety.reason);
+        if (safety.latched) robot.EmergencyStop(safety.reason, safety.faultCode());
         if (gateway) gateway->receiveInput();
         robot.Update();
         pollfd descriptor{STDIN_FILENO, POLLIN, 0};

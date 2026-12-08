@@ -19,7 +19,7 @@ class PhotoelectricInterlock:
         self.enabled = config.get('enabled', False)
         self.publisher = config.get('publisher_id', 'aviator_photoelectric')
         self.channel = config.get('channel', 'X1')
-        timeout = config.get('timeout_ms', 150)
+        timeout = config.get('timeout_ms', 500)
         if (type(self.enabled) is not bool or not isinstance(self.publisher, str) or
                 not self.publisher or self.channel != 'X1' or
                 type(timeout) is not int or not 50 <= timeout <= 5000):
@@ -29,6 +29,7 @@ class PhotoelectricInterlock:
         self.armed = self.latched = False
         self.reason = ''
         self.sample = self.received = self.sequence = 0
+        self.invalid_since = None
         self.session = ''
         self.lock = threading.Lock()
         self.stop = threading.Event()
@@ -40,8 +41,12 @@ class PhotoelectricInterlock:
         self.latched = True
 
     def _expire(self, now):
-        if self.armed and (not 0 <= now - self.sample < self.timeout_us or
-                           not 0 <= now - self.received < self.timeout_us):
+        # Preserve the full invalid grace period without refreshing the real sample.
+        if self.armed and self.invalid_since is not None:
+            if not 0 <= now - self.invalid_since < self.timeout_us:
+                self._latch('Photoelectric X1 invalid for timeout interval')
+        elif self.armed and (not 0 <= now - self.sample < self.timeout_us or
+                             not 0 <= now - self.received < self.timeout_us):
             self._latch('Photoelectric X1 sample expired')
 
     def status(self, now=None):
@@ -77,13 +82,18 @@ class PhotoelectricInterlock:
                     (session != self.session and self.sequence and valid and sample <= self.sample)):
                 return
             self.session, self.sequence = session, seq
+            if not valid:
+                if self.armed and self.invalid_since is None:
+                    self.invalid_since = now
+                return
             value = message.get('value')
-            if (not valid or type(value) is not int or value not in (0, 1) or
+            if (type(value) is not int or value not in (0, 1) or
                     not sample or now - sample >= self.timeout_us):
                 if self.armed:
                     self._latch('Photoelectric X1 invalid or stale')
                 return
             self.sample, self.received = sample, now
+            self.invalid_since = None
             if value == 0:
                 self._latch('Photoelectric X1=0')
             else:

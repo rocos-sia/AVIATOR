@@ -37,20 +37,62 @@ class InputTests(unittest.TestCase):
         self.assertFalse(gate.status(1_000_000)['write_allowed'])
 
     def test_zero_before_arming_and_unavailable_after_arming(self):
-        for scenario in ('startup_zero', 'invalid', 'timeout', 'late_one', 'bad_value'):
+        for scenario in ('startup_zero', 'timeout', 'late_one', 'bad_value'):
             with self.subTest(scenario=scenario):
                 gate = PhotoelectricInterlock({'enabled': True}, clock_id='test')
                 if scenario == 'startup_zero':
                     gate.receive(optical(0), 1_000_000)
                 else:
                     gate.receive(optical(), 1_000_000)
-                    if scenario == 'invalid':
-                        gate.receive(optical(valid=False, sequence=2), 1_000_001)
-                    elif scenario == 'bad_value':
+                    if scenario == 'bad_value':
                         gate.receive(optical(value=True, sequence=2), 1_000_001)
                     elif scenario == 'late_one':
-                        gate.receive(optical(sequence=2, sample_mono_us=1_150_000), 1_150_000)
-                self.assertTrue(gate.status(1_150_000)['latched'])
+                        gate.receive(optical(sequence=2, sample_mono_us=1_500_000), 1_500_000)
+                self.assertTrue(gate.status(1_500_000)['latched'])
+
+    def test_invalid_500ms_boundary_repeats_and_silence(self):
+        for repeat in (False, True):
+            with self.subTest(repeat=repeat):
+                gate = PhotoelectricInterlock({'enabled': True}, clock_id='test')
+                gate.receive(optical(), 1_000_000)
+                gate.receive(optical(valid=False, sequence=2), 1_100_000)
+                if repeat:
+                    for seq, now in enumerate(range(1_150_000, 1_600_000, 50_000), 3):
+                        gate.receive(optical(valid=False, sequence=seq), now)
+                self.assertEqual(gate.sample, 1_000_000)
+                self.assertTrue(gate.status(1_599_999)['write_allowed'])
+                self.assertTrue(gate.status(1_600_000)['latched'])
+                self.assertIn('invalid', gate.reason)
+                gate.receive(optical(sequence=100, sample_mono_us=1_600_000), 1_600_000)
+                self.assertFalse(gate.status(1_600_000)['write_allowed'])
+
+    def test_invalid_recovery_resets_timer_and_zero_is_immediate(self):
+        gate = PhotoelectricInterlock({'enabled': True}, clock_id='test')
+        gate.receive(optical(), 1_000_000)
+        gate.receive(optical(valid=False, sequence=2), 1_100_000)
+        gate.receive(optical(sequence=3, sample_mono_us=1_599_999), 1_599_999)
+        gate.receive(optical(valid=False, sequence=4, sample_mono_us=1_599_999), 1_600_000)
+        self.assertTrue(gate.status(2_099_999)['write_allowed'])
+        gate.receive(optical(0, sequence=5, sample_mono_us=2_099_999), 2_099_999)
+        self.assertTrue(gate.status(2_099_999)['latched'])
+        self.assertEqual(gate.reason, 'Photoelectric X1=0')
+
+    def test_invalid_startup_cannot_arm_and_replay_cannot_extend_sample(self):
+        gate = PhotoelectricInterlock({'enabled': True}, clock_id='test')
+        gate.receive(optical(valid=False), 1_000_000)
+        self.assertFalse(gate.status(2_000_000)['write_allowed'])
+        self.assertFalse(gate.latched)
+        gate.receive(optical(sequence=2, sample_mono_us=2_000_000), 2_000_000)
+        gate.receive(optical(sequence=3, sample_mono_us=2_000_000), 2_400_000)
+        self.assertTrue(gate.status(2_499_999)['write_allowed'])
+        self.assertTrue(gate.status(2_500_000)['latched'])
+
+    def test_invalid_at_expired_sample_cannot_start_grace(self):
+        gate = PhotoelectricInterlock({'enabled': True}, clock_id='test')
+        gate.receive(optical(), 1_000_000)
+        gate.receive(optical(valid=False, sequence=2), 1_500_000)
+        self.assertTrue(gate.latched)
+        self.assertEqual(gate.reason, 'Photoelectric X1 sample expired')
 
     def test_no_writes_on_timeout_fault_revoke_shutdown_or_new_action(self):
         sys.path.insert(0, str(Path(__file__).parents[1] / 'xCoreSDK_hand'))
@@ -113,7 +155,7 @@ class ProcessTests(unittest.TestCase):
             endpoint = pub.getsockopt_string(zmq.LAST_ENDPOINT)
             state_endpoint = sub.getsockopt_string(zmq.LAST_ENDPOINT)
             config = root / 'system.yaml'
-            config.write_text('photoelectric_emergency: {enabled: true, timeout_ms: 150}\n')
+            config.write_text('photoelectric_emergency: {enabled: true, timeout_ms: 500}\n')
             writes = root / 'writes.jsonl'
             log = (root / 'process.log').open('w')
             child = subprocess.Popen([sys.executable, __file__, '--child', str(writes), backend,

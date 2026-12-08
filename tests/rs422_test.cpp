@@ -764,6 +764,14 @@ int main() try {
     check(up.state == 0x14 && up.fault == diagnostic_fault && up.severity == 0x30 && up.last_fault == 1203 && up.joint_roll == 0 &&
               up.joint_pitch == 2048 && up.roll == invalid_position && up.pitch == invalid_position && up.rear == 0x00,
           "real feedback and diagnostic alarm mapping");
+    state.body["system"] = {{"state", "EMERGENCY_STOP"}, {"current_error_code", 6302}, {"last_error_code", 6302}};
+    populateTelemetry(up, state, t);
+    const auto optical_wire = encode(up);
+    Uplink optical_received;
+    check(decode(optical_wire, optical_received) && optical_received.state == 0xff &&
+              optical_received.fault == 6302 && optical_received.last_fault == 6302 &&
+              optical_received.severity == 0x40 && optical_wire[17] == 0x9e && optical_wire[18] == 0x18,
+          "physical optical emergency must retain assigned brake code and danger severity");
     // The deployed Core uses 28673 for a failed grasp. Both current and historical
     // values must become assigned codes, otherwise the simulator drops every frame.
     for (const auto& bad : {nlohmann::json(28673), nlohmann::json(65535), nlohmann::json(-1),

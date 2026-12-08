@@ -65,7 +65,11 @@ void RobotStateMachine::boot(const Snapshot& s, std::uint64_t now) {
 void RobotStateMachine::supervise(const Snapshot& s, std::uint64_t now) {
     last_now_ = now;
     snapshot(s);
-    if (!s.emergency_known || s.emergency_latched) { emergency("Emergency latched or evidence unavailable"); return; }
+    if (!s.emergency_known || s.emergency_latched) {
+        emergency(s.emergency_reason.empty() ? "Emergency latched or evidence unavailable" : s.emergency_reason,
+                  s.emergency_code);
+        return;
+    }
     if (machine_.is(sml::state<EMERGENCY_STOP>)) return;
     if (!s.fault.empty()) { fault(s.fault); return; }
     if ((returningOnFault() || returningAfterGraspRejection()) && (!s.ready || !s.release_authorized)) {
@@ -99,6 +103,7 @@ void RobotStateMachine::inputFault(const Snapshot& s, std::uint64_t now, const s
     const TransitionLog transition{*this, "RS422 input fault return"};
     if (s.rs422_input_lost && acceptsControl() && machine_.process_event(ReturnOnInputFault{})) {
         error_ = last_error_ = return_error_ = "RS422 communication lost: " + why;
+        error_code_ = last_error_code_ = FaultCode::unmapped;
         resource_lost_.reset(); following_lost_.reset(); input_lost_.reset();
         deadline(now);
         Logger::error("RS422 communication lost; stopping control, releasing hands and returning home before ERROR");
@@ -142,7 +147,7 @@ Reply RobotStateMachine::request(Operation op, const Snapshot& s, std::uint64_t 
     if (accepted) {
         if (context_.job != Job::none) { deadline(now); return reply(Reply::accepted); }
         if (op == Operation::start_control) control_since_ = now;
-        if (op == Operation::reset_error) error_.clear();
+        if (op == Operation::reset_error) { error_.clear(); error_code_ = FaultCode::none; }
         return reply(Reply::completed);
     }
     const bool permitted =
@@ -171,6 +176,7 @@ bool RobotStateMachine::done(std::uint64_t generation, const Snapshot& s, std::u
     if (!machine_.process_event(Done{generation})) return false;
     if (!fault_return && (completed == Job::initialize || completed == Job::home || completed == Job::release || completed == Job::recover)) {
         error_.clear(); return_error_.clear();
+        error_code_ = FaultCode::none;
     }
     if (fault_return) Logger::error("RS422 fault return reached home; entering ERROR with communication fault latched");
     if (context_.job != Job::none) deadline(now);
@@ -188,23 +194,33 @@ void RobotStateMachine::graspRejected(std::uint64_t generation, const Snapshot& 
     if (!machine_.process_event(ReturnOnGraspRejection{})) { fault(why); return; }
     return_error_ = last_error_ = why;
     error_.clear();
+    last_error_code_ = FaultCode::unmapped;
+    error_code_ = FaultCode::none;
     deadline(now);
     Logger::warn("Grasp not confirmed; opening hands, retreating and returning home to STANDBY: {}", why);
 }
 void RobotStateMachine::fault(const std::string& why) {
     const TransitionLog transition{*this, "Fault"};
+    // A draining worker or failed power-off acknowledgement must not replace the
+    // original emergency diagnostic. Its own logs retain the secondary failure.
+    if (machine_.is(sml::state<EMERGENCY_STOP>)) {
+        Logger::error("Core FSM secondary fault while emergency latched: {}", why);
+        return;
+    }
     const auto diagnostic = return_error_.empty() || why == return_error_ ? why : return_error_ + "; return failed: " + why;
     if (error_ != diagnostic || !machine_.is(sml::state<ERROR>))
         Logger::error("Core FSM fault state={} job={} generation={} deadline_us={} reason={}",
             state(), static_cast<int>(context_.job), generation(), deadline_, diagnostic);
     resource_lost_.reset(); following_lost_.reset(); input_lost_.reset();
     error_ = last_error_ = diagnostic;
+    error_code_ = last_error_code_ = FaultCode::unmapped;
     machine_.process_event(Fault{}); // ERROR updates diagnostics only; no second stop.
 }
-void RobotStateMachine::emergency(const std::string& why) {
+void RobotStateMachine::emergency(const std::string& why, FaultCode code) {
     const TransitionLog transition{*this, "Emergency"};
     if (machine_.process_event(Emergency{})) {
         error_ = last_error_ = return_error_.empty() ? why : return_error_ + "; emergency: " + why;
+        error_code_ = last_error_code_ = code == FaultCode::none ? FaultCode::unmapped : code;
         Logger::critical("Core FSM emergency latched generation={} reason={}", generation(), why);
     }
 }

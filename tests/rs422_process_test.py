@@ -277,6 +277,12 @@ def main():
                     assert last[10] == wire_state, last.hex()
                     assert struct.unpack_from('<HH', last, 17) == (8212 if fault else 0, 8212), last.hex()
                     assert last[21] == (0x30 if fault else 0), last.hex()
+            for _ in range(12): cycle(core_state='EMERGENCY_STOP', current_fault=6302, last_fault=6302)
+            for channel in received:
+                last = channel[-1]
+                assert last[10] == 0xff, last.hex()
+                assert struct.unpack_from('<HH', last, 17) == (6302, 6302), last.hex()
+                assert last[21] == 0x40, last.hex()
             print('PASS: real dual-PTY robot, operations, failover, stale Core, X1 high/low/invalid/stale handbrake feedback')
         except Exception:
             log.flush();log.seek(0);print(log.read(), file=sys.stderr)

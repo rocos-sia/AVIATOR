@@ -38,6 +38,7 @@ struct SystemStatus {
     fsm::Snapshot conditions;
     bool returning_on_fault = false;
     bool returning_after_grasp_rejection = false;
+    FaultCode current_error_code = FaultCode::none, last_error_code = FaultCode::none;
 };
 // Supplied by a trusted same-host runtime; no simulated defaults in managed mode.
 struct ManagedOptions {
@@ -77,7 +78,7 @@ class Aviator {
     // sample_mono_us must come from the validated input, in local monotonic time.
     // POSITION_HOLD adapters supply the validated device-check time, not a fabricated local refresh.
     bool ServoWheel(double angle_rad, double displacement_m, double v, uint64_t sample_mono_us);
-    void EmergencyStop(const std::string& reason); // Internal safety input, not a normal operation.
+    void EmergencyStop(const std::string& reason, FaultCode code = FaultCode::unmapped); // Internal safety input.
     SystemStatus GetSystemStatus() const;
     std::string GetSystemState() const;
 

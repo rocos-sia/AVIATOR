@@ -64,7 +64,7 @@ MotionConfig loadMotionConfig(const std::filesystem::path &path) {
         c.photoelectric.enabled = p["enabled"].as<bool>();
         c.photoelectric.publisher = p["publisher_id"].as<std::string>("aviator_photoelectric");
         c.photoelectric.channel = p["channel"].as<std::string>("X1");
-        const int timeout = p["timeout_ms"].as<int>(150);
+        const int timeout = p["timeout_ms"].as<int>(500);
         require(timeout >= 50 && timeout <= 5000, "Photoelectric timeout_ms must be 50..5000");
         c.photoelectric.timeout_us = uint64_t(timeout) * 1000;
         require(!c.photoelectric.publisher.empty() && c.photoelectric.publisher.size() <= 128 &&

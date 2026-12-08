@@ -31,7 +31,7 @@ for scenario in ('zero_burst', 'invalid', 'timeout', 'startup_zero', 'initializi
                    bus=dict(publish=endpoints[0], subscribe=endpoints[1]),
                    manipulator_service=endpoints[2], core_hand={'enabled': False})
         cfg['photoelectric_emergency'] = dict(enabled=True, publisher_id='aviator_photoelectric',
-                                             channel='X1', timeout_ms=150)
+                                             channel='X1', timeout_ms=500)
         path = directory / 'system.yaml'
         path.write_text(yaml.safe_dump(cfg))
         context = zmq.Context()
@@ -95,13 +95,36 @@ for scenario in ('zero_burst', 'invalid', 'timeout', 'startup_zero', 'initializi
                     send(0); send(1)  # A single queued zero cannot be overwritten by a later one.
                 elif scenario == 'invalid':
                     valid = False
+                    end = time.monotonic() + .3
+                    while time.monotonic() < end:
+                        result = wait(lambda m: True)
+                        assert result['system']['state'] == 'READY', result
+                        assert not result['system']['emergency_power_off']['requested'], result
+                    valid = True
+                    end = time.monotonic() + .3
+                    while time.monotonic() < end:
+                        result = wait(lambda m: True)
+                        assert result['system']['state'] == 'READY', result
+                    valid = False  # A second outage must get a new full interval.
                 else:
                     transmitting = False
             began = time.monotonic()
             result = wait(lambda m: m.get('system', {}).get('state') == 'EMERGENCY_STOP' and
                           m['system'].get('emergency_power_off', {}).get('confirmed'), timeout=3)
             elapsed = time.monotonic() - began
+            if scenario == 'invalid':
+                assert elapsed >= .48, f'invalid latched too early: {elapsed}'
             assert all(not result['arms'][side]['enabled'] for side in ('left', 'right')), result
+            expected_code = 6302 if scenario in ('zero_burst', 'startup_zero', 'initializing') else 28673
+            expected_cause = ('triggered' if expected_code == 6302 else
+                              'invalid_timeout' if scenario == 'invalid' else 'sample_expired')
+            def check_diagnostic(msg):
+                system = msg['system']
+                assert system['current_error_code'] == expected_code, msg
+                assert system['last_error_code'] == expected_code, msg
+                assert system['photoelectric']['cause'] == expected_cause, msg
+                assert system['current_error'] == system['last_error'] == system['photoelectric']['reason'], msg
+            check_diagnostic(result)
             if scenario == 'startup_zero':
                 assert 'ENABLE ' not in (directory / 'server.log').read_text()
             transmitting, valid, value = True, True, 1
@@ -110,6 +133,7 @@ for scenario in ('zero_burst', 'invalid', 'timeout', 'startup_zero', 'initializi
             while time.monotonic() < end:
                 result = wait(lambda m: True)
                 assert result['system']['state'] == 'EMERGENCY_STOP', result
+                check_diagnostic(result)
                 assert all(not result['arms'][side]['enabled'] for side in ('left', 'right')), result
             print(f'PASS {scenario}: FSM latched, dual arms disabled, observed confirmation {elapsed:.3f}s', flush=True)
         except BaseException:

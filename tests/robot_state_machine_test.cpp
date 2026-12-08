@@ -2,6 +2,7 @@
 #include <iostream>
 #include <stdexcept>
 using namespace aviator::fsm;
+using aviator::FaultCode;
 void check(bool value, const char* why) { if (!value) throw std::runtime_error(why); }
 Snapshot healthy() {
     Snapshot s;
@@ -63,6 +64,8 @@ int main() try {
     s = healthy(); check(m.request(Operation::reset_error, s, 14) == Reply::accepted, "reset not async");
     state(m, "RELEASING"); finish(m); state(m, "STANDBY");
     check(m.currentError().empty() && m.lastError() == "second", "error history");
+    check(m.currentErrorCode() == FaultCode::none && m.lastErrorCode() == FaultCode::unmapped,
+          "reset did not clear current code and retain historical code");
     check(m.request(Operation::enter_standby, s, 15) == Reply::completed, "reset did not reach standby");
     RobotStateMachine failure; failure.boot(s, 1); auto old = failure.takeTask(); failure.failed(old->generation, "submit failed");
     failure.done(old->generation, s); state(failure, "ERROR");
@@ -367,15 +370,27 @@ int main() try {
         if (wanted == "RELEASING") e.request(Operation::leave_wheel, s, 4);
         if (wanted == "ERROR") e.fault("fault");
         state(e, wanted.c_str());
-        auto generation = e.generation(); e.emergency("hardware latch"); state(e, "EMERGENCY_STOP");
+        auto generation = e.generation(); e.emergency("hardware latch", FaultCode::emergency_brake); state(e, "EMERGENCY_STOP");
         check(e.takeBrake(), "no independent brake request"); e.emergency("again"); check(!e.takeBrake(), "brake repeated");
         for (auto op : {Operation::enter_standby,Operation::grasp_wheel,Operation::start_control,
                         Operation::exit_control,Operation::leave_wheel,Operation::reset_error})
             check(e.request(op, s, 5) == Reply::invalid_state, "emergency escaped");
         e.done(generation,s); e.fault("brake failure"); e.boot(s,6); state(e,"EMERGENCY_STOP");
+        check(e.currentError() == "hardware latch" && e.lastError() == "hardware latch" &&
+              e.currentErrorCode() == FaultCode::emergency_brake && e.lastErrorCode() == FaultCode::emergency_brake,
+              "secondary fault or reset replaced original emergency diagnostic");
     }
+    // The supervision snapshot must carry the same diagnostic even if it sees
+    // the optical edge before the runtime's explicit EmergencyStop call.
+    RobotStateMachine snapshot_emergency;
+    s = healthy(); s.emergency_latched = true; s.emergency_known = false;
+    s.emergency_reason = "Photoelectric X1=0"; s.emergency_code = FaultCode::emergency_brake;
+    snapshot_emergency.boot(s, 1);
+    check(snapshot_emergency.currentErrorCode() == FaultCode::emergency_brake &&
+          snapshot_emergency.currentError() == s.emergency_reason, "snapshot lost emergency diagnostic");
     RobotStateMachine unknown; s = healthy(); s.emergency_known = false; unknown.boot(s,1);
     state(unknown,"EMERGENCY_STOP"); check(!unknown.takeTask(), "boot preceded latch evidence");
+    check(unknown.currentErrorCode() == FaultCode::unmapped, "unknown emergency classified as physical brake");
     std::cout << "Robot state machine tests passed (no hardware)\n";
     return 0;
 } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }

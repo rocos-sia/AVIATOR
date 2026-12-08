@@ -73,6 +73,12 @@ RealSense 固定为 `pyrealsense2==2.58.1.10581`，支持 D436。`deploy/99-avia
 已有外部参数优先。两份旧配置的同一参数不一致且外部未明确配置时中止部署，避免丢失现场调参。
 迁移后用新 Core 的 `--check-config` 离线验证，再生成发布校验清单。
 
+光电联锁也执行定向迁移：在 `system.yaml` / `system-rs422.yaml` 中，已启用的
+`photoelectric_emergency.timeout_ms: 150`（或省略该字段的旧默认配置）更新为 `500`。
+其他自定义时限及关闭的联锁保持原样，不改变光电采集节点的串口参数和 150 ms 样本有效期。
+新版 Core 和手节点均对连续 `valid=false` 计时确认，有效 X1=0 仍立即触发；
+必须同时更新程序与配置，单独修改旧程序的 YAML 无法获得这项行为。
+
 不会继续积累历史版本，也不提供部署后的 `--rollback` 命令。运行日志不属于部署文件，继续保留在固定的 `/opt/aviator-data/logs`。
 
 xCoreSDK 还会按进程工作目录生成 `_rokae_log_`。发布校验明确排除安装根目录的

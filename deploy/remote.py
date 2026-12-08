@@ -426,6 +426,9 @@ def install(args):
         if grasp_migration.is_file():
             user_run(account, [new / 'cache/python/bin/python', grasp_migration, new,
                                *([previous] if previous else [])])
+        optical_migration = new / 'share/aviator/deploy/migrate_photoelectric_config.py'
+        if optical_migration.is_file():
+            user_run(account, [new / 'cache/python/bin/python', optical_migration, new])
         check_runtime(new, account)
         record = {'format': 2, 'layout': 'fixed-directory', 'user': args.user,
                   'configuration_policy': 'preserve-existing',

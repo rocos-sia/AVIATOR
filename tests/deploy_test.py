@@ -27,6 +27,62 @@ remote = module('deploy_remote', ROOT / 'deploy/remote.py')
 release = module('deploy_release', ROOT / 'scripts/aviator_release.py')
 deploy = module('deploy_local', ROOT / 'deploy/deploy.py')
 grasp_migration = module('deploy_grasp_migration', ROOT / 'deploy/migrate_grasp_config.py')
+optical_migration = module('deploy_optical_migration', ROOT / 'deploy/migrate_photoelectric_config.py')
+
+
+class PhotoelectricMigrationTest(unittest.TestCase):
+    def test_preserved_legacy_profiles_are_updated_and_idempotent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            previous, new = Path(tmp) / 'previous', Path(tmp) / 'new'
+            for root, timeout in ((previous, 150), (new, 500)):
+                cfg = root / 'share/aviator/config'
+                cfg.mkdir(parents=True)
+                for name in ('system.yaml', 'system-rs422.yaml'):
+                    (cfg / name).write_text(yaml.safe_dump(dict(robot='field-robot.yaml',
+                        photoelectric_emergency=dict(enabled=True, channel='X1',
+                            publisher_id='field-optical', timeout_ms=timeout))))
+                (cfg / 'photoelectric.yaml').write_text('serial: {device: /dev/field-optical}\n')
+            remote.preserve_configuration(previous, new)
+            optical_migration.migrate(new)
+            cfg = new / 'share/aviator/config'
+            for name in ('system.yaml', 'system-rs422.yaml'):
+                data = yaml.safe_load((cfg / name).read_text())
+                self.assertEqual(data['photoelectric_emergency']['timeout_ms'], 500)
+                self.assertEqual(data['photoelectric_emergency']['publisher_id'], 'field-optical')
+                self.assertEqual(data['robot'], 'field-robot.yaml')
+                self.assertEqual(yaml.safe_load((previous / 'share/aviator/config' / name).read_text())
+                                 ['photoelectric_emergency']['timeout_ms'], 150)
+            self.assertEqual((cfg / 'photoelectric.yaml').read_text(),
+                             'serial: {device: /dev/field-optical}\n')
+            before = {p: p.read_bytes() for p in cfg.iterdir()}
+            optical_migration.migrate(new)
+            self.assertEqual(before, {p: p.read_bytes() for p in cfg.iterdir()})
+
+    def test_missing_default_custom_timeout_and_disabled_settings(self):
+        for section, expected in (({'enabled': True}, 500),
+                                  ({'enabled': True, 'timeout_ms': 800}, 800),
+                                  ({'enabled': False, 'timeout_ms': 150}, 150),
+                                  (None, None)):
+            with self.subTest(section=section), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                cfg = root / 'share/aviator/config/system.yaml'
+                cfg.parent.mkdir(parents=True)
+                cfg.write_text(yaml.safe_dump({'photoelectric_emergency': section} if section else {}))
+                optical_migration.migrate(root)
+                data = yaml.safe_load(cfg.read_text())
+                self.assertEqual(data.get('photoelectric_emergency', {}).get('timeout_ms'), expected)
+
+    def test_invalid_second_profile_does_not_partially_migrate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = root / 'share/aviator/config'
+            cfg.mkdir(parents=True)
+            (cfg / 'system.yaml').write_text('photoelectric_emergency: {enabled: true, timeout_ms: 150}\n')
+            (cfg / 'system-rs422.yaml').write_text('photoelectric_emergency: {enabled: true, timeout_ms: false}\n')
+            before = {p: p.read_bytes() for p in cfg.iterdir()}
+            with self.assertRaisesRegex(ValueError, 'invalid photoelectric'):
+                optical_migration.migrate(root)
+            self.assertEqual(before, {p: p.read_bytes() for p in cfg.iterdir()})
 
 
 class GraspConfigMigrationTest(unittest.TestCase):

@@ -9,7 +9,7 @@ photoelectric_emergency:
   enabled: true
   publisher_id: aviator_photoelectric
   channel: X1
-  timeout_ms: 150
+  timeout_ms: 500  # 连续无效确认；无无效通知时的采样/断流超时
 command_timeout_ms: 50
 origin_timeout_ms: 100
 # Arm command/state: 100 Hz. Local dual-arm execution: 1 ms.

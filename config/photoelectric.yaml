@@ -9,7 +9,7 @@ modbus:
   slave_address: 1
   input_address: 0             # 地址0对应X1（非电平值）；功能码固定为0x02，读取一路
   response_timeout_ms: 100
-  reconnect_interval_ms: 1000  # 断开、超时或无效响应后的重试间隔
+  reconnect_interval_ms: 100  # 断开、超时或无效响应后的重试间隔
 poll_hz: 20
 publish_hz: 20                # 状态不变也发布；串口故障也发布 valid=false
 stale_timeout_ms: 150         # 最近一次成功采样超过此时间即无效

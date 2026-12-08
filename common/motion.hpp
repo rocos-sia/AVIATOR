@@ -13,7 +13,7 @@ inline constexpr uint64_t kImpedanceServiceDeadlineMs = 20000;
 struct PhotoelectricEmergencyConfig {
     bool enabled = false;
     std::string publisher = "aviator_photoelectric", channel = "X1";
-    uint64_t timeout_us = 150000;
+    uint64_t timeout_us = 500000;
 };
 struct MotionConfig {
     std::filesystem::path system, robot;

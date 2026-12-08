@@ -1212,7 +1212,8 @@ public:
         return {machine_.state(), machine_.currentError(), machine_.lastError(), machine_.stateCode(),
                 machine_.generation(), machine_.acceptsControl() && !restoring_default_ && conditions.ready &&
                 conditions.following_authorized && conditions.source_authorized && conditions.input_ready,
-                brake_requested_, conditions, machine_.returningOnFault(), machine_.returningAfterGraspRejection()};
+                brake_requested_, conditions, machine_.returningOnFault(), machine_.returningAfterGraspRejection(),
+                machine_.currentErrorCode(), machine_.lastErrorCode()};
     }
     void init() {
         owner();
@@ -1332,8 +1333,8 @@ public:
             machine_.fault(e.what()); effects(); return false;
         }
     }
-    void emergency(const std::string& reason) {
-        owner(); machine_.emergency(reason); effects();
+    void emergency(const std::string& reason, FaultCode code) {
+        owner(); machine_.emergency(reason, code); effects();
     }
 private:
     void report() { if (options_.report) options_.report(status()); }
@@ -1437,7 +1438,7 @@ fsm::Reply Aviator::ResetError() { return managed().request(fsm::Operation::rese
 bool Aviator::ServoWheel(double angle, double displacement, double speed, uint64_t sample) {
     return managed().servo(angle, displacement, speed, sample);
 }
-void Aviator::EmergencyStop(const std::string& reason) { managed().emergency(reason); }
+void Aviator::EmergencyStop(const std::string& reason, FaultCode code) { managed().emergency(reason, code); }
 SystemStatus Aviator::GetSystemStatus() const { return managed().status(); }
 std::string Aviator::GetSystemState() const { return GetSystemStatus().state; }
 void Aviator::init() { requireDirect(); impl_->init(); }

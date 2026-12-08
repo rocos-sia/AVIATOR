@@ -1,4 +1,5 @@
 #pragma once
+#include "aviator/FaultCode.hpp"
 #include <boost/sml.hpp>
 #include <cstdint>
 #include <string>
@@ -155,6 +156,8 @@ struct Snapshot {
   bool input_timed_out{}; // Explicit input lease expiry, distinct from transient invalid input.
   bool rs422_input_lost{}; // Runtime evidence: FLIGHT source has no valid fresh input.
   std::string fault;
+  std::string emergency_reason;
+  FaultCode emergency_code = FaultCode::unmapped;
 };
 enum class Operation { enter_standby, grasp_wheel, start_control, exit_control, leave_wheel, reset_error };
 enum class Reply { accepted, completed, busy, invalid_state, capability_unavailable };
@@ -171,7 +174,7 @@ class RobotStateMachine {
   void failed(std::uint64_t generation, const std::string&);
   void graspRejected(std::uint64_t generation, const Snapshot&, std::uint64_t now, const std::string&);
   void fault(const std::string&);
-  void emergency(const std::string&);
+  void emergency(const std::string&, FaultCode = FaultCode::unmapped);
   std::optional<Task> takeTask();
   bool takeStop();
   bool takeBrake();
@@ -185,6 +188,8 @@ class RobotStateMachine {
   Job job() const { return context_.job; }
   const std::string& currentError() const { return error_; }
   const std::string& lastError() const { return last_error_; }
+  FaultCode currentErrorCode() const { return error_code_; }
+  FaultCode lastErrorCode() const { return last_error_code_; }
  private:
   void snapshot(const Snapshot&);
   void deadline(std::uint64_t now);
@@ -195,6 +200,7 @@ class RobotStateMachine {
   std::uint64_t deadline_ = 0, control_since_ = 0, last_now_ = 0;
   std::optional<std::uint64_t> resource_lost_, following_lost_, input_lost_;
   std::string error_, last_error_, return_error_;
+  FaultCode error_code_ = FaultCode::none, last_error_code_ = FaultCode::none;
 };
 const char* replyName(Reply);
 } // namespace aviator::fsm

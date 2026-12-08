@@ -5,7 +5,12 @@
 详见 [aviator_photoelectric](../nodes/aviator_photoelectric/README.md)。
 
 `system.yaml` / `system-rs422.yaml` 的 `photoelectric_emergency` 默认启用 Managed Core 的 X1 急停联锁。
-启动需先收到新鲜的 1；0、运行中无效或超过 150 ms 的旧样本会锁存急停并请求双臂下使能。
+启动需先收到新鲜的 1；有效 0 立即锁存急停并请求双臂下使能。Core 与手节点共用
+`timeout_ms: 500`：首次有效 1 后，连续 `valid=false` 从首条无效通知起满 500 ms 才锁存；
+期间保留运行许可，不采用无效消息的数值或刷新真实采样时间，有效恢复清零计时。
+无无效通知时，断流或原始样本达到 500 ms 同样锁存；已过期输入不能靠无效通知续期。
+采集节点的 `stale_timeout_ms: 150` 只决定何时报告无效，不直接决定联锁时限。
+`photoelectric.yaml` 的响应超时与失败后重试等待均为100 ms；修改后重启采集节点生效。
 信号恢复不自动上使能；仿真配置显式关闭。`scripts/start_aviator.sh` 在真机模式
 （包括 `--fake-hand`、`--rs422`）自动在 Bus 之后、设备和 Core 之前启动光电节点，
 无需另开终端。`--simulation` 不启动串口采集。可用 `PHOTOELECTRIC_CONFIG` 指定配置文件；
