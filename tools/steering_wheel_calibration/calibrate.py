@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Record two camera.detection poses and write steering-wheel calibration YAML."""
+
 from __future__ import annotations
 
 import argparse
@@ -15,11 +16,23 @@ import numpy as np
 import yaml
 
 if __package__:
-    from .geometry import (CalibrationError, average_pose_matrices, calibrate_from_poses,
-                           matrix_as_lists, matrix_to_pose, pose_to_matrix)
+    from .geometry import (
+        CalibrationError,
+        average_pose_matrices,
+        calibrate_from_poses,
+        matrix_as_lists,
+        matrix_to_pose,
+        pose_to_matrix,
+    )
 else:
-    from geometry import (CalibrationError, average_pose_matrices, calibrate_from_poses,
-                          matrix_as_lists, matrix_to_pose, pose_to_matrix)
+    from geometry import (
+        CalibrationError,
+        average_pose_matrices,
+        calibrate_from_poses,
+        matrix_as_lists,
+        matrix_to_pose,
+        pose_to_matrix,
+    )
 
 
 DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "config" / "steering_wheel_calibration.yaml"
@@ -27,22 +40,35 @@ DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "config" / "steering_whee
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--endpoint", default="tcp://127.0.0.1:5556",
-                        help="camera.detection SUB 端点（默认 AVIATOR 总线输出）")
-    parser.add_argument("--bind", action="store_true",
-                        help="SUB bind 端点，用于不经过 bus 的直连测试")
+    parser.add_argument(
+        "--endpoint",
+        default="tcp://127.0.0.1:5556",
+        help="camera.detection SUB 端点（默认 AVIATOR 总线输出）",
+    )
+    parser.add_argument(
+        "--bind", action="store_true", help="SUB bind 端点，用于不经过 bus 的直连测试"
+    )
     parser.add_argument("--topic", default="camera.detection")
     parser.add_argument("--camera-id", default="cockpit")
-    parser.add_argument("--tag-id", type=int, default=None,
-                        help="只接受指定 AprilTag ID；省略则不按 tag_id 过滤")
+    parser.add_argument(
+        "--tag-id", type=int, default=None, help="只接受指定 AprilTag ID；省略则不按 tag_id 过滤"
+    )
     parser.add_argument("--min-confidence", type=float, default=0.0)
     parser.add_argument("--timeout-ms", type=int, default=1000)
-    parser.add_argument("--samples", type=int, default=20,
-                        help="每个标定位姿采集的有效帧数，默认 20")
-    parser.add_argument("--sample-interval-ms", type=int, default=20,
-                        help="同一标定位姿两次采样的最小间隔，默认 20 ms")
-    parser.add_argument("--frame-id", default="camera_color_optical_frame",
-                        help="写入 YAML 的轴坐标系名称；pose 本身使用相机坐标系")
+    parser.add_argument(
+        "--samples", type=int, default=20, help="每个标定位姿采集的有效帧数，默认 20"
+    )
+    parser.add_argument(
+        "--sample-interval-ms",
+        type=int,
+        default=20,
+        help="同一标定位姿两次采样的最小间隔，默认 20 ms",
+    )
+    parser.add_argument(
+        "--frame-id",
+        default="camera_color_optical_frame",
+        help="写入 YAML 的轴坐标系名称；pose 本身使用相机坐标系",
+    )
     parser.add_argument("--output", type=Path, default=DEFAULT_CONFIG)
     return parser.parse_args(argv)
 
@@ -52,18 +78,21 @@ def valid_detection(data: dict[str, Any], args: argparse.Namespace) -> bool:
         confidence = float(data.get("confidence", 0))
     except (TypeError, ValueError):
         return False
-    return (data.get("msg_type") == "CameraDetection"
-            and data.get("camera_id") == args.camera_id
-            and data.get("status") == "TRACKING"
-            and data.get("valid") is True
-            and isinstance(data.get("pose"), dict)
-            and math.isfinite(confidence)
-            and confidence >= args.min_confidence
-            and (args.tag_id is None or data.get("tag_id") == args.tag_id))
+    return (
+        data.get("msg_type") == "CameraDetection"
+        and data.get("camera_id") == args.camera_id
+        and data.get("status") == "TRACKING"
+        and data.get("valid") is True
+        and isinstance(data.get("pose"), dict)
+        and math.isfinite(confidence)
+        and confidence >= args.min_confidence
+        and (args.tag_id is None or data.get("tag_id") == args.tag_id)
+    )
 
 
-def receive_poses(sub: Any, zmq: Any, args: argparse.Namespace,
-                  prompt: str) -> tuple[list[dict[str, Any]], np.ndarray]:
+def receive_poses(
+    sub: Any, zmq: Any, args: argparse.Namespace, prompt: str
+) -> tuple[list[dict[str, Any]], np.ndarray]:
     print(prompt, flush=True)
     not_before = time.monotonic_ns() // 1000
     records: list[dict[str, Any]] = []
@@ -81,8 +110,12 @@ def receive_poses(sub: Any, zmq: Any, args: argparse.Namespace,
             if not isinstance(data, dict) or not valid_detection(data, args):
                 continue
             sample = data.get("sample_mono_us")
-            if (isinstance(sample, bool) or not isinstance(sample, int) or
-                    sample < not_before or sample < last_sample + args.sample_interval_ms * 1000):
+            if (
+                isinstance(sample, bool)
+                or not isinstance(sample, int)
+                or sample < not_before
+                or sample < last_sample + args.sample_interval_ms * 1000
+            ):
                 continue
             matrix = pose_to_matrix(data["pose"])
         except (UnicodeError, json.JSONDecodeError, CalibrationError, TypeError, ValueError):
@@ -90,8 +123,11 @@ def receive_poses(sub: Any, zmq: Any, args: argparse.Namespace,
         records.append(data)
         matrices.append(matrix)
         last_sample = sample
-        print(f"已记录 {len(records)}/{args.samples} frame_id={data.get('frame_id')} "
-              f"confidence={data.get('confidence', 0):.3f}", flush=True)
+        print(
+            f"已记录 {len(records)}/{args.samples} frame_id={data.get('frame_id')} "
+            f"confidence={data.get('confidence', 0):.3f}",
+            flush=True,
+        )
     average = average_pose_matrices(matrices)
     return records, average
 
@@ -163,27 +199,34 @@ def build_calibration(args, zero_records, zero_matrix, second_records, second_ma
         "motion": {
             "axis_frame": args.frame_id,
             "axis_direction": [float(value) for value in motion["axis_direction"]],
-            "axis_point_m": None if motion["axis_point"] is None else
-                [float(value) for value in motion["axis_point"]],
+            "axis_point_m": None
+            if motion["axis_point"] is None
+            else [float(value) for value in motion["axis_point"]],
             "rotation_between_samples_rad": float(motion["rotation_angle_rad"]),
-            "translation_vector_between_samples_m":
-                [float(value) for value in motion["translation_vector"]],
-            "translation_along_axis_between_samples_m":
-                float(motion["translation_along_axis_m"]),
-            "translation_perpendicular_between_samples_m":
-                [float(value) for value in motion["translation_perpendicular_m"]],
-            "translation_perpendicular_norm_m":
-                float(motion["translation_perpendicular_norm_m"]),
+            "translation_vector_between_samples_m": [
+                float(value) for value in motion["translation_vector"]
+            ],
+            "translation_along_axis_between_samples_m": float(motion["translation_along_axis_m"]),
+            "translation_perpendicular_between_samples_m": [
+                float(value) for value in motion["translation_perpendicular_m"]
+            ],
+            "translation_perpendicular_norm_m": float(motion["translation_perpendicular_norm_m"]),
         },
     }
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    if (args.timeout_ms <= 0 or args.samples <= 0 or args.sample_interval_ms < 0 or
-            not 0 <= args.min_confidence <= 1):
-        raise SystemExit("--timeout-ms 必须为正数，--samples 必须为正数，"
-                         "--sample-interval-ms 不能为负数，--min-confidence 必须在 [0,1]")
+    if (
+        args.timeout_ms <= 0
+        or args.samples <= 0
+        or args.sample_interval_ms < 0
+        or not 0 <= args.min_confidence <= 1
+    ):
+        raise SystemExit(
+            "--timeout-ms 必须为正数，--samples 必须为正数，"
+            "--sample-interval-ms 不能为负数，--min-confidence 必须在 [0,1]"
+        )
     try:
         import zmq
     except ImportError as exc:
@@ -205,7 +248,8 @@ def main(argv: list[str] | None = None) -> int:
         second_records, second_matrix = receive_poses(sub, zmq, args, "正在等待第二个有效位姿")
         document = load_document(args.output)
         document["steering_wheel_calibration"] = build_calibration(
-            args, zero_records, zero_matrix, second_records, second_matrix)
+            args, zero_records, zero_matrix, second_records, second_matrix
+        )
         write_document(args.output, document)
         print(f"标定已写入 {args.output}")
         saved_motion = document["steering_wheel_calibration"]["motion"]

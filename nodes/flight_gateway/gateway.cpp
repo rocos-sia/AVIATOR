@@ -12,13 +12,14 @@ bool axis_valid(const Axis& axis) {
 }
 double normalized(const Axis& axis) {
     // Preserve zero for signed axes; unsigned ranges use their midpoint.
-    const double center = axis.minimum < 0 && axis.maximum > 0 ? 0.0 :
-        (static_cast<double>(axis.minimum) + axis.maximum) / 2.0;
-    const double value = axis.value >= center ? (axis.value - center) / (axis.maximum - center) :
-        (axis.value - center) / (center - axis.minimum);
+    const double center = axis.minimum < 0 && axis.maximum > 0
+                              ? 0.0
+                              : (static_cast<double>(axis.minimum) + axis.maximum) / 2.0;
+    const double value = axis.value >= center ? (axis.value - center) / (axis.maximum - center)
+                                              : (axis.value - center) / (center - axis.minimum);
     return axis.inverted ? -value : value;
 }
-}
+} // namespace
 std::vector<unsigned> JoystickButtons::update(const input_event& event, std::uint64_t now,
                                               bool valid) {
     std::vector<unsigned> pressed;
@@ -50,38 +51,47 @@ std::vector<unsigned> JoystickButtons::update(const input_event& event, std::uin
         const auto time =
             static_cast<std::uint64_t>(event.input_event_sec) * 1000000 + event.input_event_usec;
         for (unsigned i = 0; i < pending.size(); ++i)
-            if (pending[i] && pending[i] <= now && now - pending[i] < 100000 &&
-                time <= now && now - time < 100000)
+            if (pending[i] && pending[i] <= now && now - pending[i] < 100000 && time <= now &&
+                now - time < 100000)
                 pressed.push_back(i);
         pending.fill(0);
     }
     return pressed;
 }
 void JoystickSample::update(const input_event& event, std::uint64_t now) {
-    if (failed) return;
+    if (failed)
+        return;
     if (event.type == EV_SYN && event.code == SYN_DROPPED) {
-        invalidate(); return;
+        invalidate();
+        return;
     }
     // A report queued during the initial ioctl snapshot may predate that snapshot.
     if (initial_snapshot_us && event.input_event_sec >= 0 && event.input_event_usec >= 0 &&
         event.input_event_usec < 1000000 &&
         static_cast<std::uint64_t>(event.input_event_sec) <= aviator::max_json_integer / 1000000 &&
-        static_cast<std::uint64_t>(event.input_event_sec) * 1000000 + event.input_event_usec < initial_snapshot_us)
+        static_cast<std::uint64_t>(event.input_event_sec) * 1000000 + event.input_event_usec <
+            initial_snapshot_us)
         return;
     if (event.type == EV_ABS) {
         report_pending = true;
-        if (event.code == roll.code) roll.value = event.value;
-        if (event.code == pitch.code) pitch.value = event.value;
+        if (event.code == roll.code)
+            roll.value = event.value;
+        if (event.code == pitch.code)
+            pitch.value = event.value;
     }
-    if (event.type != EV_SYN || event.code != SYN_REPORT) return;
+    if (event.type != EV_SYN || event.code != SYN_REPORT)
+        return;
     if (!axis_valid(roll) || !axis_valid(pitch) || event.input_event_sec < 0 ||
         event.input_event_usec < 0 || event.input_event_usec >= 1000000 ||
         static_cast<std::uint64_t>(event.input_event_sec) > aviator::max_json_integer / 1000000) {
-        invalidate(); return;
+        invalidate();
+        return;
     }
-    const auto time = static_cast<std::uint64_t>(event.input_event_sec) * 1000000 + event.input_event_usec;
+    const auto time =
+        static_cast<std::uint64_t>(event.input_event_sec) * 1000000 + event.input_event_usec;
     if (time > now || time < sample_us || time > aviator::max_json_integer) {
-        invalidate(); return;
+        invalidate();
+        return;
     }
     roll_value = aviator::wheel::stickRoll(normalized(roll));
     pitch_value = aviator::wheel::stickPitch(normalized(pitch));
@@ -90,11 +100,13 @@ void JoystickSample::update(const input_event& event, std::uint64_t now) {
     report_pending = false;
 }
 void JoystickSample::initializePosition(int roll_raw, int pitch_raw, std::uint64_t now) {
-    if (valid || failed || report_pending) return;
+    if (valid || failed || report_pending)
+        return;
     roll.value = roll_raw;
     pitch.value = pitch_raw;
     if (!axis_valid(roll) || !axis_valid(pitch) || !now || now > aviator::max_json_integer) {
-        invalidate(); return;
+        invalidate();
+        return;
     }
     roll_value = aviator::wheel::stickRoll(normalized(roll));
     pitch_value = aviator::wheel::stickPitch(normalized(pitch));
@@ -102,7 +114,8 @@ void JoystickSample::initializePosition(int roll_raw, int pitch_raw, std::uint64
     valid = true;
 }
 void JoystickSample::deviceChecked(std::uint64_t now) {
-    if (failed || report_pending) return;
+    if (failed || report_pending)
+        return;
     device_connected = true;
     checked_us = now;
 }
@@ -117,47 +130,66 @@ bool JoystickSample::fresh(std::uint64_t now, std::uint64_t timeout) const {
 }
 void KeyboardInput::suppressHeld(unsigned code) {
     for (unsigned i = 0; i < keyboard_arrows.size(); ++i)
-        if (keyboard_arrows[i] == code) suppressed_[i] = true;
+        if (keyboard_arrows[i] == code)
+            suppressed_[i] = true;
 }
 void KeyboardInput::setAxis(unsigned axis, double value) {
-    if (axis == 0) roll_ = std::clamp(value, -config_.roll_limit_deg, config_.roll_limit_deg);
-    else pitch_ = std::clamp(value, config_.pitch_min_mm, config_.pitch_max_mm);
+    if (axis == 0)
+        roll_ = std::clamp(value, -config_.roll_limit_deg, config_.roll_limit_deg);
+    else
+        pitch_ = std::clamp(value, config_.pitch_min_mm, config_.pitch_max_mm);
 }
 void KeyboardInput::advance(std::uint64_t now) {
     if (integrated_us_ && now > integrated_us_) {
         const double dt = (now - integrated_us_) / 1000000.0;
         const int rd = (int(held_[0]) - int(held_[1])) * (sample_.roll.inverted ? -1 : 1);
         const int pd = (int(held_[2]) - int(held_[3])) * (sample_.pitch.inverted ? -1 : 1);
-        roll_ = std::clamp(roll_ + rd * config_.roll_speed_deg_s * dt,
-                           -config_.roll_limit_deg, config_.roll_limit_deg);
-        pitch_ = std::clamp(pitch_ + pd * config_.pitch_speed_mm_s * dt,
-                            config_.pitch_min_mm, config_.pitch_max_mm);
+        roll_ = std::clamp(roll_ + rd * config_.roll_speed_deg_s * dt, -config_.roll_limit_deg,
+                           config_.roll_limit_deg);
+        pitch_ = std::clamp(pitch_ + pd * config_.pitch_speed_mm_s * dt, config_.pitch_min_mm,
+                            config_.pitch_max_mm);
     }
     integrated_us_ = std::max(integrated_us_, now);
 }
 void KeyboardInput::update(const input_event& event, std::uint64_t now) {
-    if (sample_.failed) return;
+    if (sample_.failed)
+        return;
     if (event.type == EV_SYN && event.code == SYN_DROPPED) {
-        sample_.invalidate(); return;
+        sample_.invalidate();
+        return;
     }
-    if (event.type != EV_KEY && !(event.type == EV_SYN && event.code == SYN_REPORT)) return;
-    if (event.input_event_sec < 0 || event.input_event_usec < 0 || event.input_event_usec >= 1000000 ||
+    if (event.type != EV_KEY && !(event.type == EV_SYN && event.code == SYN_REPORT))
+        return;
+    if (event.input_event_sec < 0 || event.input_event_usec < 0 ||
+        event.input_event_usec >= 1000000 ||
         static_cast<std::uint64_t>(event.input_event_sec) > aviator::max_json_integer / 1000000) {
-        sample_.invalidate(); return;
+        sample_.invalidate();
+        return;
     }
-    const auto time = static_cast<std::uint64_t>(event.input_event_sec) * 1000000 + event.input_event_usec;
+    const auto time =
+        static_cast<std::uint64_t>(event.input_event_sec) * 1000000 + event.input_event_usec;
     if (!time || time > now || time < event_us_ || now - time >= 100000) {
-        sample_.invalidate(); return;
+        sample_.invalidate();
+        return;
     }
     event_us_ = time;
     if (event.type == EV_KEY) {
-        if (event.value < 0 || event.value > 2) { sample_.invalidate(); return; }
+        if (event.value < 0 || event.value > 2) {
+            sample_.invalidate();
+            return;
+        }
         sample_.report_pending = true;
-        if (event.code == KEY_0 && event.value == 1) center_pending_ = true;
+        if (event.code == KEY_0 && event.value == 1)
+            center_pending_ = true;
         for (unsigned i = 0; i < keyboard_arrows.size(); ++i) {
-            if (event.code != keyboard_arrows[i]) continue;
-            if (event.value == 0) { suppressed_[i] = false; pending_[i] = false; }
-            if (event.value == 1 && !suppressed_[i]) pending_[i] = true;
+            if (event.code != keyboard_arrows[i])
+                continue;
+            if (event.value == 0) {
+                suppressed_[i] = false;
+                pending_[i] = false;
+            }
+            if (event.value == 1 && !suppressed_[i])
+                pending_[i] = true;
         }
         return;
     }
@@ -173,7 +205,8 @@ void KeyboardInput::update(const input_event& event, std::uint64_t now) {
     sample_.report_pending = false;
 }
 void KeyboardInput::deviceChecked(std::uint64_t now) {
-    if (sample_.failed || sample_.report_pending) return;
+    if (sample_.failed || sample_.report_pending)
+        return;
     advance(now);
     sample_.roll_value = roll_;
     sample_.pitch_value = pitch_;
@@ -183,15 +216,18 @@ void KeyboardInput::deviceChecked(std::uint64_t now) {
     sample_.deviceChecked(now);
 }
 aviator::Message command(const JoystickSample& sample, const std::string& session,
-                         const std::string& clock, std::uint64_t sequence,
-                         std::uint64_t now, std::uint64_t utc, std::uint64_t timeout) {
+                         const std::string& clock, std::uint64_t sequence, std::uint64_t now,
+                         std::uint64_t utc, std::uint64_t timeout) {
     aviator::Message result;
     result.topic = aviator::Topic::flight_command;
-    result.header = {"1.0", sequence, utc, sample.sample_us, clock, "flight_gateway",
-                     session, sample.fresh(now, timeout)};
-    result.body = {{"source", "JOYSTICK"},
-        {"input_state", {{"mode", "POSITION_HOLD"}, {"device_connected", sample.device_connected},
-                         {"checked_mono_us", sample.checked_us}}},
+    result.header = {"1.0", sequence,         utc,     sample.sample_us,
+                     clock, "flight_gateway", session, sample.fresh(now, timeout)};
+    result.body = {
+        {"source", "JOYSTICK"},
+        {"input_state",
+         {{"mode", "POSITION_HOLD"},
+          {"device_connected", sample.device_connected},
+          {"checked_mono_us", sample.checked_us}}},
         {"control", {{"roll_deg", sample.roll_value}, {"pitch_mm", sample.pitch_value}}}};
     return result;
 }
@@ -201,13 +237,18 @@ CoreFeedback::CoreFeedback(const std::string&, const std::string& clock) {
     policy_.clock_id = clock;
 }
 bool CoreFeedback::accept(const aviator::Message& message, std::uint64_t now, std::string& error) {
-    if (!valid_state_summary(message)) { error = "invalid Core system summary"; return false; }
+    if (!valid_state_summary(message)) {
+        error = "invalid Core system summary";
+        return false;
+    }
     const auto& system = message.body.at("system");
     if (system.contains("source_authorized") && !system.at("source_authorized").is_boolean()) {
-        error = "invalid Core source_authorized"; return false;
+        error = "invalid Core source_authorized";
+        return false;
     }
     if (guard_) {
-        if (!guard_->accept(message, now, error)) return false;
+        if (!guard_->accept(message, now, error))
+            return false;
         policy_.session_id = message.header.session_id;
         source_authorized_ = system.value("source_authorized", false);
         return true;
@@ -215,28 +256,34 @@ bool CoreFeedback::accept(const aviator::Message& message, std::uint64_t now, st
     auto candidate_policy = policy_;
     candidate_policy.session_id = message.header.session_id;
     aviator::InputGuard candidate(candidate_policy);
-    if (!candidate.accept(message, now, error)) return false;
+    if (!candidate.accept(message, now, error))
+        return false;
     policy_ = std::move(candidate_policy);
     guard_ = std::move(candidate);
     source_authorized_ = system.value("source_authorized", false);
     return true;
 }
 bool valid_state_summary(const aviator::Message& message) {
-    if (message.topic != aviator::Topic::flight_state) return false;
+    if (message.topic != aviator::Topic::flight_state)
+        return false;
     try {
         const auto& system = message.body.at("system");
         const auto state = system.at("state").get<std::string>();
-        constexpr std::array states{
-            "INIT", "STANDBY", "GRASPING", "FOLLOWING", "CONTROL", "ERROR", "EMERGENCY_STOP",
-            "INITIALIZING", "RELEASING", "READY", "HOMING"};
-        if (std::find(states.begin(), states.end(), state) == states.end()) return false;
+        constexpr std::array states{"INIT",      "STANDBY", "GRASPING",       "FOLLOWING",
+                                    "CONTROL",   "ERROR",   "EMERGENCY_STOP", "INITIALIZING",
+                                    "RELEASING", "READY",   "HOMING"};
+        if (std::find(states.begin(), states.end(), state) == states.end())
+            return false;
         for (const char* key : {"current_error_code", "last_error_code"}) {
             const auto& value = system.at(key);
             if (!value.is_number_integer() ||
                 (!value.is_number_unsigned() && value.get<std::int64_t>() < 0) ||
-                value.get<std::uint64_t>() > aviator::max_json_integer) return false;
+                value.get<std::uint64_t>() > aviator::max_json_integer)
+                return false;
         }
         return true;
-    } catch (const nlohmann::json::exception&) { return false; }
+    } catch (const nlohmann::json::exception&) {
+        return false;
+    }
 }
 } // namespace flight_gateway

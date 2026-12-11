@@ -2,7 +2,7 @@
 # CSP kp=10000/kd=80 baseline: reduce steering-wheel roll inertia (fullinertia Izz)
 # to see if wheel settle can be pushed to ~10 ms. Realism irrelevant (per user).
 set -uo pipefail
-cd /home/rocos/sia/AVIATOR
+cd /home/rocos/sia/AVIATOR || exit 1
 SIM=reference/rocos-mujoco/build/aviator-visual/bin/rocos_mujoco_sim
 PROBE=AviatorRobot/build/bin/aviator_joint_step_probe
 CONFIG=AviatorRobot/config/aviator.yaml

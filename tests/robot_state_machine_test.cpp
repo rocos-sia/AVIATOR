@@ -193,7 +193,7 @@ int main() try {
             check(r.takeStop() && !r.takeTask(), "failed return did not stop");
         }
     }
-    // Only confirmed RS422 input faults in active CONTROL initiate one local return.
+    // Active CONTROL retains both the input lease and recovery-window triggers.
     for (auto code : {FaultCode::rs422_a_receive_timeout, FaultCode::rs422_b_receive_timeout, FaultCode::unmapped})
     for (bool lease_expiry : {false, true}) for (bool input_recovers : {false, true}) {
         RobotStateMachine r; following(r); s = healthy();
@@ -274,7 +274,152 @@ int main() try {
         RobotStateMachine r; following(r); s = healthy();
         s.rs422_input_lost = s.input_timed_out = true; s.input_ready = false;
         r.supervise(s, 1000000); state(r, "FOLLOWING");
-        check(!r.takeTask(), "non-CONTROL communication loss started return");
+        check(!r.takeTask(), "transient communication loss started return");
+        r.supervise(s, 1100000); state(r, "RELEASING");
+        check(r.returningOnFault(), "FOLLOWING loss did not start fault return");
+    }
+    // Every operating state participates, including partially completed jobs.
+    for (const std::string phase : {"INIT", "INITIALIZING", "READY", "HOMING", "STANDBY",
+                                   "GRASPING", "grasp_profile", "FOLLOWING", "CONTROL", "exit",
+                                   "RELEASING", "grasp_return", "recover"}) {
+        RobotStateMachine r;
+        s = healthy();
+        if (phase != "INIT") {
+            r.boot(s, 1);
+            if (phase != "INITIALIZING") {
+                finish(r);
+                if (phase != "READY") {
+                    r.request(Operation::enter_standby, s, 2);
+                    if (phase != "HOMING") {
+                        finish(r);
+                        if (phase != "STANDBY") {
+                            r.request(Operation::grasp_wheel, s, 3);
+                            if (phase == "grasp_return") {
+                                auto task = r.takeTask();
+                                r.graspRejected(task->generation, s, 4, "empty grasp");
+                            } else if (phase == "grasp_profile") {
+                                auto task = r.takeTask(); r.done(task->generation, s, 4);
+                            } else if (phase != "GRASPING") {
+                                finish(r);
+                                if (phase == "CONTROL" || phase == "exit") {
+                                    r.request(Operation::start_control, s, 4);
+                                    if (phase == "exit") r.request(Operation::exit_control, s, 5);
+                                } else if (phase == "RELEASING") r.request(Operation::leave_wheel, s, 5);
+                                else if (phase == "recover") {
+                                    r.fault("prior failure"); r.request(Operation::reset_error, s, 5);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        auto old_task = r.takeTask(); r.takeStop();
+        const bool continuing = phase == "INITIALIZING" || phase == "RELEASING" ||
+                                phase == "grasp_return" || phase == "recover";
+        const auto old_generation = r.generation();
+        s.rs422_input_lost = true; s.input_ready = false;
+        s.rs422_input_fault = FaultCode::rs422_b_receive_timeout;
+        r.supervise(s, 10);
+        r.supervise(s, 100009);
+        check(!r.returningOnFault(), "fault before recovery window elapsed");
+        r.supervise(s, 100010);
+        check(r.returningOnFault() && !r.acceptsControl(), "state missed RS422 fault return");
+        check(r.currentErrorCode() == FaultCode::rs422_b_receive_timeout, "B fault code lost");
+        if (continuing) {
+            check(r.generation() == old_generation && !r.takeTask() && !r.takeStop(),
+                  "existing initialization/return was restarted");
+        } else if (old_task) {
+            r.done(old_task->generation, healthy(), 100011);
+            state(r, "RELEASING");
+        }
+        auto task = continuing ? old_task : r.takeTask();
+        check(bool(task), "missing fault task");
+        if (phase == "INIT" || phase == "INITIALIZING") {
+            state(r, "INITIALIZING");
+            check(task->job == Job::initialize, "startup return skipped initialize");
+            r.done(task->generation, s, 100012);
+            state(r, "RELEASING");
+            check(r.returningOnFault(), "initialization cleared fault return");
+            task = r.takeTask(); check(task && task->job == Job::release, "no release after initialization");
+        }
+        r.takeStop();
+        r.supervise(s, 300010);
+        check(!r.takeStop() && !r.takeTask() && r.generation() == task->generation,
+              "persistent loss resubmitted fault return");
+        r.done(task->generation, s, 300011); state(r, "ERROR");
+        r.takeStop();
+        r.supervise(s, 500011);
+        check(!r.takeStop() && !r.takeTask(), "persistent loss restarted from ERROR");
+        check(r.request(Operation::reset_error, s, 500012) == Reply::invalid_state,
+              "reset allowed before communication recovered");
+        s = healthy();
+        check(r.request(Operation::reset_error, s, 500013) == Reply::accepted, "reset after recovery rejected");
+        finish(r); state(r, "STANDBY");
+        s.rs422_input_lost = true; s.input_ready = false;
+        r.supervise(s, 500014); r.supervise(s, 600014); state(r, "RELEASING");
+        check(r.returningOnFault(), "reset did not rearm monitoring");
+    }
+    // Never wait forever for the first frame, nor renew startup time on state changes.
+    for (bool initialized : {false, true}) {
+        RobotStateMachine r;
+        s = healthy(); s.rs422_monitoring = s.rs422_input_lost = true; s.input_ready = false;
+        r.boot(s, 1); auto init = r.takeTask(); check(bool(init), "startup init missing");
+        if (initialized) r.done(init->generation, s, 2);
+        r.supervise(s, 5000000);
+        check(!r.returningOnFault(), "startup grace ended early");
+        r.supervise(s, 5000001);
+        check(r.returningOnFault(), "startup without valid input never timed out");
+        state(r, initialized ? "RELEASING" : "INITIALIZING");
+        if (!initialized) {
+            r.supervise(s, init->deadline); state(r, "ERROR");
+            check(!r.takeTask(), "startup fault renewed initialization deadline");
+        }
+    }
+    {
+        RobotStateMachine r; s = healthy(); s.rs422_monitoring = true;
+        r.boot(s, 1); finish(r, s);
+        s.rs422_input_lost = true; s.input_ready = false;
+        r.supervise(s, 3); r.supervise(s, 100003); state(r, "RELEASING");
+        check(r.returningOnFault(), "first valid frame did not end startup grace");
+    }
+    for (bool emergency : {false, true}) {
+        RobotStateMachine r; following(r);
+        if (emergency) r.emergency("existing emergency", FaultCode::emergency_brake);
+        else r.fault("existing drive fault", FaultCode::trajectory_planning_failed);
+        const auto code = r.currentErrorCode(); const auto generation = r.generation(); r.takeStop();
+        s = healthy(); s.rs422_input_lost = true; s.input_ready = false;
+        r.supervise(s, 10); r.supervise(s, 100010);
+        state(r, emergency ? "EMERGENCY_STOP" : "ERROR");
+        check(r.currentErrorCode() == code && r.generation() == generation && !r.takeTask() && !r.takeStop(),
+              "RS422 failure overrode existing fault protection");
+        check(r.currentError().find("RS422") != std::string::npos, "secondary communication fault not recorded");
+        if (!emergency) {
+            r.fault("existing drive fault", code);
+            check(r.currentError().find("RS422") != std::string::npos,
+                  "repeated device fault erased communication diagnostic");
+        }
+    }
+    {
+        RobotStateMachine r; following(r); s = healthy();
+        s.rs422_monitoring = true; s.rs422_input_fault = FaultCode::rs422_a_receive_timeout;
+        r.supervise(s, 10); r.supervise(s, 6000010); state(r, "FOLLOWING");
+        check(!r.takeTask() && !r.returningOnFault(), "single-channel fault with valid input started return");
+        s.rs422_input_lost = true; s.input_ready = false;
+        r.supervise(s, 6000011);
+        s.rs422_input_lost = false; s.input_ready = true;
+        r.supervise(s, 6100010); state(r, "FOLLOWING");
+        s.rs422_input_lost = true; s.input_ready = false;
+        r.supervise(s, 6100011);
+        // An ordinary leave does not reset the independent loss timer.
+        r.request(Operation::leave_wheel, s, 6150011);
+        auto release = r.takeTask(); check(bool(release), "ordinary release missing"); r.takeStop();
+        r.supervise(s, 6200011);
+        check(r.returningOnFault() && !r.takeTask() && !r.takeStop(), "state change reset loss timer");
+        r.supervise(s, release->deadline);
+        state(r, "ERROR");
+        check(r.currentError().find("Task deadline exceeded") != std::string::npos,
+              "conversion extended existing release deadline");
     }
     // Faults, timeout and emergency cancel recovery; late completion cannot escape.
     for (const std::string outcome : {"hand", "arm", "timeout", "emergency"}) {

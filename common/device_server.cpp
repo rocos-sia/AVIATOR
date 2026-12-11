@@ -1,5 +1,5 @@
-#include "Logger.hpp"
 #include "device_server.hpp"
+#include "Logger.hpp"
 #include <atomic>
 #include <cmath>
 #include <map>
@@ -61,8 +61,13 @@ Json armState(const DeviceState& s, const ArmFeedback& f, const DeviceServerOpti
         } else
             a["tcp_pose"] = nullptr;
     }
-    b["execution"] = {{"trajectory_id", s.id},  {"tick", s.cursor}, {"target", s.target},
-                      {"stopping", s.stopping}, {"fault", s.fault}, {"error", s.error}, {"error_code", static_cast<uint16_t>(s.error_code)}};
+    b["execution"] = {{"trajectory_id", s.id},
+                      {"tick", s.cursor},
+                      {"target", s.target},
+                      {"stopping", s.stopping},
+                      {"fault", s.fault},
+                      {"error", s.error},
+                      {"error_code", static_cast<uint16_t>(s.error_code)}};
     b["execution"]["servo_active"] = s.servo_active;
     b["execution"]["servo_stopped"] = s.servo_stopped;
     b["execution"]["servo_input_sample_mono_us"] = s.servo_input_sample;
@@ -89,9 +94,7 @@ void executor(Shared& shared, DataLink& device, const MotionConfig& config, cons
     const double servo_timeout = settings.robot["servo_timeout"].as<double>(.25);
     std::string active_instance;
     bool have = false;
-    const auto checkEmergency = [&] {
-        require(!shared.emergency, "Emergency power-off latched");
-    };
+    const auto checkEmergency = [&] { require(!shared.emergency, "Emergency power-off latched"); };
     uint64_t last_message = 0, highest_trajectory = 0;
     auto snapshot = [&] {
         auto f = device.armFeedback();
@@ -130,7 +133,8 @@ void executor(Shared& shared, DataLink& device, const MotionConfig& config, cons
         have = false;
         servo.reset();
         velocity = {};
-        state.servo_active = state.servo_stopped = state.stopping = state.impedance_switching = false;
+        state.servo_active = state.servo_stopped = state.stopping = state.impedance_switching =
+            false;
         state.id = state.cursor = 0;
         state.fault = true;
         state.error = "Emergency power-off latched";
@@ -138,17 +142,27 @@ void executor(Shared& shared, DataLink& device, const MotionConfig& config, cons
         if (!emergency_complete && monotonic_us() >= next_emergency_attempt) {
             next_emergency_attempt = monotonic_us() + 100000;
             std::string error;
-            try { device.commandDeadline(0); device.emergencyDisable(); emergency_complete = true; }
-            catch (const std::exception& e) { error = e.what(); }
-            catch (...) { error = "Unknown emergency power-off failure"; }
+            try {
+                device.commandDeadline(0);
+                device.emergencyDisable();
+                emergency_complete = true;
+            } catch (const std::exception& e) {
+                error = e.what();
+            } catch (...) {
+                error = "Unknown emergency power-off failure";
+            }
             std::lock_guard<std::mutex> lock(shared.mutex);
             if (!error.empty() && error != shared.emergency_error)
                 Logger::error("Emergency power-off failed, retrying: {}", error);
             shared.emergency_error = error;
             shared.emergency_confirmed = emergency_complete;
         }
-        try { snapshot(); }
-        catch (...) { std::lock_guard<std::mutex> lock(shared.mutex); shared.state = state; }
+        try {
+            snapshot();
+        } catch (...) {
+            std::lock_guard<std::mutex> lock(shared.mutex);
+            shared.state = state;
+        }
     };
     uint64_t servo_report = 0, servo_steps = 0, servo_work_us = 0, servo_max_us = 0;
     auto servoStep = [&] {
@@ -165,9 +179,10 @@ void executor(Shared& shared, DataLink& device, const MotionConfig& config, cons
         servo_work_us += elapsed;
         servo_max_us = std::max(servo_max_us, elapsed);
         if (began - servo_report >= 1000000) {
-            Logger::info("Servo timing trajectory={} steps={} plan_mean_us={} plan_max_us={} input_age_ms={}",
-                state.id, servo_steps, double(servo_work_us) / servo_steps, servo_max_us,
-                double(began - goal.goal.input_sample) / 1000);
+            Logger::info("Servo timing trajectory={} steps={} plan_mean_us={} plan_max_us={} "
+                         "input_age_ms={}",
+                         state.id, servo_steps, double(servo_work_us) / servo_steps, servo_max_us,
+                         double(began - goal.goal.input_sample) / 1000);
             servo_report = began;
             servo_steps = servo_work_us = servo_max_us = 0;
         }
@@ -200,7 +215,8 @@ void executor(Shared& shared, DataLink& device, const MotionConfig& config, cons
                 require(monotonic_us() < deadline, "Latest servo braking timeout");
                 device.waitTick();
                 servoStep();
-                if (state.cursor % 5 == 0) snapshot();
+                if (state.cursor % 5 == 0)
+                    snapshot();
             } while (!servo->stopped());
             device.waitTick();
             velocity = {};
@@ -292,7 +308,8 @@ void executor(Shared& shared, DataLink& device, const MotionConfig& config, cons
                         device.enableChecked(Side::Left, checkEmergency);
                         device.enableChecked(Side::Right, checkEmergency);
                     } catch (...) {
-                        if (!shared.emergency) disable();
+                        if (!shared.emergency)
+                            disable();
                         throw;
                     }
                     servo.reset();
@@ -317,28 +334,35 @@ void executor(Shared& shared, DataLink& device, const MotionConfig& config, cons
                     require(!state.servo_active, "Finish servo before changing impedance");
                     servo.reset();
                     state.servo_stopped = false;
-                    require(!have || (state.cursor >= active.total && (!active.streaming || active.finished)),
+                    require(!have || (state.cursor >= active.total &&
+                                      (!active.streaming || active.finished)),
                             "Finish the trajectory before changing impedance");
-                    for (double v : velocity) require(std::abs(v) < 1e-8, "Impedance update requires a held target");
+                    for (double v : velocity)
+                        require(std::abs(v) < 1e-8, "Impedance update requires a held target");
                     const std::string profile = request.at("parameters").at("profile");
-                    const auto& stiffness = profile == "following" ? settings.following_stiffness : settings.default_stiffness;
-                    Logger::info("Impedance request profile={} mono_us={} trajectory_id={} tick={} target_rad={} "
-                        "wheel_angle_rad={} wheel_displacement_m={}", profile, monotonic_us(), state.id, state.cursor,
-                        Json(state.target).dump(), state.angle, state.displacement);
+                    const auto& stiffness = profile == "following" ? settings.following_stiffness
+                                                                   : settings.default_stiffness;
+                    Logger::info("Impedance request profile={} mono_us={} trajectory_id={} tick={} "
+                                 "target_rad={} "
+                                 "wheel_angle_rad={} wheel_displacement_m={}",
+                                 profile, monotonic_us(), state.id, state.cursor,
+                                 Json(state.target).dump(), state.angle, state.displacement);
                     const bool force_reapply = profile == "following" ||
-                        (state.locked && profile != state.impedance_profile);
+                                               (state.locked && profile != state.impedance_profile);
                     if (force_reapply || stiffness != current_stiffness) {
                         const uint64_t deadline = request.at("issued_mono_us").get<uint64_t>() +
-                            request.at("deadline_ms").get<uint64_t>() * 1000;
+                                                  request.at("deadline_ms").get<uint64_t>() * 1000;
                         const auto check = [&] {
                             checkEmergency();
                             const auto now = monotonic_us();
                             const auto alive = shared.control_alive.load();
-                            require(!shared.quit && now < deadline, "Impedance update cancelled or expired");
+                            require(!shared.quit && now < deadline,
+                                    "Impedance update cancelled or expired");
                             require(alive && now >= alive && now - alive < config.origin_timeout_us,
                                     "Core heartbeat lost during impedance update");
                             std::lock_guard<std::mutex> lock(shared.mutex);
-                            require(!shared.revoke, "Core authorization revoked during impedance update");
+                            require(!shared.revoke,
+                                    "Core authorization revoked during impedance update");
                         };
                         check();
                         state.impedance_switching = true;
@@ -356,7 +380,8 @@ void executor(Shared& shared, DataLink& device, const MotionConfig& config, cons
                         device.commandDeadline(0);
                     }
                     state.impedance_profile = profile;
-                    state.target = device.jointTargets(); // The lifecycle may rebase the hold to measured joints.
+                    state.target = device.jointTargets(); // The lifecycle may rebase the hold to
+                                                          // measured joints.
                     // Only an independent wheel measurement updates the reference.
                     // On hardware the joint hold is sufficient for Servo takeover;
                     // compliant grasp geometry need not identify a rigid wheel pose.
@@ -368,16 +393,22 @@ void executor(Shared& shared, DataLink& device, const MotionConfig& config, cons
                         state.displacement = wheel.displacement;
                     }
                     device.setWheelReference(state.angle, state.displacement);
-                    result = {{"profile", profile}, {"stiffness", stiffness}, {"target", state.target},
-                              {"angle", state.angle}, {"displacement", state.displacement}};
-                    Logger::info("Joint stiffness update profile={} values={}", profile, Json(stiffness).dump());
+                    result = {{"profile", profile},
+                              {"stiffness", stiffness},
+                              {"target", state.target},
+                              {"angle", state.angle},
+                              {"displacement", state.displacement}};
+                    Logger::info("Joint stiffness update profile={} values={}", profile,
+                                 Json(stiffness).dump());
                 } else if (op == "disable") {
                     stop();
                     disable();
                     state.locked = false;
                 } else if (op == "stop") {
                     stop();
-                    result = {{"target", state.target}, {"angle", state.angle}, {"displacement", state.displacement}};
+                    result = {{"target", state.target},
+                              {"angle", state.angle},
+                              {"displacement", state.displacement}};
                 } else if (op == "lock" || op == "unlock") {
                     if (op == "lock")
                         require(device.isEnabled(Side::Left) && device.isEnabled(Side::Right),
@@ -397,7 +428,8 @@ void executor(Shared& shared, DataLink& device, const MotionConfig& config, cons
                     have = false;
                 } else
                     throw std::runtime_error("Unknown device operation");
-                if (op == "stop" || op == "disable" || op == "enable" || op == "reset_fault" || op == "set_impedance_profile") {
+                if (op == "stop" || op == "disable" || op == "enable" || op == "reset_fault" ||
+                    op == "set_impedance_profile") {
                     shared.accept_after = monotonic_us();
                     new_window = new_servo = false;
                     std::lock_guard<std::mutex> lock(shared.mutex);
@@ -415,7 +447,8 @@ void executor(Shared& shared, DataLink& device, const MotionConfig& config, cons
             const auto now = monotonic_us();
             if (new_servo && !state.fault) {
                 require(bool(options.servo), "Latest servo unavailable");
-                require(now >= incoming_servo.sample && now - incoming_servo.sample < config.timeout_us &&
+                require(now >= incoming_servo.sample &&
+                            now - incoming_servo.sample < config.timeout_us &&
                             now >= incoming_servo.origin_sample &&
                             now - incoming_servo.origin_sample < config.origin_timeout_us,
                         "Stale latest servo command");
@@ -423,9 +456,12 @@ void executor(Shared& shared, DataLink& device, const MotionConfig& config, cons
                         "Servo received while disabled");
                 if (incoming_servo.id != state.id) {
                     require(incoming_servo.id > highest_trajectory && !state.servo_active &&
-                            (!have || state.cursor >= active.total), "Previous motion still active/retired servo");
-                    for (double v : velocity) require(std::abs(v) < 1e-8, "Servo must start at rest");
-                    servo = options.servo(JointFrame{state.target, state.angle, state.displacement});
+                                (!have || state.cursor >= active.total),
+                            "Previous motion still active/retired servo");
+                    for (double v : velocity)
+                        require(std::abs(v) < 1e-8, "Servo must start at rest");
+                    servo =
+                        options.servo(JointFrame{state.target, state.angle, state.displacement});
                     state.id = highest_trajectory = incoming_servo.id;
                     state.cursor = 0;
                     servo_report = now;
@@ -436,14 +472,16 @@ void executor(Shared& shared, DataLink& device, const MotionConfig& config, cons
                     have = false;
                 }
                 require(bool(servo), "Servo ID conflicts with finite trajectory");
-                require(incoming_servo.goal.input_sample >= goal.goal.input_sample || state.cursor == 0,
+                require(incoming_servo.goal.input_sample >= goal.goal.input_sample ||
+                            state.cursor == 0,
                         "Servo input timestamp regressed");
                 goal = incoming_servo;
                 servo_stop = servo_stop || goal.goal.stop;
                 state.servo_input_sample = goal.goal.input_sample;
                 state.sequence = goal.sequence;
                 active_instance = servo_instance;
-                if (state.servo_active) last_message = now;
+                if (state.servo_active)
+                    last_message = now;
             }
             if (new_window && !state.fault) {
                 require(!state.servo_active, "Finite trajectory received during latest servo");
@@ -506,12 +544,17 @@ void executor(Shared& shared, DataLink& device, const MotionConfig& config, cons
             }
             if (servo && state.servo_active && !state.fault) {
                 require(now >= goal.sample && now - goal.sample < config.timeout_us &&
-                        now >= goal.origin_sample && now - goal.origin_sample < config.origin_timeout_us,
+                            now >= goal.origin_sample &&
+                            now - goal.origin_sample < config.origin_timeout_us,
                         "Latest servo command watchdog expired");
                 if (now >= goal.goal.input_sample &&
-                    now - goal.goal.input_sample >= uint64_t(servo_timeout * 1e6)) servo_stop = true;
-                device.commandDeadline(double(std::min(goal.sample + config.timeout_us,
-                    goal.origin_sample + config.origin_timeout_us)) / 1e6 + .02);
+                    now - goal.goal.input_sample >= uint64_t(servo_timeout * 1e6))
+                    servo_stop = true;
+                device.commandDeadline(
+                    double(std::min(goal.sample + config.timeout_us,
+                                    goal.origin_sample + config.origin_timeout_us)) /
+                        1e6 +
+                    .02);
                 device.waitTick();
                 servoStep();
                 if (servo_stop && servo->stopped()) {
@@ -603,7 +646,10 @@ void executor(Shared& shared, DataLink& device, const MotionConfig& config, cons
             } catch (const std::exception& stop_error) {
                 state.error += "; stop failed: " + std::string(stop_error.what());
                 try {
-                    if (shared.emergency) emergency(); else disable();
+                    if (shared.emergency)
+                        emergency();
+                    else
+                        disable();
                 } catch (const std::exception& disable_error) {
                     state.error += "; " + std::string(disable_error.what());
                 }
@@ -624,8 +670,12 @@ void executor(Shared& shared, DataLink& device, const MotionConfig& config, cons
         }
     }
     try {
-        if (shared.emergency) emergency();
-        else { stop(); disable(); }
+        if (shared.emergency)
+            emergency();
+        else {
+            stop();
+            disable();
+        }
     } catch (const std::exception& e) {
         Logger::error("manipulator shutdown: {}", e.what());
     }
@@ -661,8 +711,9 @@ int runDeviceServer(DataLink& device, const MotionConfig& config, const DeviceSe
     shared.state.target = shared.feedback.target;
     shared.state.angle = initial_wheel.angle;
     shared.state.displacement = initial_wheel.displacement;
-    std::thread worker(
-        [&] { executor(shared, device, config, lo, hi, speed, braking, initial_wheel, settings, options); });
+    std::thread worker([&] {
+        executor(shared, device, config, lo, hi, speed, braking, initial_wheel, settings, options);
+    });
     struct Join {
         Shared& s;
         std::thread& t;
@@ -706,7 +757,8 @@ int runDeviceServer(DataLink& device, const MotionConfig& config, const DeviceSe
                 const auto now = monotonic_us(), issued = req.at("issued_mono_us").get<uint64_t>(),
                            deadline = req.at("deadline_ms").get<uint64_t>();
                 const auto max_deadline = req.at("operation") == "set_impedance_profile"
-                    ? kImpedanceServiceDeadlineMs : uint64_t{10000};
+                                              ? kImpedanceServiceDeadlineMs
+                                              : uint64_t{10000};
                 require(deadline > 0 && deadline <= max_deadline && issued <= now &&
                             now - issued < deadline * 1000,
                         "Expired service request");
@@ -744,13 +796,17 @@ int runDeviceServer(DataLink& device, const MotionConfig& config, const DeviceSe
                                        {"q", state.q},
                                        {"speed", speed},
                                        {"config_id", config.config_id},
-                                       {"capabilities", {{"status_before_enable", true}, {"impedance_profiles", true},
-                                           {"emergency_disable", true}, {"latest_servo", bool(options.servo)}}}};
+                                       {"capabilities",
+                                        {{"status_before_enable", true},
+                                         {"impedance_profiles", true},
+                                         {"emergency_disable", true},
+                                         {"latest_servo", bool(options.servo)}}}};
                 else if (op == "emergency_disable") {
                     const auto& params = req.at("parameters");
                     require(params.size() == 1 && params.at("config_id") == config.config_id,
                             "Invalid emergency configuration");
-                    // Reserved sticky operation: independent of pending operations and dedup capacity.
+                    // Reserved sticky operation: independent of pending operations and dedup
+                    // capacity.
                     std::lock_guard<std::mutex> lock(shared.mutex);
                     shared.emergency = true;
                     shared.has_window = shared.has_servo = false;
@@ -762,9 +818,9 @@ int runDeviceServer(DataLink& device, const MotionConfig& config, const DeviceSe
                     }
                     reply["status"] = shared.emergency_confirmed ? "COMPLETED" : "ACCEPTED";
                     reply["result"] = {{"disabled_confirmed", shared.emergency_confirmed},
-                        {"latched", true}, {"error", shared.emergency_error}};
-                }
-                else if (op == "get_result") {
+                                       {"latched", true},
+                                       {"error", shared.emergency_error}};
+                } else if (op == "get_result") {
                     const auto& params = req.at("parameters");
                     require(params.size() == 2u + params.count("server_session") +
                                                  params.count("original_client_session_id") &&
@@ -784,14 +840,17 @@ int runDeviceServer(DataLink& device, const MotionConfig& config, const DeviceSe
                         reply["result"]["result"] = found->second.result;
                     }
                 } else {
-                    require(!shared.emergency, "Emergency latched; restart device process to rearm");
+                    require(!shared.emergency,
+                            "Emergency latched; restart device process to rearm");
                     const auto& params = req.at("parameters");
                     require(params.is_object() &&
-                                params.size() == 1u + params.count("server_session") + (op == "set_impedance_profile" ? 1u : 0u),
+                                params.size() == 1u + params.count("server_session") +
+                                                     (op == "set_impedance_profile" ? 1u : 0u),
                             "Unexpected service parameters");
                     require(params.at("config_id") == config.config_id, "Configuration mismatch");
                     if (op == "set_impedance_profile")
-                        require(params.at("profile") == "default" || params.at("profile") == "following",
+                        require(params.at("profile") == "default" ||
+                                    params.at("profile") == "following",
                                 "Unknown impedance profile");
                     const auto key = id;
                     std::lock_guard<std::mutex> lock(shared.mutex);
@@ -839,10 +898,14 @@ int runDeviceServer(DataLink& device, const MotionConfig& config, const DeviceSe
                         } else {
                             require(!epoch.empty(), "Control has not been authorized");
                             require(op == "enable" || op == "disable" || op == "stop" ||
-                                        op == "lock" || op == "unlock" || op == "reset_fault" || op == "set_impedance_profile",
+                                        op == "lock" || op == "unlock" || op == "reset_fault" ||
+                                        op == "set_impedance_profile",
                                     "Unknown operation");
-                            // A protection request must cancel any running reconfiguration before restart.
-                            if ((op == "stop" || op == "disable") && shared.state.impedance_switching) shared.revoke = true;
+                            // A protection request must cancel any running reconfiguration before
+                            // restart.
+                            if ((op == "stop" || op == "disable") &&
+                                shared.state.impedance_switching)
+                                shared.revoke = true;
                             shared.operations.emplace(key, Operation{req});
                             shared.pending = key;
                         }
@@ -915,7 +978,8 @@ int runDeviceServer(DataLink& device, const MotionConfig& config, const DeviceSe
                 if (latest) {
                     require(bool(options.servo), "Latest servo unavailable");
                     servo_command = decodeServo(m);
-                } else window = decodeWindow(m, lo, hi, speed);
+                } else
+                    window = decodeWindow(m, lo, hi, speed);
                 require(m.header.sample_mono_us >= shared.accept_after.load(),
                         "Command predates lifecycle barrier");
                 require(!shared.emergency, "Emergency latched; arm commands rejected");
@@ -929,7 +993,9 @@ int runDeviceServer(DataLink& device, const MotionConfig& config, const DeviceSe
                 std::lock_guard<std::mutex> lock(shared.mutex);
                 if (latest) {
                     shared.control_alive = servo_command.origin_sample;
-                    if (shared.state.impedance_switching || servo_command.id <= shared.retired_trajectory.load()) continue;
+                    if (shared.state.impedance_switching ||
+                        servo_command.id <= shared.retired_trajectory.load())
+                        continue;
                     if (shared.has_servo && shared.servo.id == servo_command.id)
                         servo_command.goal.stop = servo_command.goal.stop || shared.servo.goal.stop;
                     shared.has_window = false;
@@ -939,7 +1005,9 @@ int runDeviceServer(DataLink& device, const MotionConfig& config, const DeviceSe
                     continue;
                 }
                 shared.control_alive = window.origin_sample;
-                if (shared.state.impedance_switching || window.id <= shared.retired_trajectory.load()) continue;
+                if (shared.state.impedance_switching ||
+                    window.id <= shared.retired_trajectory.load())
+                    continue;
                 shared.has_servo = false;
                 shared.window = window;
                 shared.window_instance = m.header.session_id;
@@ -962,15 +1030,17 @@ int runDeviceServer(DataLink& device, const MotionConfig& config, const DeviceSe
                 feedback = shared.feedback;
                 accepted_instance = shared.accepted_instance;
             }
-            auto m = motionMessage(Topic::arm_state, "manipulator", session, ++seq,
-                                   feedback.valid[0] && feedback.valid[1] && !state.impedance_switching);
+            auto m =
+                motionMessage(Topic::arm_state, "manipulator", session, ++seq,
+                              feedback.valid[0] && feedback.valid[1] && !state.impedance_switching);
             if (feedback.sample_time[0] > 0 && feedback.sample_time[1] > 0)
                 m.header.sample_mono_us =
                     uint64_t(std::min(feedback.sample_time[0], feedback.sample_time[1]) * 1e6);
             m.body = armState(state, feedback, options);
             if (options.joint_wheel_measurement)
                 m.body["wheel_joint_measurement"] = options.joint_wheel_measurement(
-                    feedback, state.locked && !state.fault && !state.impedance_switching, monotonic_us());
+                    feedback, state.locked && !state.fault && !state.impedance_switching,
+                    monotonic_us());
             // Device status remains available before Rokae's enabled RT callbacks exist.
             // This is NOT a replacement for the original joint/TCP sample timestamp.
             m.body["status_mono_us"] = now;

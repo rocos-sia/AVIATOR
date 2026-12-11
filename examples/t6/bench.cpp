@@ -14,9 +14,9 @@ using Clock = std::chrono::steady_clock;
 
 // ---- timing helpers --------------------------------------------------------
 
-template <typename F>
-std::vector<double> time_us(F&& f, int n, int warmup) {
-    for (int i = 0; i < warmup; ++i) f();
+template <typename F> std::vector<double> time_us(F&& f, int n, int warmup) {
+    for (int i = 0; i < warmup; ++i)
+        f();
     std::vector<double> us(n);
     for (int i = 0; i < n; ++i) {
         const auto t0 = Clock::now();
@@ -32,22 +32,20 @@ void report(const char* name, std::vector<double> us, double budget_us) {
     const std::size_t n = us.size();
     const double mean = std::accumulate(us.begin(), us.end(), 0.0) / n;
     double var = 0;
-    for (double v : us) var += (v - mean) * (v - mean);
+    for (double v : us)
+        var += (v - mean) * (v - mean);
     const double stddev = std::sqrt(var / n);
     auto pct = [&](double p) { return us[std::min<std::size_t>(n - 1, std::size_t(p * (n - 1)))]; };
-    const std::size_t over = std::count_if(us.begin(), us.end(),
-                                           [&](double v) { return v > budget_us; });
+    const std::size_t over =
+        std::count_if(us.begin(), us.end(), [&](double v) { return v > budget_us; });
     std::cout << "\n== " << name << " ==\n"
-              << std::fixed << std::setprecision(1)
-              << "  n=" << n << " (us)  min=" << us.front() << "  mean=" << mean
-              << "  p50=" << pct(0.50) << "  p90=" << pct(0.90)
-              << "  p95=" << pct(0.95) << "  p99=" << pct(0.99)
-              << "  p99.9=" << pct(0.999) << "  max=" << us.back()
-              << "\n  stddev=" << stddev << "  -> "
-              << std::setprecision(1) << 1e6 / mean << " Hz sustained mean"
-              << std::setprecision(1)
-              << "\n  budget " << budget_us << " us (" << 1e6 / budget_us << " Hz): "
-              << over << "/" << n << " exceed (" << 100.0 * over / n << "%)\n";
+              << std::fixed << std::setprecision(1) << "  n=" << n << " (us)  min=" << us.front()
+              << "  mean=" << mean << "  p50=" << pct(0.50) << "  p90=" << pct(0.90)
+              << "  p95=" << pct(0.95) << "  p99=" << pct(0.99) << "  p99.9=" << pct(0.999)
+              << "  max=" << us.back() << "\n  stddev=" << stddev << "  -> " << std::setprecision(1)
+              << 1e6 / mean << " Hz sustained mean" << std::setprecision(1) << "\n  budget "
+              << budget_us << " us (" << 1e6 / budget_us << " Hz): " << over << "/" << n
+              << " exceed (" << 100.0 * over / n << "%)\n";
 }
 
 int main(int argc, char** argv) {
@@ -65,11 +63,20 @@ int main(int argc, char** argv) {
 
         // ---- 1. model output: Actor::predict (ONNX inference) -------------
         std::array<float, 40> obs{};
-        obs[0] = 0.0f; obs[1] = -0.08f; obs[2] = 0.0f; obs[3] = 0.0f;
-        obs[4] = std::sin(0.05); obs[5] = std::cos(0.05);
-        obs[6] = std::sin(0.03); obs[7] = std::cos(0.03);
-        obs[8] = 0.1f; obs[9] = 0.1f; obs[10] = 0.1f; obs[11] = 0.1f;
-        obs[12] = 0.008f; obs[13] = 0.04f;
+        obs[0] = 0.0f;
+        obs[1] = -0.08f;
+        obs[2] = 0.0f;
+        obs[3] = 0.0f;
+        obs[4] = std::sin(0.05);
+        obs[5] = std::cos(0.05);
+        obs[6] = std::sin(0.03);
+        obs[7] = std::cos(0.03);
+        obs[8] = 0.1f;
+        obs[9] = 0.1f;
+        obs[10] = 0.1f;
+        obs[11] = 0.1f;
+        obs[12] = 0.008f;
+        obs[13] = 0.04f;
         auto us_predict = time_us([&] { (void)actor.predict(obs); }, n, warmup);
         report("Actor::predict  (ONNX [1,40]->[1,2], intra-op threads=1)", us_predict, kBudget);
 
@@ -85,8 +92,8 @@ int main(int argc, char** argv) {
         search.previous = t6::Vec2{0.0, 0.0};
         search.max_phase_change = 0.025;
         search.continuity_weight = 0.001;
-        auto us_estimate = time_us(
-            [&] { (void)lookup.estimate_phase(x, measured_q, search); }, n, warmup);
+        auto us_estimate =
+            time_us([&] { (void)lookup.estimate_phase(x, measured_q, search); }, n, warmup);
         report("Lookup::estimate_phase (inverse-LUT phase search)", us_estimate, kBudget);
 
         // ---- 4. full closed-loop cycle: FeedbackController::step ----------
@@ -117,14 +124,18 @@ int main(int argc, char** argv) {
             t6::Feedback f = fb;
             f.q = measured_q;
             const auto rr = ctrl.reset(f);
-            if (rr.status == t6::Status::ok) fb.q = rr.evaluated_sample.q;
+            if (rr.status == t6::Status::ok)
+                fb.q = rr.evaluated_sample.q;
         };
 
         std::vector<double> us_step(n);
         std::size_t step_failures = 0;
         for (int i = 0; i < warmup; ++i) {
             const auto out = ctrl.step(fb, fb.x);
-            if (out.has_command) fb.q = out.q; else rearm();
+            if (out.has_command)
+                fb.q = out.q;
+            else
+                rearm();
             fb.time += 0.01;
         }
         step_failures = 0;
@@ -133,7 +144,12 @@ int main(int argc, char** argv) {
             const auto out = ctrl.step(fb, fb.x);
             const auto t1 = Clock::now();
             us_step[i] = std::chrono::duration<double, std::micro>(t1 - t0).count();
-            if (out.has_command) fb.q = out.q; else { ++step_failures; rearm(); }
+            if (out.has_command)
+                fb.q = out.q;
+            else {
+                ++step_failures;
+                rearm();
+            }
             fb.time += 0.01;
         }
         report("FeedbackController::step (full 100 Hz cycle)", us_step, kBudget);

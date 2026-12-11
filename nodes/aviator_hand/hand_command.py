@@ -4,9 +4,13 @@
 # Shared logging module in source and installed share/aviator layouts.
 import sys as _log_sys
 from pathlib import Path as _LogPath
-_log_sys.path.insert(0, str(_LogPath(__file__).resolve().parents[1] / "common")
-                     if (_LogPath(__file__).resolve().parents[1] / "common").is_dir()
-                     else str(_LogPath(__file__).resolve().parents[2] / "common"))
+
+_log_sys.path.insert(
+    0,
+    str(_LogPath(__file__).resolve().parents[1] / "common")
+    if (_LogPath(__file__).resolve().parents[1] / "common").is_dir()
+    else str(_LogPath(__file__).resolve().parents[2] / "common"),
+)
 from aviator_logger import Logger
 
 
@@ -60,7 +64,7 @@ def update_targets(line, targets):
     if targets is None and side != "both":
         raise ValueError("首次必须指定 both；尚不知道另一只手的目标")
     result = dict(targets or {})
-    for name in (("left", "right") if side == "both" else (side,)):
+    for name in ("left", "right") if side == "both" else (side,):
         result[name] = list(values)
     return result
 
@@ -70,22 +74,39 @@ class Commands:
         self.session = f"run-{time.time_ns()}-{os.getpid()}"
         self.epoch = str(uuid.uuid4())
         self.publisher = "hand_manual_test"
-        self.clock = socket.gethostname() + "-" + Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+        self.clock = (
+            socket.gethostname() + "-" + Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+        )
         self.sequence = 0
 
     def message(self, targets):
         self.sequence += 1
         mono = time.monotonic_ns() // 1000
-        msg = dict(msg_type="HandCommand", version="1.0", sequence=self.sequence,
-                   timestamp=time.time_ns() // 1000, sample_mono_us=mono,
-                   clock_id=self.clock, publisher_id=self.publisher,
-                   session_id=self.session, control_epoch=self.epoch,
-                   valid=targets is not None, mode="NORMALIZED_POSITION")
-        msg["origin"] = dict(publisher_id=self.publisher, session_id=self.session,
-                             sequence=self.sequence, sample_mono_us=mono, clock_id=self.clock)
+        msg = dict(
+            msg_type="HandCommand",
+            version="1.0",
+            sequence=self.sequence,
+            timestamp=time.time_ns() // 1000,
+            sample_mono_us=mono,
+            clock_id=self.clock,
+            publisher_id=self.publisher,
+            session_id=self.session,
+            control_epoch=self.epoch,
+            valid=targets is not None,
+            mode="NORMALIZED_POSITION",
+        )
+        msg["origin"] = dict(
+            publisher_id=self.publisher,
+            session_id=self.session,
+            sequence=self.sequence,
+            sample_mono_us=mono,
+            clock_id=self.clock,
+        )
         if targets is not None:
-            msg["hands"] = {side: {"drive_position_normalized": list(targets[side])}
-                            for side in ("left", "right")}
+            msg["hands"] = {
+                side: {"drive_position_normalized": list(targets[side])}
+                for side in ("left", "right")
+            }
         return msg
 
 
@@ -118,7 +139,9 @@ def run(args, targets):
 
     def send(value):
         nonlocal sent_any
-        pub.send_multipart([b"hand.command", json.dumps(commands.message(value), allow_nan=False).encode()])
+        pub.send_multipart(
+            [b"hand.command", json.dumps(commands.message(value), allow_nan=False).encode()]
+        )
         sent_any = True
 
     def release():
@@ -133,7 +156,10 @@ def run(args, targets):
         sub.connect(args.state_endpoint)
         Logger.info(f"PUB {args.endpoint}; state {args.state_endpoint}", flush=True)
         Logger.info(f"session={commands.session}\nclock={commands.clock}", flush=True)
-        Logger.info("首次使用需启动控制模式手节点；本程序重启会生成新 control_epoch，需重启手节点重新授权。", flush=True)
+        Logger.info(
+            "首次使用需启动控制模式手节点；本程序重启会生成新 control_epoch，需重启手节点重新授权。",
+            flush=True,
+        )
         # Allow subscriptions to propagate before sending any command.
         time.sleep(0.5)
         if args.interactive:
@@ -198,22 +224,28 @@ def run(args, targets):
                 accepted = state.get("accepted_command") or {}
                 if not isinstance(accepted, dict):
                     continue
-                ours = (accepted.get("publisher_id") == commands.publisher)
+                ours = accepted.get("publisher_id") == commands.publisher
                 # Receipt alone is not an ACK: require this publisher and a fresh accepted sample.
                 sample = accepted.get("sample_mono_us")
-                fresh = (type(sample) is int and 0 <= time.monotonic_ns() // 1000 - sample < 100000)
+                fresh = type(sample) is int and 0 <= time.monotonic_ns() // 1000 - sample < 100000
                 if targets is not None and ours and fresh and state.get("command_valid") is True:
                     last_ack = now
                     if now - last_status >= 1:
                         hands = state.get("hands") or {}
-                        Logger.info(f"已接受 seq={accepted.get('sequence')} 实际位置 "
-                              f"left={hands.get('left', {}).get('drive_position_raw')} "
-                              f"right={hands.get('right', {}).get('drive_position_raw')} "
-                              f"反馈有效={state.get('valid')}", flush=True)
+                        Logger.info(
+                            f"已接受 seq={accepted.get('sequence')} 实际位置 "
+                            f"left={hands.get('left', {}).get('drive_position_raw')} "
+                            f"right={hands.get('right', {}).get('drive_position_raw')} "
+                            f"反馈有效={state.get('valid')}",
+                            flush=True,
+                        )
                         last_status = now
                 elif targets is not None and accepted.get("publisher_id") and not ours:
                     raise RuntimeError("手节点已绑定其他发布会话；停止原发布者并重启手节点后重试")
-            if targets is not None and now - (last_ack if last_ack is not None else active_since) > 2:
+            if (
+                targets is not None
+                and now - (last_ack if last_ack is not None else active_since) > 2
+            ):
                 raise RuntimeError("2 秒未收到有效指令确认；检查 bus、手节点、端点及节点拒绝日志")
             time.sleep(0.002)
         return 0
@@ -233,7 +265,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--endpoint", default="tcp://127.0.0.1:5555", help="bus PUB ingress")
     parser.add_argument("--state-endpoint", default="tcp://127.0.0.1:5556", help="bus SUB egress")
-    parser.add_argument("--interactive", action="store_true", help="持续读取终端命令；未指定目标时默认启用")
+    parser.add_argument(
+        "--interactive", action="store_true", help="持续读取终端命令；未指定目标时默认启用"
+    )
     parser.add_argument("--pose", choices=PRESETS, help="双手预设目标")
     parser.add_argument("--left", help="左手目标，例如 '1,1,0.8,1,1,1'；必须同时提供 --right")
     parser.add_argument("--right", help="右手目标；必须同时提供 --left")
@@ -247,8 +281,13 @@ def main():
     if (args.left is None) != (args.right is None):
         parser.error("必须同时指定 --left 和 --right")
     try:
-        targets = ({"left": positions(args.pose), "right": positions(args.pose)} if args.pose else
-                   {"left": positions(args.left), "right": positions(args.right)} if args.left is not None else None)
+        targets = (
+            {"left": positions(args.pose), "right": positions(args.pose)}
+            if args.pose
+            else {"left": positions(args.left), "right": positions(args.right)}
+            if args.left is not None
+            else None
+        )
     except ValueError as exc:
         parser.error(str(exc))
     if targets is None:

@@ -41,6 +41,15 @@ python3 scripts/evaluate_aviator.py --open
 `rocos@192.168.31.100:/opt/aviator`。全部启动脚本及 485 示例随包安装，
 部署不启动设备。固定目录、程序替换、现场配置保留和失败恢复见 [部署说明](../deploy/README.md)。
 
+## 手部 IP 配置
+
+在图形终端运行 `./scripts/start_hand_ip_config.sh`，通过 Modbus TCP 读取、修改手部 IP。
+默认 `192.168.11.210:6000`，界面提供“读取 IP”“写入并保存”“验证新 IP”。
+写入后需对手部重新上电；跨网段时调整本机网卡，再验证新地址。
+运行包入口为 `/opt/aviator/share/aviator/scripts/start_hand_ip_config.sh`。
+依赖 Python 3 和 tkinter；详细操作、协议依据及异常恢复见
+[手部 IP 配置说明](../tools/hand_ip_config/README.md)。
+
 ## 记录当前机械臂归位角
 
 先停止 AVIATOR 控制程序和拖动示教，将双臂停在需要的归位姿态，再执行：

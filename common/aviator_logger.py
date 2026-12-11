@@ -3,6 +3,7 @@
 Source-only camera/hand deployments retain a stdlib fallback until CMake is built.
 AVIATOR_LOGGING_LIBRARY can select a nonstandard build/install directory.
 """
+
 import atexit
 import ctypes
 import ctypes.util
@@ -33,10 +34,14 @@ class Logger:
         with cls._lock:
             if not cls._initialized:
                 root = Path(__file__).resolve().parent.parent
-                candidates = [os.environ.get("AVIATOR_LOGGING_LIBRARY"),
-                              ctypes.util.find_library("aviator_logging_python"),
-                              str(root.parent.parent / "lib/libaviator_logging_python.so")]
-                candidates += [str(p) for p in sorted(root.glob("build/*/lib/libaviator_logging_python.so"))]
+                candidates = [
+                    os.environ.get("AVIATOR_LOGGING_LIBRARY"),
+                    ctypes.util.find_library("aviator_logging_python"),
+                    str(root.parent.parent / "lib/libaviator_logging_python.so"),
+                ]
+                candidates += [
+                    str(p) for p in sorted(root.glob("build/*/lib/libaviator_logging_python.so"))
+                ]
                 for candidate in filter(None, candidates):
                     try:
                         cls._library = ctypes.CDLL(candidate)
@@ -46,7 +51,11 @@ class Logger:
                 cls._initialized = True
                 if cls._library:
                     callback_type = ctypes.CFUNCTYPE(None, ctypes.c_int, ctypes.c_char_p)
-                    cls._callback = callback_type(lambda level, text: cls._write(level, text.decode("utf-8", errors="replace")))
+                    cls._callback = callback_type(
+                        lambda level, text: cls._write(
+                            level, text.decode("utf-8", errors="replace")
+                        )
+                    )
                     cls._library.aviator_logger_configure.argtypes = [ctypes.c_int, callback_type]
                     cls._library.aviator_logger_configure.restype = ctypes.c_int
                     cls._library.aviator_logger_write.argtypes = [ctypes.c_int, ctypes.c_char_p]
@@ -54,7 +63,10 @@ class Logger:
                     cls._library.aviator_logger_shutdown.argtypes = []
                     cls._library.aviator_logger_shutdown.restype = None
                     atexit.register(cls._library.aviator_logger_shutdown)
-            if cls._library and cls._library.aviator_logger_configure(async_mode, cls._callback) != 0:
+            if (
+                cls._library
+                and cls._library.aviator_logger_configure(async_mode, cls._callback) != 0
+            ):
                 raise RuntimeError("Cannot configure spdlog console logger")
             if async_mode and not cls._library:
                 raise RuntimeError("Async logging requires the aviator_logging_python CMake target")

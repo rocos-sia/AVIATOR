@@ -3,9 +3,13 @@
 # Shared logging module in source and installed share/aviator layouts.
 import sys as _log_sys
 from pathlib import Path as _LogPath
-_log_sys.path.insert(0, str(_LogPath(__file__).resolve().parents[1] / "common")
-                     if (_LogPath(__file__).resolve().parents[1] / "common").is_dir()
-                     else str(_LogPath(__file__).resolve().parents[2] / "common"))
+
+_log_sys.path.insert(
+    0,
+    str(_LogPath(__file__).resolve().parents[1] / "common")
+    if (_LogPath(__file__).resolve().parents[1] / "common").is_dir()
+    else str(_LogPath(__file__).resolve().parents[2] / "common"),
+)
 from aviator_logger import Logger
 
 import json
@@ -29,9 +33,17 @@ class PreviewClient:
         self.height = settings.get("height", 360)
         self.fps = settings.get("fps", 15)
         self.quality = settings.get("jpeg_quality", 80)
-        for value, minimum, maximum in [(self.width, 16, 1920), (self.height, 16, 1080),
-                                        (self.fps, 1, 30), (self.quality, 30, 95)]:
-            if not isinstance(value, int) or isinstance(value, bool) or not minimum <= value <= maximum:
+        for value, minimum, maximum in [
+            (self.width, 16, 1920),
+            (self.height, 16, 1080),
+            (self.fps, 1, 30),
+            (self.quality, 30, 95),
+        ]:
+            if (
+                not isinstance(value, int)
+                or isinstance(value, bool)
+                or not minimum <= value <= maximum
+            ):
                 raise ValueError("invalid preview size/rate/JPEG quality")
         if not isinstance(self.endpoint, str) or not self.endpoint.startswith("tcp://127.0.0.1:"):
             raise ValueError("preview endpoint must bind a loopback TCP address")
@@ -54,9 +66,17 @@ class PreviewClient:
             return
         # Detector/display code may mutate the source; the worker owns this copy.
         snapshot = image.copy()
-        metadata = dict(version=1, encoding="jpeg", publisher_id=self.publisher_id,
-                        session_id=session_id, camera_id=self.camera_id, clock_id=clock_id,
-                        frame_id=frame_id, sequence=frame_id, sample_mono_us=sample_mono_us)
+        metadata = dict(
+            version=1,
+            encoding="jpeg",
+            publisher_id=self.publisher_id,
+            session_id=session_id,
+            camera_id=self.camera_id,
+            clock_id=clock_id,
+            frame_id=frame_id,
+            sequence=frame_id,
+            sample_mono_us=sample_mono_us,
+        )
         with self._condition:
             self._latest = (snapshot, metadata)
             self._condition.notify()
@@ -72,9 +92,14 @@ class PreviewClient:
             next_frame = 0.0
             while True:
                 with self._condition:
-                    while not self._stopping and (self._latest is None or time.monotonic() < next_frame):
-                        self._condition.wait(timeout=max(0.001, next_frame - time.monotonic())
-                                             if self._latest is not None else None)
+                    while not self._stopping and (
+                        self._latest is None or time.monotonic() < next_frame
+                    ):
+                        self._condition.wait(
+                            timeout=max(0.001, next_frame - time.monotonic())
+                            if self._latest is not None
+                            else None
+                        )
                     if self._stopping:
                         break
                     image, metadata = self._latest
@@ -88,11 +113,23 @@ class PreviewClient:
                 ok, encoded = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, self.quality])
                 if not ok or len(encoded) > 2 * 1024 * 1024:
                     continue
-                metadata.update(width=size[0], height=size[1], original_width=w, original_height=h,
-                                resize_mode="fit", preview_fps=self.fps)
+                metadata.update(
+                    width=size[0],
+                    height=size[1],
+                    original_width=w,
+                    original_height=h,
+                    resize_mode="fit",
+                    preview_fps=self.fps,
+                )
                 try:
-                    pub.send_multipart([f"camera.rgb.{self.camera_id}".encode(),
-                                        json.dumps(metadata).encode(), encoded.tobytes()], flags=zmq.DONTWAIT)
+                    pub.send_multipart(
+                        [
+                            f"camera.rgb.{self.camera_id}".encode(),
+                            json.dumps(metadata).encode(),
+                            encoded.tobytes(),
+                        ],
+                        flags=zmq.DONTWAIT,
+                    )
                 except zmq.Again:
                     pass  # Optional previews may drop; acquisition/recording continues.
         except Exception as error:

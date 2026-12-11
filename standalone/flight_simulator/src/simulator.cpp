@@ -9,10 +9,11 @@
 namespace flight_simulator {
 namespace {
 std::string position(int16_t value, bool pitch = false, bool feedback = false) {
-    if (value == rs422::invalid_position) return "unknown";
-    const double physical = feedback
-        ? (pitch ? rs422::decodeFeedbackPitch(value) : rs422::decodeFeedbackRoll(value))
-        : (pitch ? rs422::decodePitch(value) : rs422::decodeRoll(value));
+    if (value == rs422::invalid_position)
+        return "unknown";
+    const double physical =
+        feedback ? (pitch ? rs422::decodeFeedbackPitch(value) : rs422::decodeFeedbackRoll(value))
+                 : (pitch ? rs422::decodePitch(value) : rs422::decodeRoll(value));
     return std::to_string(physical) + (pitch ? " mm" : " deg");
 }
 } // namespace
@@ -68,7 +69,8 @@ void run(const Config& config, int stop_fd) {
                     if (!decode(frame, up))
                         continue;
                     const uint8_t delta = up.counter - replies[i].counter;
-                    if (received[i] && now - received[i] < timeout && (delta == 0 || delta >= 128)) {
+                    if (received[i] && now - received[i] < timeout &&
+                        (delta == 0 || delta >= 128)) {
                         ++snapshots[i].ignored_frames;
                         continue;
                     }
@@ -110,8 +112,7 @@ void run(const Config& config, int stop_fd) {
                 const auto op = operationCode(config.buttons.at(index));
                 if (op)
                     std::clog << "Operation " << operationName(op) << ": "
-                              << (sender.request(op) ? "10_FRAMES" : "BUSY; press again")
-                              << "\n";
+                              << (sender.request(op) ? "10_FRAMES" : "BUSY; press again") << "\n";
             }
         now = monotonic_us();
         if (now >= next) {
@@ -142,13 +143,16 @@ void run(const Config& config, int stop_fd) {
                 const bool fresh = received[i] && now - received[i] < timeout;
                 const auto& f = replies[i];
                 const bool waiting = snapshots[i].frame.empty();
-                title +=
-                    std::string(i ? " | B:" : " | A:") + (waiting ? "WAITING" : fresh ? stateName(f.state) : "STALE");
+                title += std::string(i ? " | B:" : " | A:") + (waiting ? "WAITING"
+                                                               : fresh ? stateName(f.state)
+                                                                       : "STALE");
                 if (waiting) {
                     std::clog << "SIM " << (i ? "B" : "A") << " WAITING"
                               << " port=" << (ports[i].fd() >= 0 ? "open" : "closed")
-                              << " rx_bytes=" << ports[i].rx_bytes << " bad_bytes=" << parsers[i].rejected
-                              << " tx_frames=" << ports[i].tx_frames << " dropped=" << ports[i].dropped << '\n';
+                              << " rx_bytes=" << ports[i].rx_bytes
+                              << " bad_bytes=" << parsers[i].rejected
+                              << " tx_frames=" << ports[i].tx_frames
+                              << " dropped=" << ports[i].dropped << '\n';
                     continue; // No received frame: do not display synthetic healthy startup values.
                 }
                 std::ostringstream line;
@@ -156,8 +160,9 @@ void run(const Config& config, int stop_fd) {
                      << " seq=" << unsigned(f.counter) << " selected=" << unsigned(f.selected)
                      << " comm=" << unsigned(f.communication) << " state=" << stateName(f.state)
                      << " echo_op=" << unsigned(f.operation) << " echo=(" << position(f.roll_echo)
-                     << ", " << position(f.pitch_echo, true) << ") camera=(" << position(f.roll, false, true) << ", "
-                     << position(f.pitch, true, true) << ") joint_fk=(" << position(f.joint_roll, false, true) << ", "
+                     << ", " << position(f.pitch_echo, true) << ") camera=("
+                     << position(f.roll, false, true) << ", " << position(f.pitch, true, true)
+                     << ") joint_fk=(" << position(f.joint_roll, false, true) << ", "
                      << position(f.joint_pitch, true, true) << ") rear=" << unsigned(f.rear)
                      << " brake=" << unsigned(f.brake) << " fault=" << f.fault
                      << " previous=" << f.last_fault << " severity=" << unsigned(f.severity)
@@ -166,8 +171,7 @@ void run(const Config& config, int stop_fd) {
                      << std::setw(4) << f.version << " checksum=" << std::setw(4) << f.checksum
                      << std::dec << " bad_bytes=" << parsers[i].rejected
                      << " port=" << (ports[i].fd() >= 0 ? "open" : "closed")
-                     << " rx_bytes=" << ports[i].rx_bytes
-                     << " tx_frames=" << ports[i].tx_frames
+                     << " rx_bytes=" << ports[i].rx_bytes << " tx_frames=" << ports[i].tx_frames
                      << " dropped=" << ports[i].dropped;
                 std::clog << line.str() << "\n";
                 if (!snapshots[i].frame.empty())

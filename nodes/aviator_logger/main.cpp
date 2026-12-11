@@ -23,7 +23,8 @@ namespace {
 // for rapid restarts. RecordingWriter still refuses to overwrite existing files.
 std::string default_output_path() {
     const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
-        std::chrono::system_clock::now().time_since_epoch()).count();
+                             std::chrono::system_clock::now().time_since_epoch())
+                             .count();
     const std::time_t now = static_cast<std::time_t>(elapsed / 1'000'000);
     std::tm local{};
     localtime_r(&now, &local);
@@ -49,7 +50,8 @@ std::string default_output_path() {
 }
 
 void usage() {
-    aviator::Logger::info("Usage: aviator_logger [--config config/recording.yaml] [--output FILE] [--image-output "
+    aviator::Logger::info(
+        "Usage: aviator_logger [--config config/recording.yaml] [--output FILE] [--image-output "
         "FILE]\n"
         "                       [--subscribe tcp://127.0.0.1:5556] [--session LABEL]\n"
         "                       [--queue-bytes 16777216] [--receive-hwm 4096]\n"
@@ -87,8 +89,8 @@ int main(int argc, char** argv) {
                 if (++i == argc)
                     throw std::runtime_error("missing --config path");
                 config = aviator::load_recording_config(argv[i]);
-            } else if (key == "--output" || key == "--image-output" || key == "--subscribe" || key == "--session" ||
-                       key == "--queue-bytes" || key == "--receive-hwm")
+            } else if (key == "--output" || key == "--image-output" || key == "--subscribe" ||
+                       key == "--session" || key == "--queue-bytes" || key == "--receive-hwm")
                 ++i;
         }
         std::string endpoint = config.subscribe_endpoint;
@@ -105,8 +107,8 @@ int main(int argc, char** argv) {
                 ++i;
                 continue;
             }
-            if (key != "--output" && key != "--image-output" && key != "--subscribe" && key != "--session" &&
-                key != "--queue-bytes" && key != "--receive-hwm")
+            if (key != "--output" && key != "--image-output" && key != "--subscribe" &&
+                key != "--session" && key != "--queue-bytes" && key != "--receive-hwm")
                 throw std::runtime_error("unknown argument: " + key);
             if (++i == argc || std::string(argv[i]).empty())
                 throw std::runtime_error("missing value for " + key);
@@ -161,8 +163,9 @@ int main(int argc, char** argv) {
                         {{"SUB connect", endpoint},
                          {"SUB topics", "* (all topics; PUB/SUB delivery is unverified)"},
                          {"Output", output + "  (.partial -> atomic rename)"},
-                         {"Image output", options.camera.mode == "disabled" ? "disabled"
-                             : aviator::image_output_path(output, options)},
+                         {"Image output", options.camera.mode == "disabled"
+                                              ? "disabled"
+                                              : aviator::image_output_path(output, options)},
                          {"Session", session},
                          {"Queue bytes", std::to_string(options.queue_bytes)},
                          {"Camera mode", options.camera.mode},
@@ -194,19 +197,23 @@ int main(int argc, char** argv) {
 
         if (failed.load())
             return 1;
-        aviator::Logger::info("recorded {} messages across {} topic(s)", summary.messages, summary.topics.size());
-        aviator::Logger::info("  data: {} messages -> {}", summary.messages - summary.camera_messages, summary.path);
+        aviator::Logger::info("recorded {} messages across {} topic(s)", summary.messages,
+                              summary.topics.size());
+        aviator::Logger::info("  data: {} messages -> {}",
+                              summary.messages - summary.camera_messages, summary.path);
         if (!summary.image_path.empty())
-            aviator::Logger::info("  images: {} messages -> {}", summary.camera_messages, summary.image_path);
+            aviator::Logger::info("  images: {} messages -> {}", summary.camera_messages,
+                                  summary.image_path);
         for (const auto& [topic, stats] : summary.topics)
             aviator::Logger::info("  {}  ({})  {} msgs", topic, stats.type, stats.messages);
         if (summary.messages != 0)
-            aviator::Logger::info("  window (UTC): {} -> {}",
-                format_utc_ns(summary.start_log_ns), format_utc_ns(summary.end_log_ns));
+            aviator::Logger::info("  window (UTC): {} -> {}", format_utc_ns(summary.start_log_ns),
+                                  format_utc_ns(summary.end_log_ns));
         if (summary.invalid || summary.rejected || summary.dropped)
             aviator::Logger::warn("  skipped: {} invalid, {} rejected, {} queue overflow",
-                summary.invalid, summary.rejected, summary.dropped);
-        aviator::Logger::info("  sequence gaps: {}, duplicate/reordered: {}; completeness unverified (PUB/SUB)",
+                                  summary.invalid, summary.rejected, summary.dropped);
+        aviator::Logger::info(
+            "  sequence gaps: {}, duplicate/reordered: {}; completeness unverified (PUB/SUB)",
             summary.sequence_gaps, summary.duplicate_or_reordered);
     } catch (const std::exception& error) {
         aviator::Logger::error("aviator_logger: {}", error.what());

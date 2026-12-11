@@ -1,21 +1,21 @@
 #include "DataLink_direct.hpp"
 #include "aviator/backend.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
-#include <vector>
 #include <urdf_parser/urdf_parser.h>
-#include <algorithm>
+#include <vector>
 
 namespace aviator {
 
 namespace {
-[[noreturn]] void fail(const std::string &message) { throw std::runtime_error(message); }
+[[noreturn]] void fail(const std::string& message) { throw std::runtime_error(message); }
 
-void require(bool ok, const std::string &message) {
+void require(bool ok, const std::string& message) {
     if (!ok)
         fail(message);
 }
@@ -47,8 +47,8 @@ constexpr double kLostDuration = 0.1; // s
 constexpr uint64_t kLockstepLead = 0;
 } // namespace
 
-MuJoCoDirectDataLink::MuJoCoDirectDataLink(mjModel *model, mjData *data,
-                                           const std::string &urdf_path)
+MuJoCoDirectDataLink::MuJoCoDirectDataLink(mjModel* model, mjData* data,
+                                           const std::string& urdf_path)
     : model_(model), data_(data) {
     require(model_ != nullptr && data_ != nullptr, "MuJoCo model/data cannot be null");
     require(model_->nu == 0,
@@ -58,7 +58,7 @@ MuJoCoDirectDataLink::MuJoCoDirectDataLink(mjModel *model, mjData *data,
     initJointMapping(urdf_path);
 
     // 抓取 site 与 weld 约束
-    const char *names[2] = {"left", "right"};
+    const char* names[2] = {"left", "right"};
     for (int side = 0; side < 2; ++side) {
         const std::string tcp = std::string(names[side]) + "_tcp";
         const std::string handle = std::string(names[side]) + "_handle";
@@ -120,11 +120,11 @@ MuJoCoDirectDataLink::~MuJoCoDirectDataLink() {
         model_->dof_damping[joint_dof_adr_[i]] = original_damping_[i];
 }
 
-void MuJoCoDirectDataLink::initJointMapping(const std::string &urdf_path) {
+void MuJoCoDirectDataLink::initJointMapping(const std::string& urdf_path) {
     // 关节速度限位从 URDF 读取，与原后端使用同一份模型定义
     const auto urdf = urdf::parseURDFFile(urdf_path);
     require(urdf != nullptr, "Cannot parse control URDF: " + urdf_path);
-    const char *sides[2] = {"L", "R"};
+    const char* sides[2] = {"L", "R"};
     for (int s = 0; s < 2; ++s) {
         for (int j = 0; j < 7; ++j) {
             const int idx = s * 7 + j;
@@ -138,13 +138,14 @@ void MuJoCoDirectDataLink::initJointMapping(const std::string &urdf_path) {
             joint_dof_adr_[idx] = model_->jnt_dofadr[joint_id];
             const auto joint = urdf->getJoint(name);
             require(joint && joint->limits && std::isfinite(joint->limits->velocity) &&
-                        joint->limits->velocity > 0, std::string("Missing/invalid velocity limit: ") + name);
+                        joint->limits->velocity > 0,
+                    std::string("Missing/invalid velocity limit: ") + name);
             joint_vel_limit_[idx] = joint->limits->velocity;
         }
     }
 
     // 轮盘是被动关节，无驱动，由双臂经 weld 拖动
-    const char *wheel_names[2] = {"roll_input_joint", "pitch_input_joint"};
+    const char* wheel_names[2] = {"roll_input_joint", "pitch_input_joint"};
     for (int i = 0; i < 2; ++i) {
         const int joint_id = mj_name2id(model_, mjOBJ_JOINT, wheel_names[i]);
         require(joint_id >= 0, std::string("Cannot find wheel joint: ") + wheel_names[i]);
@@ -198,7 +199,8 @@ void MuJoCoDirectDataLink::physicsLoop() {
             const double q = data_->qpos[joint_qpos_adr_[7 * side + 1]];
             elbow_range_[0] = std::min(elbow_range_[0], q);
             elbow_range_[1] = std::max(elbow_range_[1], q);
-            if (!std::isfinite(q)) fault_ = 1;
+            if (!std::isfinite(q))
+                fault_ = 1;
         }
         ++tick_;
         sim_step_span_ = model_->opt.timestep;
@@ -271,7 +273,7 @@ double MuJoCoDirectDataLink::getJointVelocity(Side side, int axis) const {
     return data_->qvel[joint_dof_adr_[sideOffset(side) + axis]];
 }
 
-void MuJoCoDirectDataLink::setJointPositions(const std::array<double, 14> &q) {
+void MuJoCoDirectDataLink::setJointPositions(const std::array<double, 14>& q) {
     std::lock_guard<std::mutex> lock(mutex_);
     target_ = q;
 }
@@ -416,8 +418,8 @@ std::array<double, 2> MuJoCoDirectDataLink::elbowRange() const {
 }
 
 // —— 后端工厂 ——
-std::unique_ptr<DataLink> makeMuJoCoDirectDataLink(mjModel *model, mjData *data,
-                                                   const std::string &urdf_path) {
+std::unique_ptr<DataLink> makeMuJoCoDirectDataLink(mjModel* model, mjData* data,
+                                                   const std::string& urdf_path) {
     return std::make_unique<MuJoCoDirectDataLink>(model, data, urdf_path);
 }
 

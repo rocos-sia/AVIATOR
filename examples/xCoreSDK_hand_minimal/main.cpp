@@ -1,11 +1,11 @@
 // 最小顺序示例：全部逻辑在 main() 中，只读一次角度或初始化串口。
-#include <rokae/robot.h>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <iomanip>
 #include <iostream>
+#include <rokae/robot.h>
 #include <stdexcept>
 #include <string>
 #include <system_error>
@@ -27,10 +27,14 @@ int main(int argc, char** argv) {
         std::vector<std::string> args;
         for (int i = 1; i < argc; ++i) {
             const std::string arg(argv[i]);
-            if (arg == "--init-485") init485 = true;
-            else if (arg == "--dry-run") dryRun = true;
-            else if (arg.rfind("--", 0) == 0) throw std::invalid_argument("未知选项：" + arg);
-            else args.push_back(arg);
+            if (arg == "--init-485")
+                init485 = true;
+            else if (arg == "--dry-run")
+                dryRun = true;
+            else if (arg.rfind("--", 0) == 0)
+                throw std::invalid_argument("未知选项：" + arg);
+            else
+                args.push_back(arg);
         }
         if (args.empty() || args.size() > 2)
             throw std::invalid_argument("参数数量错误：只接受 ROBOT_IP [ID]，见 --help");
@@ -47,23 +51,28 @@ int main(int argc, char** argv) {
         // 2. RH56 读角度请求：地址 1546 (0x060A)，读取 12 字节。
         // ID=1 时完整报文为 EB 90 01 04 11 0A 06 0C 32。
         std::vector<uint8_t> tx{0xEB, 0x90, uint8_t(id), 0x04, 0x11, 0x0A, 0x06, 0x0C, 0};
-        for (size_t i = 2; i < 8; ++i) tx[8] += tx[i];
+        for (size_t i = 2; i < 8; ++i)
+            tx[8] += tx[i];
         if (!init485) {
             std::cout << "TX（待发送） ";
-            for (auto b : tx) std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(b) << ' ';
+            for (auto b : tx)
+                std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(b) << ' ';
             std::cout << std::dec << std::endl;
         }
         if (dryRun) {
             std::cout << (init485
-                ? "dry-run：连接 ArRobot → xPanelRS485Init(115200, none, stopbit1) → setxPanelRS485Overtime(500) → 断开；重启控制器后生效。\n"
-                : "dry-run：连接 ArRobot → XPRS485SendData(9, 20) → 断开；沿用当前 485 参数和超时。\n");
+                              ? "dry-run：连接 ArRobot → xPanelRS485Init(115200, none, stopbit1) → "
+                                "setxPanelRS485Overtime(500) → 断开；重启控制器后生效。\n"
+                              : "dry-run：连接 ArRobot → XPRS485SendData(9, 20) → 断开；沿用当前 "
+                                "485 参数和超时。\n");
             return 0;
         }
 
         // SDK 在工作目录写日志，构造前为本次运行创建独立目录。
         auto pattern = (std::filesystem::temp_directory_path() / "rh56-sdk-XXXXXX").string();
         const char* directory = mkdtemp(pattern.data());
-        if (!directory) throw std::runtime_error("无法创建 SDK 日志目录");
+        if (!directory)
+            throw std::runtime_error("无法创建 SDK 日志目录");
         std::filesystem::create_directories(std::filesystem::path(directory) / "logs");
         std::filesystem::current_path(directory);
         std::cout << "SDK 日志目录：" << directory << std::endl;
@@ -78,10 +87,13 @@ int main(int argc, char** argv) {
             if (init485) {
                 // 4a. 仅初始化；本次不发送 RH56 报文。
                 robot.xPanelRS485Init(rokae::xPanelCommOpt::Rs485Baud::baud115200,
-                    rokae::xPanelCommOpt::CheckBit::none, rokae::xPanelCommOpt::StopBit::stopbit1, ec);
-                if (ec) throw std::system_error(ec, "xPanelRS485Init");
+                                      rokae::xPanelCommOpt::CheckBit::none,
+                                      rokae::xPanelCommOpt::StopBit::stopbit1, ec);
+                if (ec)
+                    throw std::system_error(ec, "xPanelRS485Init");
                 robot.setxPanelRS485Overtime(500, ec);
-                if (ec) throw std::system_error(ec, "setxPanelRS485Overtime");
+                if (ec)
+                    throw std::system_error(ec, "setxPanelRS485Overtime");
                 std::cout << "485 初始化成功，请重启 AR 控制器后再读取。" << std::endl;
             } else {
                 // 4b. 沿用当前参数和超时，直接调用一次裸数据收发接口。
@@ -89,14 +101,19 @@ int main(int argc, char** argv) {
                 rx.assign(20, 0);
                 robot.XPRS485SendData((int)tx.size(), (int)rx.size(), tx, rx, ec);
                 std::cout << (ec ? "RX buffer（SDK 失败，无有效应答） " : "RX ");
-                for (auto b : rx) std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(b) << ' ';
+                for (auto b : rx)
+                    std::cout << std::hex << std::setfill('0') << std::setw(2) << unsigned(b)
+                              << ' ';
                 std::cout << std::dec << " ec=" << ec.value() << std::endl;
-                if (ec) throw std::system_error(ec, "XPRS485SendData");
+                if (ec)
+                    throw std::system_error(ec, "XPRS485SendData");
 
                 // 5. 成功后检查完整应答，再按小端序打印六通道角度。
-                if (rx.size() != 20) throw std::runtime_error("RH56 应答长度不是 20 字节");
+                if (rx.size() != 20)
+                    throw std::runtime_error("RH56 应答长度不是 20 字节");
                 uint8_t sum = 0;
-                for (size_t i = 2; i < 19; ++i) sum += rx[i];
+                for (size_t i = 2; i < 19; ++i)
+                    sum += rx[i];
                 if (rx[0] != 0x90 || rx[1] != 0xEB || rx[2] != id || rx[3] != 0x0F ||
                     rx[4] != 0x11 || rx[5] != 0x0A || rx[6] != 0x06 || rx[19] != sum)
                     throw std::runtime_error("RH56 应答帧头、ID、长度字段、指令、地址或校验和错误");
@@ -106,7 +123,7 @@ int main(int argc, char** argv) {
                 std::cout << std::endl;
 
 #if 0 // 暂时屏蔽张开/闭合控制，仅保留代码供后续排查。
-                // 6. 循环写目标角度 1486 (0x05CE)，保留拇指旋转，速度和力阈值不另写。
+      // 6. 循环写目标角度 1486 (0x05CE)，保留拇指旋转，速度和力阈值不另写。
                 const unsigned thumbRotation = unsigned(rx[17]) | (unsigned(rx[18]) << 8);
                 if (thumbRotation > 1000) throw std::runtime_error("拇指旋转反馈超出 0..1000");
                 bool open = true;
@@ -151,7 +168,8 @@ int main(int argc, char** argv) {
         // 7. 读取/初始化完成或上述错误路径执行断开。
         robot.disconnectFromRobot(ec);
         if (ec) {
-            std::cerr << "disconnectFromRobot: " << ec.message() << " [code=" << ec.value() << "]\n";
+            std::cerr << "disconnectFromRobot: " << ec.message() << " [code=" << ec.value()
+                      << "]\n";
             result = 1;
         }
         return result;

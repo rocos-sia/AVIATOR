@@ -163,9 +163,7 @@ def _to_jpeg(rgb, width, height, step, quality):
             f"(use the default raw mode for padded images)"
         )
     buffer = io.BytesIO()
-    Image.frombytes("RGB", (width, height), rgb).save(
-        buffer, format="JPEG", quality=quality
-    )
+    Image.frombytes("RGB", (width, height), rgb).save(buffer, format="JPEG", quality=quality)
     return buffer.getvalue()
 
 

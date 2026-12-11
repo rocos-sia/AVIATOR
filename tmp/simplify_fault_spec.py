@@ -3,33 +3,43 @@ from zipfile import ZipFile
 from lxml import etree
 import re
 
-source=Path('docs/ICD初稿-20261008.docx')
-target=Path('docs/AVIATOR故障编码规范.md')
-root=etree.fromstring(ZipFile(source).read('word/document.xml'))
-ns={'w':'http://schemas.openxmlformats.org/wordprocessingml/2006/main'}
-tables=[]
-for table in root.findall('.//w:body/w:tbl',ns):
-    rows=[]
-    for row in table.findall('w:tr',ns):
-        rows.append([''.join(cell.xpath('.//w:t/text()',namespaces=ns)) for cell in row.findall('w:tc',ns)])
+source = Path("docs/ICD初稿-20261008.docx")
+target = Path("docs/AVIATOR故障编码规范.md")
+root = etree.fromstring(ZipFile(source).read("word/document.xml"))
+ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+tables = []
+for table in root.findall(".//w:body/w:tbl", ns):
+    rows = []
+    for row in table.findall("w:tr", ns):
+        rows.append(
+            [
+                "".join(cell.xpath(".//w:t/text()", namespaces=ns))
+                for cell in row.findall("w:tc", ns)
+            ]
+        )
     tables.append(rows)
 
-def find_table(header,first_code):
-    return next(rows for rows in tables if rows[0]==header and rows[1][0]==first_code)
 
-selected=[
-('4.1 左右机械臂',find_table(['左臂码','右臂码','故障名称'],'1201')),
-('4.2 左右灵巧手',find_table(['左手码','右手码','故障名称'],'3101')),
-('4.3 相机与视觉检测',find_table(['故障码','故障名称'],'5101')),
-('4.4 应急脱开机构',find_table(['故障码','故障名称'],'6301')),
-('4.5 通信与控制输入',find_table(['故障码','故障名称'],'7101')),
-('4.6 整机控制',find_table(['故障码','故障名称'],'8001')),
+def find_table(header, first_code):
+    return next(rows for rows in tables if rows[0] == header and rows[1][0] == first_code)
+
+
+selected = [
+    ("4.1 左右机械臂", find_table(["左臂码", "右臂码", "故障名称"], "1201")),
+    ("4.2 左右灵巧手", find_table(["左手码", "右手码", "故障名称"], "3101")),
+    ("4.3 相机与视觉检测", find_table(["故障码", "故障名称"], "5101")),
+    ("4.4 应急脱开机构", find_table(["故障码", "故障名称"], "6301")),
+    ("4.5 通信与控制输入", find_table(["故障码", "故障名称"], "7101")),
+    ("4.6 整机控制", find_table(["故障码", "故障名称"], "8001")),
 ]
-codes=[int(c) for _,rows in selected for row in rows[1:] for c in row[:-1]]
-assert len(codes)==50 and len(set(codes))==50
-assert all(1000<=c<=9999 and 1<=c//1000<=8 and c//100%10<=3 and 1<=c%100<=98 for c in codes)
+codes = [int(c) for _, rows in selected for row in rows[1:] for c in row[:-1]]
+assert len(codes) == 50 and len(set(codes)) == 50
+assert all(
+    1000 <= c <= 9999 and 1 <= c // 1000 <= 8 and c // 100 % 10 <= 3 and 1 <= c % 100 <= 98
+    for c in codes
+)
 
-intro='''# AVIATOR 机器人系统故障编码规范
+intro = """# AVIATOR 机器人系统故障编码规范
 
 版本：V1.1 ICD 简化版  
 日期：2026-10-09  
@@ -107,15 +117,16 @@ NN = code % 100
 ## 4. 故障码表
 
 以下码值和故障名称逐项取自当前 ICD，不保留旧版额外扩展项。
-'''
-parts=[intro]
-for title,rows in selected:
-    parts.append('\n### '+title+'\n\n')
-    parts.append('| '+' | '.join(rows[0])+' |\n')
-    parts.append('| '+' | '.join(['---:']*(len(rows[0])-1)+['---'])+' |\n')
-    for row in rows[1:]:parts.append('| '+' | '.join(row)+' |\n')
+"""
+parts = [intro]
+for title, rows in selected:
+    parts.append("\n### " + title + "\n\n")
+    parts.append("| " + " | ".join(rows[0]) + " |\n")
+    parts.append("| " + " | ".join(["---:"] * (len(rows[0]) - 1) + ["---"]) + " |\n")
+    for row in rows[1:]:
+        parts.append("| " + " | ".join(row) + " |\n")
 
-parts.append('''
+parts.append("""
 ## 5. RS422 字段与小端示例
 
 ### 5.1 故障字段位置
@@ -164,15 +175,24 @@ V1.1 与 V1.0 存在同码不同义，发送端和接收端必须同时更新字
 4. “上一次故障”的锁存、更新、清除和重启保留条件。
 
 本文件以当前 ICD 为依据；其他 Markdown 协议文档若仍引用旧帧格式或旧码表，应另行同步，不能反向覆盖本版码值。
-''')
-new=''.join(parts)
-target.write_text(new,encoding='utf-8')
+""")
+new = "".join(parts)
+target.write_text(new, encoding="utf-8")
 # Validate the delivered tables against the source DOCX, not just the generator's inputs.
-for title,rows in selected:
-    block=new.split('### '+title+'\n',1)[1].split('\n##',1)[0]
-    actual=[[c.strip() for c in line.strip('|').split('|')] for line in block.splitlines() if line.startswith('|')]
-    assert actual[:1]+actual[2:]==rows,title
-for n,h,b in re.findall(r'^\| (\d+) \| [^|]+ \| `(0x[0-9A-F]+)` \| `([0-9A-F ]+)` \|$',new,re.M):
-    assert int(n)==int(h,16)==int.from_bytes(bytes.fromhex(b),'little')
-assert '233' not in new and '53～54' not in new
-print('Validated 50 codes and exact source names across 6 code tables; 5 little-endian vectors. Lines:',len(new.splitlines()))
+for title, rows in selected:
+    block = new.split("### " + title + "\n", 1)[1].split("\n##", 1)[0]
+    actual = [
+        [c.strip() for c in line.strip("|").split("|")]
+        for line in block.splitlines()
+        if line.startswith("|")
+    ]
+    assert actual[:1] + actual[2:] == rows, title
+for n, h, b in re.findall(
+    r"^\| (\d+) \| [^|]+ \| `(0x[0-9A-F]+)` \| `([0-9A-F ]+)` \|$", new, re.M
+):
+    assert int(n) == int(h, 16) == int.from_bytes(bytes.fromhex(b), "little")
+assert "233" not in new and "53～54" not in new
+print(
+    "Validated 50 codes and exact source names across 6 code tables; 5 little-endian vectors. Lines:",
+    len(new.splitlines()),
+)

@@ -87,10 +87,11 @@ struct Font {
             const auto key = std::make_pair(size, point);
             auto found = glyphs.find(key);
             if (found == glyphs.end()) {
-                if (FT_Load_Char(face, point, FT_LOAD_RENDER)) continue;
+                if (FT_Load_Char(face, point, FT_LOAD_RENDER))
+                    continue;
                 const auto& source = *face->glyph;
-                Glyph glyph{source.bitmap.width, source.bitmap.rows, source.bitmap_left,
-                            source.bitmap_top, int(source.advance.x >> 6), {}};
+                Glyph glyph{source.bitmap.width, source.bitmap.rows,         source.bitmap_left,
+                            source.bitmap_top,   int(source.advance.x >> 6), {}};
                 for (unsigned row = 0; row < glyph.rows; ++row) {
                     const auto* p = source.bitmap.buffer + row * source.bitmap.pitch;
                     glyph.pixels.insert(glyph.pixels.end(), p, p + glyph.width);
@@ -133,19 +134,23 @@ struct InputHelp::Monitor {
     std::string notice;
     Surface surface{nullptr, SDL_FreeSurface};
     explicit Monitor(uint64_t timeout_us) : timeout(timeout_us) {
-        surface.reset(SDL_CreateRGBSurfaceWithFormat(0, width, height, 32, SDL_PIXELFORMAT_ARGB8888));
-        if (!surface) throw std::runtime_error("Cannot create RS422 display surface");
+        surface.reset(
+            SDL_CreateRGBSurfaceWithFormat(0, width, height, 32, SDL_PIXELFORMAT_ARGB8888));
+        if (!surface)
+            throw std::runtime_error("Cannot create RS422 display surface");
     }
     void show(SDL_Window* window, bool focused, bool attached, bool repaint) {
         const auto now = monotonic_us();
-        if (!dirty && !repaint && now - rendered_at < 200000) return;
+        if (!dirty && !repaint && now - rendered_at < 200000)
+            return;
         rendered_at = now;
         dirty = false;
         const auto& s = (paused ? saved : live).at(page - 1);
         displayed = s;
         auto* canvas = surface.get();
         SDL_FillRect(canvas, nullptr, SDL_MapRGB(canvas->format, 19, 28, 41));
-        font.text(canvas, 20, 33, "F1 操作指南   F2 报文 A   F3 报文 B   F4 暂停/恢复   F5 复制 HEX", white, 19);
+        font.text(canvas, 20, 33,
+                  "F1 操作指南   F2 报文 A   F3 报文 B   F4 暂停/恢复   F5 复制 HEX", white, 19);
         const auto time = paused ? frozen_at : now;
         const std::string status = receptionStatus(s, time, timeout);
         const auto color = paused ? amber : status == "LIVE" ? green : amber;
@@ -155,12 +160,14 @@ struct InputHelp::Monitor {
             heading += " · " + std::to_string((time - s.received_us) / 1000) + " ms 前收到";
         font.text(canvas, 20, 66, heading, color, 21);
         std::ostringstream meta;
-        meta << "串口 " << (s.connected ? "open" : "closed") << "  RX " << s.rx_bytes << " B  接纳 " << s.accepted_frames
-             << " 帧  旧序号 " << s.ignored_frames << " 帧  丢弃 " << s.rejected_bytes << " B";
+        meta << "串口 " << (s.connected ? "open" : "closed") << "  RX " << s.rx_bytes << " B  接纳 "
+             << s.accepted_frames << " 帧  旧序号 " << s.ignored_frames << " 帧  丢弃 "
+             << s.rejected_bytes << " B";
         font.text(canvas, 20, 92, meta.str(), muted, 16);
         if (s.frame.empty()) {
             font.text(canvas, 40, 160, "尚未收到有效的 64 字节上行报文", amber, 24);
-            font.text(canvas, 40, 199, "检查串口路径、接线、115200 / 8E1 及双方协议版本。", muted, 18);
+            font.text(canvas, 40, 199, "检查串口路径、接线、115200 / 8E1 及双方协议版本。", muted,
+                      18);
         } else {
             for (size_t row = 0; row < 4; ++row) {
                 std::ostringstream line;
@@ -181,13 +188,24 @@ struct InputHelp::Monitor {
                 y += 20;
             }
         }
-        font.text(canvas, 20, 661, "回绕/反馈系数：滚转 50/53，俯仰 75/80；raw×系数/32767，俯仰再减5；−32768 无效。", muted, 16);
-        font.text(canvas, 20, 687, notice.empty() ? "显示最近接纳帧；坏帧不更新。STALE / 暂停只供查看；操作回绕不代表完成。" : notice, amber, 16);
-        font.text(canvas, 20, 718, std::string(focused ? "键盘已聚焦" : "键盘未聚焦") +
-                  (attached ? " · 摇杆已连接" : " · 摇杆未连接") + " · 切页和暂停不改变收发及操作按键", muted, 16);
+        font.text(canvas, 20, 661,
+                  "回绕/反馈系数：滚转 50/53，俯仰 75/80；raw×系数/32767，俯仰再减5；−32768 无效。",
+                  muted, 16);
+        font.text(canvas, 20, 687,
+                  notice.empty()
+                      ? "显示最近接纳帧；坏帧不更新。STALE / 暂停只供查看；操作回绕不代表完成。"
+                      : notice,
+                  amber, 16);
+        font.text(canvas, 20, 718,
+                  std::string(focused ? "键盘已聚焦" : "键盘未聚焦") +
+                      (attached ? " · 摇杆已连接" : " · 摇杆未连接") +
+                      " · 切页和暂停不改变收发及操作按键",
+                  muted, 16);
         auto* target = SDL_GetWindowSurface(window);
-        if (!target || SDL_BlitSurface(canvas, nullptr, target, nullptr) != 0 || SDL_UpdateWindowSurface(window) != 0)
-            throw std::runtime_error("Cannot display RS422 feedback: " + std::string(SDL_GetError()));
+        if (!target || SDL_BlitSurface(canvas, nullptr, target, nullptr) != 0 ||
+            SDL_UpdateWindowSurface(window) != 0)
+            throw std::runtime_error("Cannot display RS422 feedback: " +
+                                     std::string(SDL_GetError()));
     }
 };
 InputHelp::InputHelp(const Config& config)
@@ -219,34 +237,39 @@ InputHelp::InputHelp(const Config& config)
                   config.simulator.require_joystick ? "飞控模拟：手柄断开即停止两路下行发送"
                                                     : "飞控模拟：无手柄且窗口失焦即停止发送",
                   amber, 22);
-        font.text(surface, 40, 161, "操作连续发送 10 拍；回绕不等于完成。F2 / F3 查看上行报文。", white);
+        font.text(surface, 40, 161, "操作连续发送 10 拍；回绕不等于完成。F2 / F3 查看上行报文。",
+                  white);
         font.text(surface, 28, 215, "方向键操作", green, 21);
         font.text(surface, 28, 246, "左 / 右：roll + / −（deg）    上 / 下：pitch + / −（mm）");
-        font.text(surface, 28, 274, "按住累加，松开或到限位后保持；[0] 目标归零到 0° / 0 mm。", muted);
+        font.text(surface, 28, 274, "按住累加，松开或到限位后保持；[0] 目标归零到 0° / 0 mm。",
+                  muted);
         font.text(surface, 28, 302,
                   "反向键同时按下停止累加；移动摇杆对应轴可接管。速度 / 限位按配置生效。", muted,
                   18);
         font.text(surface, 28, 340, "状态操作键（主键盘 / 小键盘数字键均可）", green, 21);
         // Six rows: keys 1..6 on the left, 7..9 / 0 / minus on the right.
         for (unsigned i = 0; i < config.buttons.size(); ++i) {
-            const auto text =
-                std::string("[") + key_names[i] + "]  " +
-                (i == 9 ? "目标归零（0° / 0 mm）" : operationName(config.buttons[i]));
+            const auto text = std::string("[") + key_names[i] + "]  " +
+                              (i == 9 ? "目标归零（0° / 0 mm）" : operationName(config.buttons[i]));
             font.text(surface, i < 6 ? 28 : 475, 372 + (i % 6) * 27, text,
                       i != 9 && config.buttons[i].empty() ? muted : white, 18);
         }
         box({24, 528, 832, 152}, 29, 45, 62);
         font.text(surface, 40, 558, "ERROR 恢复：每一步都要等待状态完成", green, 21);
-        font.text(surface, 40, 588, "故障排除、设备停稳后，按 " + keyFor(config, "reset_error") + " 复位，等待松手并回 home。", white, 18);
-        font.text(surface, 40, 615, "复位中显示 RELEASING；到达 home 并停稳后进入 STANDBY。", white, 18);
+        font.text(surface, 40, 588,
+                  "故障排除、设备停稳后，按 " + keyFor(config, "reset_error") +
+                      " 复位，等待松手并回 home。",
+                  white, 18);
+        font.text(surface, 40, 615, "复位中显示 RELEASING；到达 home 并停稳后进入 STANDBY。", white,
+                  18);
         font.text(surface, 40, 642,
                   "再按 " + keyFor(config, "grasp_wheel") + " 握盘 → FOLLOWING，再按 " +
                       keyFor(config, "start_control") + " 开始控制 → CONTROL。",
                   white, 18);
         font.text(surface, 40, 668, "复位成功进入 STANDBY；手或机械臂无法运动时保持 ERROR。", muted,
                   17);
-        font.text(surface, 28, 718, "F1 操作指南 · F2 报文 A · F3 报文 B · F4 暂停/恢复 · F5 复制 HEX",
-                  muted, 18);
+        font.text(surface, 28, 718,
+                  "F1 操作指南 · F2 报文 A · F3 报文 B · F4 暂停/恢复 · F5 复制 HEX", muted, 18);
     }
 }
 InputHelp::~InputHelp() = default;
@@ -262,7 +285,8 @@ bool InputHelp::viewKey(SDL_Scancode key) {
         visible_ = -1;
         return true;
     }
-    if (!m.page) return false;
+    if (!m.page)
+        return false;
     if (key == SDL_SCANCODE_F4) {
         m.paused = !m.paused;
         if (m.paused) {
@@ -275,8 +299,9 @@ bool InputHelp::viewKey(SDL_Scancode key) {
     }
     if (key == SDL_SCANCODE_F5) {
         m.notice = m.displayed.frame.empty() ? "尚无可复制报文"
-            : SDL_SetClipboardText(hexBytes(m.displayed.frame).c_str()) == 0 ? "已复制当前显示的 64 字节 HEX"
-            : "复制失败：" + std::string(SDL_GetError());
+                   : SDL_SetClipboardText(hexBytes(m.displayed.frame).c_str()) == 0
+                       ? "已复制当前显示的 64 字节 HEX"
+                       : "复制失败：" + std::string(SDL_GetError());
         m.dirty = true;
         return true;
     }

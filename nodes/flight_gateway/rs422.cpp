@@ -28,7 +28,8 @@ const std::array<std::pair<uint8_t, const char*>, 11> states{{{0xff, "EMERGENCY_
                                                               {0x13, "GRASPING"},
                                                               {0x14, "RELEASING"}}};
 bool envelope(const Bytes& b, size_t n) {
-    return b.size() == n && b[0] == 0xeb && b[1] == 0x90 && b[n - 1] == checksum(b.data() + 2, n - 3);
+    return b.size() == n && b[0] == 0xeb && b[1] == 0x90 &&
+           b[n - 1] == checksum(b.data() + 2, n - 3);
 }
 } // namespace
 uint8_t checksum(const uint8_t* p, size_t n) {
@@ -67,8 +68,8 @@ bool knownFault(uint16_t c) {
             (tail == 101 || (tail >= 201 && tail <= 203) || tail == 301)) ||
            (cat == 5 && (tail == 101 || tail == 102 || tail == 301)) ||
            (cat == 6 && tail >= 301 && tail <= 303) || (cat == 7 && tail >= 101 && tail <= 108) ||
-           (cat == 8 &&
-            (tail == 1 || tail == 2 || (tail >= 201 && tail <= 208) || (tail >= 210 && tail <= 212)));
+           (cat == 8 && (tail == 1 || tail == 2 || (tail >= 201 && tail <= 208) ||
+                         (tail >= 210 && tail <= 212)));
 }
 bool samePayload(const Downlink& a, const Downlink& b) {
     return a.operation == b.operation && a.roll == b.roll && a.pitch == b.pitch;
@@ -134,8 +135,9 @@ bool decode(const Bytes& b, Uplink& f) {
     for (size_t p : {size_t(17), size_t(19)})
         if (!knownFault(u16(b, p)) && u16(b, p) != unknown_fault)
             return false;
-    f = {b[2],  b[3],       b[4],       b[5],       i16(b, 6),  i16(b, 8), b[10],      b[11],
-         b[12], i16(b, 13), i16(b, 15), u16(b, 17), u16(b, 19), b[21],     u16(b, 22), u16(b, 24), i16(b, 26), i16(b, 28)};
+    f = {b[2],       b[3],  b[4],       b[5],       i16(b, 6),  i16(b, 8),
+         b[10],      b[11], b[12],      i16(b, 13), i16(b, 15), u16(b, 17),
+         u16(b, 19), b[21], u16(b, 22), u16(b, 24), i16(b, 26), i16(b, 28)};
     return true;
 }
 std::vector<Bytes> Parser::feed(const uint8_t* data, size_t n) {
@@ -275,8 +277,10 @@ uint8_t DualReceiver::update(uint64_t now) {
             }
         if (next != selected_) {
             if (next >= 0 && had_target_ &&
-                (std::abs(int(channels[next].frame.roll) - target_.roll) * 50.0 / 32767.0 > roll_jump_ ||
-                 std::abs(int(channels[next].frame.pitch) - target_.pitch) * 75.0 / 32767.0 > pitch_jump_)) {
+                (std::abs(int(channels[next].frame.roll) - target_.roll) * 50.0 / 32767.0 >
+                     roll_jump_ ||
+                 std::abs(int(channels[next].frame.pitch) - target_.pitch) * 75.0 / 32767.0 >
+                     pitch_jump_)) {
                 blocked_ = true;
                 blocked_at_ = now;
                 neutral_ = 0;
@@ -295,22 +299,20 @@ uint8_t DualReceiver::update(uint64_t now) {
     if (c.generation == processed_)
         return 0;
     const auto& batch = batches[selected_];
-    const bool bounded = !batch.empty() && batch.size() <= 4 &&
-                         (batch.size() - 1) * period_us < timeout_;
+    const bool bounded =
+        !batch.empty() && batch.size() <= 4 && (batch.size() - 1) * period_us < timeout_;
     if (batch.size() > 1)
         ++coalesced_batches;
     if (!bounded) {
         ++rejected_batches;
         gate_.interrupt();
     }
-    bool consecutive = bounded && continuous_ &&
-                       c.generation == processed_ + batch.size() &&
+    bool consecutive = bounded && continuous_ && c.generation == processed_ + batch.size() &&
                        uint8_t(batch.front().frame.counter - target_.counter) == 1 &&
                        batch.front().consecutive;
     for (size_t i = 1; i < batch.size(); ++i)
         consecutive = consecutive && batch[i].consecutive;
-    const bool was_continuous = continuous_ && bounded &&
-                               c.generation == processed_ + batch.size();
+    const bool was_continuous = continuous_ && bounded && c.generation == processed_ + batch.size();
     processed_ = c.generation;
     target_ = c.frame;
     sample_ = c.received;
@@ -341,9 +343,8 @@ uint8_t DualReceiver::update(uint64_t now) {
             first = i;
     uint8_t operation = 0;
     for (size_t i = first; i < batch.size(); ++i) {
-        const auto code = gate_.update(batch[i].frame,
-                                      batch[i].consecutive && (i > 0 || was_continuous),
-                                      c.received);
+        const auto code = gate_.update(
+            batch[i].frame, batch[i].consecutive && (i > 0 || was_continuous), c.received);
         if (code)
             operation = code;
     }

@@ -1,21 +1,22 @@
 #pragma once
-#include "motion.hpp"
 #include "HandLink.hpp"
+#include "motion.hpp"
 #include <condition_variable>
-#include <thread>
 #include <deque>
 #include <future>
+#include <thread>
 namespace aviator {
 // Owns non-RT bus IO. Planning consumes feedback snapshots; it never accesses an SDK.
 class RemoteLink final : public DataLink {
   public:
-    explicit RemoteLink(const MotionConfig &, bool authorize = true);
+    explicit RemoteLink(const MotionConfig&, bool authorize = true);
     ~RemoteLink() override;
     void heartbeat();
-    void report(const std::string &state, const std::string &source = "NONE");
-    void reportSystem(const Json&); // Immutable owner-thread FSM export, separate from executor phase.
+    void report(const std::string& state, const std::string& source = "NONE");
+    void
+    reportSystem(const Json&); // Immutable owner-thread FSM export, separate from executor phase.
     DeviceState snapshot(bool& fresh, bool* status_fresh = nullptr) const;
-    void allowMotion(bool); // Revoke queued output and asynchronously request device-local stop.
+    void allowMotion(bool);  // Revoke queued output and asynchronously request device-local stop.
     void emergencyDisable(); // Sticky, asynchronous; bypasses the normal service mutex.
     Json emergencyStatus() const;
     void confirmOpenHands(const std::atomic<bool>& cancel) { hand_.confirmOpen(cancel); }
@@ -31,11 +32,11 @@ class RemoteLink final : public DataLink {
     void setImpedanceProfile(bool following) override;
     GraspState graspState() const override;
     std::array<double, 2> readCameraWheel(const std::string&, uint64_t, uint64_t,
-                                        const std::function<void()>&) override;
+                                          const std::function<void()>&) override;
     uint64_t sendGraspCommand(GraspCommand) override;
     uint64_t sendGraspCommand(GraspCommand, const std::atomic<bool>*) override;
-    void setJointPositions(const Joints &) override;
-    void runTrajectory(const std::vector<JointFrame> &, const std::atomic<bool> &) override;
+    void setJointPositions(const Joints&) override;
+    void runTrajectory(const std::vector<JointFrame>&, const std::atomic<bool>&) override;
     void stopTrajectory() override;
     bool latestServoSupported() const override { return latest_supported_; }
     bool latestServo(const ServoGoal&) override;
@@ -45,19 +46,18 @@ class RemoteLink final : public DataLink {
     size_t streamAhead() const override;
     void finishStream() override;
     void waitTick() override;
-    double time() const override {
-        return double(monotonic_us()) / 1e6;
-    }
+    double time() const override { return double(monotonic_us()) / 1e6; }
     std::string diagnostics() const override;
 
   private:
     friend struct RemoteLinkTestAccess; // Fault injection: block arm IO without blocking hand IO.
-    Json operation(const std::string &, Json parameters = Json::object());
+    Json operation(const std::string&, Json parameters = Json::object());
     void io();
     void emergencyIo();
     void trimStreamHistory(); // Caller holds mutex_; retain four samples behind feedback cursor.
     void handTarget(bool close, const std::atomic<bool>* cancel = nullptr);
-    std::string servoFeedbackFailure(const char* context, uint64_t now) const; // Caller holds mutex_.
+    std::string servoFeedbackFailure(const char* context,
+                                     uint64_t now) const; // Caller holds mutex_.
     MotionConfig config_;
     HandLink hand_;
     zmq::context_t context_{1};

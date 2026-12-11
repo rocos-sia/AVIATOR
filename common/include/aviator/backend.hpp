@@ -38,17 +38,17 @@ struct RokaeConfig {
 
 // 珞石 AR 真机后端。由启用 AVIATOR_BUILD_XCORE_SDK 的构建提供。
 // 臂基座 → 轮盘的安装变换由 URDF 的固定关节推算，因此只需传入 grasp.json 的几何。
-std::unique_ptr<DataLink> makeRokaeDataLink(const std::string &urdf_path,
-                                            const RokaeConfig &config,
-                                            const GraspGeometry &geometry,
-                                            std::array<std::shared_ptr<RokaeArm>,2>* connections = nullptr);
+std::unique_ptr<DataLink>
+makeRokaeDataLink(const std::string& urdf_path, const RokaeConfig& config,
+                  const GraspGeometry& geometry,
+                  std::array<std::shared_ptr<RokaeArm>, 2>* connections = nullptr);
 
 // PIN-IK / Pinocchio 运动学后端。joint2_min/max 为 J2 规划限位，弧度。
-std::unique_ptr<Kinematics> makePinIkKinematics(const std::string &urdf_path, double joint2_min,
-                                                 double joint2_max);
+std::unique_ptr<Kinematics> makePinIkKinematics(const std::string& urdf_path, double joint2_min,
+                                                double joint2_max);
 
 // Pinocchio + coal collision geometry from the complete URDF; no SRDF required.
 // Arms/wheel are supplied by check(); other joints remain at URDF zero pose.
-std::unique_ptr<CollisionChecker> makePinocchioCollisionChecker(const std::string &urdf_path);
+std::unique_ptr<CollisionChecker> makePinocchioCollisionChecker(const std::string& urdf_path);
 
 } // namespace aviator

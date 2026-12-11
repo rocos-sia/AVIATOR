@@ -8,7 +8,6 @@
 #include <pinocchio/multibody/model.hpp>
 #include <pinocchio/parsers/urdf.hpp>
 
-
 #include <array>
 #include <memory>
 #include <stdexcept>
@@ -18,8 +17,8 @@
 namespace aviator {
 
 namespace {
-[[noreturn]] void fail(const std::string &message) { throw std::runtime_error(message); }
-void require(bool ok, const std::string &message) {
+[[noreturn]] void fail(const std::string& message) { throw std::runtime_error(message); }
+void require(bool ok, const std::string& message) {
     if (!ok)
         fail(message);
 }
@@ -28,7 +27,7 @@ void require(bool ok, const std::string &message) {
 // Collision geometry comes from the same complete URDF as kinematics.
 class PinocchioCollisionChecker final : public CollisionChecker {
   public:
-    explicit PinocchioCollisionChecker(const std::string &urdf_path) {
+    explicit PinocchioCollisionChecker(const std::string& urdf_path) {
         pinocchio::urdf::buildModel(urdf_path, model_);
         data_ = pinocchio::Data(model_);
         pinocchio::urdf::buildGeom(model_, urdf_path, pinocchio::COLLISION, geom_model_,
@@ -37,19 +36,20 @@ class PinocchioCollisionChecker final : public CollisionChecker {
         // Exclude rigidly connected geometry and directly connected URDF links.
         // No exclusions from the obsolete cylinder model are carried forward.
         std::vector<pinocchio::CollisionPair> excluded;
-        for (const auto &pair : geom_model_.collisionPairs) {
-            const auto &a = geom_model_.geometryObjects[pair.first];
-            const auto &b = geom_model_.geometryObjects[pair.second];
+        for (const auto& pair : geom_model_.collisionPairs) {
+            const auto& a = geom_model_.geometryObjects[pair.first];
+            const auto& b = geom_model_.geometryObjects[pair.second];
             if (a.parentJoint == b.parentJoint || parentLink(a.parentFrame) == b.parentFrame ||
                 parentLink(b.parentFrame) == a.parentFrame)
                 excluded.push_back(pair);
         }
-        for (const auto &pair : excluded) geom_model_.removeCollisionPair(pair);
+        for (const auto& pair : excluded)
+            geom_model_.removeCollisionPair(pair);
         bindJointIndices();
         geom_data_ = pinocchio::GeometryData(geom_model_);
     }
 
-    void check(const std::array<double, 14> &q, double wheel_angle,
+    void check(const std::array<double, 14>& q, double wheel_angle,
                double wheel_displacement) override {
         // The interface supplies arms/wheel only; fingers stay at URDF zero pose.
         pinocchio::Model::ConfigVectorType configuration = pinocchio::neutral(model_);
@@ -62,16 +62,16 @@ class PinocchioCollisionChecker final : public CollisionChecker {
 
         for (pinocchio::GeomIndex k = 0; k < geom_model_.collisionPairs.size(); ++k) {
             if (geom_data_.collisionResults[k].isCollision()) {
-                const auto &pair = geom_model_.collisionPairs[k];
-                throw std::runtime_error("Planned collision: " +
-                                         geom_model_.geometryObjects[pair.first].name + " / " +
-                                         geom_model_.geometryObjects[pair.second].name);
+                const auto& pair = geom_model_.collisionPairs[k];
+                throw std::runtime_error(
+                    "Planned collision: " + geom_model_.geometryObjects[pair.first].name + " / " +
+                    geom_model_.geometryObjects[pair.second].name);
             }
         }
     }
 
   private:
-    static std::string parentDir(const std::string &path) {
+    static std::string parentDir(const std::string& path) {
         const auto slash = path.find_last_of('/');
         if (slash == std::string::npos)
             return ".";
@@ -85,9 +85,9 @@ class PinocchioCollisionChecker final : public CollisionChecker {
         return parent;
     }
 
-    int configurationIndex(const std::string &name) const {
+    int configurationIndex(const std::string& name) const {
         require(model_.existJointName(name), "Missing collision joint " + name);
-        const auto &joint = model_.joints[model_.getJointId(name)];
+        const auto& joint = model_.joints[model_.getJointId(name)];
         require(joint.nq() == 1, "Expected one configuration value for " + name);
         return static_cast<int>(joint.idx_q());
     }
@@ -113,7 +113,7 @@ class PinocchioCollisionChecker final : public CollisionChecker {
     int wheel_ids_[2]{};
 };
 
-std::unique_ptr<CollisionChecker> makePinocchioCollisionChecker(const std::string &urdf_path) {
+std::unique_ptr<CollisionChecker> makePinocchioCollisionChecker(const std::string& urdf_path) {
     return std::make_unique<PinocchioCollisionChecker>(urdf_path);
 }
 

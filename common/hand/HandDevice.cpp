@@ -2,8 +2,8 @@
 #include "Logger.hpp"
 #include <algorithm>
 #include <chrono>
-#include <condition_variable>
 #include <cmath>
+#include <condition_variable>
 #include <mutex>
 #include <stdexcept>
 namespace aviator::hand {
@@ -26,18 +26,24 @@ class SerialDevice final : public Device {
     uint64_t next_ticket_ = 0, serving_ = 0;
     std::string label_ = "unknown";
     double queue_ms_ = 0;
-    struct Timing { unsigned count = 0, errors = 0; double total = 0, peak = 0, queue_peak = 0; };
+    struct Timing {
+        unsigned count = 0, errors = 0;
+        double total = 0, peak = 0, queue_peak = 0;
+    };
     std::array<Timing, 4> timings_{};
     std::chrono::steady_clock::time_point report_at_ = std::chrono::steady_clock::now();
     class TransactionGuard {
         SerialDevice& device_;
-    public:
+
+      public:
         explicit TransactionGuard(SerialDevice& device) : device_(device) {
             const auto start = std::chrono::steady_clock::now();
             std::unique_lock<std::mutex> lock(device_.transaction_mutex_);
             const auto ticket = device_.next_ticket_++;
             device_.transaction_ready_.wait(lock, [&] { return ticket == device_.serving_; });
-            device_.queue_ms_ = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+            device_.queue_ms_ =
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
+                    .count();
         }
         ~TransactionGuard() {
             std::lock_guard<std::mutex> lock(device_.transaction_mutex_);
@@ -48,7 +54,7 @@ class SerialDevice final : public Device {
     void record(const Bytes& tx, std::chrono::steady_clock::time_point start, bool failed) {
         const int address = tx[5] | (tx[6] << 8);
         const int kind = tx[4] == 0x11 ? (address == 1546 ? 1 : 2)
-                         : (address >= angle_set && address < angle_set + 12 ? 0 : 3);
+                                       : (address >= angle_set && address < angle_set + 12 ? 0 : 3);
         const auto now = std::chrono::steady_clock::now();
         auto& t = timings_[kind];
         const double ms = std::chrono::duration<double, std::milli>(now - start).count();
@@ -59,11 +65,13 @@ class SerialDevice final : public Device {
         t.queue_peak = std::max(t.queue_peak, queue_ms_);
         queue_ms_ = 0;
         const double elapsed = std::chrono::duration<double>(now - report_at_).count();
-        if (elapsed < 5) return;
+        if (elapsed < 5)
+            return;
         const char* names[]{"position_write", "position_read", "telemetry_read", "settings_write"};
         for (size_t i = 0; i < timings_.size(); ++i) {
             const auto& v = timings_[i];
-            Logger::info("Hand RS485 timing side={} op={} hz={:.2f} calls={} errors={} sdk_avg_ms={:.2f} sdk_max_ms={:.2f} queue_max_ms={:.2f}",
+            Logger::info("Hand RS485 timing side={} op={} hz={:.2f} calls={} errors={} "
+                         "sdk_avg_ms={:.2f} sdk_max_ms={:.2f} queue_max_ms={:.2f}",
                          label_, names[i], v.count / elapsed, v.count, v.errors,
                          v.count ? v.total / v.count : 0., v.peak, v.queue_peak);
         }
@@ -82,8 +90,8 @@ class SerialDevice final : public Device {
         } catch (const std::exception& e) {
             record(tx, start, true);
             throw std::runtime_error(std::string(tx[4] == 0x11 ? "RS485 read" : "RS485 write") +
-                " id=" + std::to_string(id_) + " register=" +
-                std::to_string(tx[5] | (tx[6] << 8)) + ": " + e.what());
+                                     " id=" + std::to_string(id_) + " register=" +
+                                     std::to_string(tx[5] | (tx[6] << 8)) + ": " + e.what());
         }
     }
     Bytes readBytes(uint16_t address, size_t count) {
@@ -102,7 +110,7 @@ class SerialDevice final : public Device {
         Values result;
         for (int i = 0; i < 6; ++i) {
             const int j = 5 - i;
-            result[i] = angles[2*j] | (angles[2*j+1] << 8);
+            result[i] = angles[2 * j] | (angles[2 * j + 1] << 8);
         }
         return result;
     }

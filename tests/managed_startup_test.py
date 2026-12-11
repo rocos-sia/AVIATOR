@@ -12,9 +12,10 @@ import uuid
 import yaml
 import zmq
 from robot_state_machine_process_test import port
+from fake_rh56ftp_hand import FakeRH56FTPHand
 
 
-def main():
+def run_case(case):
     bus, core, root = sys.argv[1:]
     root = Path(root)
     directory = Path(tempfile.mkdtemp(prefix="aviator-idle-startup-"))
@@ -24,8 +25,8 @@ def main():
     config["photoelectric_emergency"] = {"enabled": False}  # This fixture has no optical input.
     # Only Core's kinematic initialization uses this file; no hardware backend is instantiated.
     config['robot'] = str(root / 'config/robot.yaml')
-    # Invalid but continuously arriving hand messages warn without blocking READY.
-    config['core_hand'] = {'enabled': True, 'completion_timeout_ms': 500}
+    # Startup requires valid opening feedback from the configured publisher.
+    config['core_hand'].update(enabled=True, publisher_id='rh56ftp_hand', grasp_verification_config=str(root / 'config/inspire_hand.yaml'))
     endpoints = [f'tcp://127.0.0.1:{port()}' for _ in range(3)]
     assert len(set(endpoints)) == 3
     config['bus'] = dict(publish=endpoints[0], subscribe=endpoints[1])
@@ -36,7 +37,8 @@ def main():
     stop = threading.Event()
     ready = threading.Event()
     stale = threading.Event()
-    missing_hand = threading.Event()
+    hand_peer = FakeRH56FTPHand(context, endpoints, config['core_hand'], directory)
+    missing_hand = hand_peer.pause_feedback
     failures = []
     operations = []
     posture = json.loads((root / 'config/posture.json').read_text())
@@ -76,14 +78,6 @@ def main():
                            arms={side: dict(joint_position=q[7 * i:7 * (i + 1)], joint_velocity=[0.] * 7 if enabled else None, enabled=enabled)
                                  for i, side in enumerate(('left', 'right'))})
                 pub.send_multipart([b'arm.state', json.dumps(msg).encode()])
-                if not missing_hand.is_set():
-                    hand = dict(msg_type='HandState', version='1.0', sequence=sequence,
-                                timestamp=time.time_ns() // 1000, sample_mono_us=now, valid=False,
-                                clock_id=clock, publisher_id='inspire_hand', session_id=session,
-                                feedback_only=False, command_valid=False,
-                                accepted_command=dict(publisher_id='', sequence=0, sample_mono_us=0),
-                                hands={side: dict(valid=False) for side in ('left', 'right')})
-                    pub.send_multipart([b'hand.state', json.dumps(hand).encode()])
                 stop.wait(.005)
         except BaseException as exc:
             failures.append(exc)
@@ -120,33 +114,38 @@ def main():
         start('bus', [bus, '--input', endpoints[0], '--output', endpoints[1],
                       '--lock-file', str(directory / 'bus.lock')])
         thread.start(); assert ready.wait(2)
+        hand_peer.start()
         process = start('core', [core, '--config', str(path), '--console'])
         assert state('READY', require_valid=True)['ready']
-        assert 'Core hand warning:' in (directory / 'core.log').read_text()
+        assert 'Startup hand opening unavailable' not in (directory / 'core.log').read_text()
         assert operations == ['describe', 'authorize', 'enable'], operations
-        # Missing messages must trip ERROR independently of feedback validity.
-        missing_hand.set()
-        state('ERROR')
-        assert 'hand.state message timeout' in (directory / 'core.log').read_text()
-        assert '[error]' in (directory / 'core.log').read_text()
-        process.stdin.write('RESET_ERROR\n'); process.stdin.flush()
-        time.sleep(.15)
-        state('ERROR')
-        missing_hand.clear()
-        time.sleep(.15)
-        process.stdin.write('RESET_ERROR\n'); process.stdin.flush()
-        state('READY', require_valid=True)
-        # After recovery, stale RT feedback must revoke readiness even if status messages arrive.
-        stale.set()
-        assert not state('ERROR')['ready']
+        if case == 'missing_hand':
+            # Missing messages trip ERROR; recovery alone cannot reset the fault.
+            missing_hand.set()
+            state('ERROR')
+            assert 'hand.state message timeout' in (directory / 'core.log').read_text()
+            process.stdin.write('RESET_ERROR\n'); process.stdin.flush()
+            time.sleep(.15)
+            state('ERROR')
+            assert 'operation=RESET_ERROR reply=BUSY' in (directory / 'core.log').read_text()
+            missing_hand.clear()
+            time.sleep(.15)
+            assert state('ERROR')['state'] == 'ERROR'
+            # Successful RESET_ERROR performs release/home to STANDBY, not READY.
+            # Its motion completion is tested by robot_state_machine_hand_* recovery
+            # scenarios; this idle-only peer intentionally cannot execute trajectories.
+        else:
+            stale.set()
+            assert not state('ERROR')['ready']
         process.stdin.write('GRASP_WHEEL\n'); process.stdin.flush()
         time.sleep(.1)
         assert operations.count('enable') == 1, operations
         process.stdin.write('quit\n'); process.stdin.flush()
         assert process.wait(timeout=5) == 0
         assert not failures, failures
-        print('PASS: invalid hand messages warn; missing messages trip ERROR and require recovery/reset; stale arm trips ERROR', flush=True)
+        print(f'PASS: valid idle startup, {case} revokes readiness without automatic recovery', flush=True)
     finally:
+        if hand_peer.thread.ident is not None: hand_peer.finish()
         stop.set()
         if thread.ident is not None: thread.join()
         for child in reversed(children):
@@ -159,4 +158,5 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    for case in ('missing_hand', 'stale_arm'):
+        run_case(case)

@@ -1,8 +1,8 @@
 #include "aviator/backend.hpp"
 
-#include "rokae_sdk.hpp"
-#include "OpenLoopGrasp.hpp"
 #include "CommandContinuity.hpp"
+#include "OpenLoopGrasp.hpp"
+#include "rokae_sdk.hpp"
 #include <atomic>
 #include <cmath>
 #include <limits>
@@ -15,16 +15,16 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <iomanip>
 #include <memory>
 #include <mutex>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <system_error>
 #include <thread>
 #include <time.h>
 #include <vector>
-#include <iomanip>
-#include <sstream>
 
 namespace aviator {
 
@@ -37,22 +37,23 @@ double monotonic() {
     return ts.tv_sec + ts.tv_nsec * 1e-9;
 }
 
-[[noreturn]] void fail(const std::string &message) { throw std::runtime_error(message); }
-void require(bool ok, const char *message) {
+[[noreturn]] void fail(const std::string& message) { throw std::runtime_error(message); }
+void require(bool ok, const char* message) {
     if (!ok)
         fail(message);
 }
 
-void require(bool ok, const std::string &message) {
-    if (!ok) fail(message);
+void require(bool ok, const std::string& message) {
+    if (!ok)
+        fail(message);
 }
 
 // 在 URDF 里沿固定关节链求 link 在 root 系下的位姿。
 // 只用于推算臂基座 → 轮盘的安装变换（中间全是 fixed 关节或已知转角为 0）。
 // 这里只支持"纯固定关节"链，遇到可动关节就报错，避免静默算错。
-pinocchio::SE3 fixedChainToRoot(const urdf::ModelInterfaceSharedPtr &model,
-                            const std::string &link, const std::string &root) {
-    std::vector<const urdf::Joint *> chain;
+pinocchio::SE3 fixedChainToRoot(const urdf::ModelInterfaceSharedPtr& model, const std::string& link,
+                                const std::string& root) {
+    std::vector<const urdf::Joint*> chain;
     std::string current = link;
     while (current != root) {
         const auto child_link = model->getLink(current);
@@ -69,9 +70,9 @@ pinocchio::SE3 fixedChainToRoot(const urdf::ModelInterfaceSharedPtr &model,
     auto result = pinocchio::SE3::Identity();
     // 从 root 往下累乘
     for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
-        const auto *joint = *it;
-        const auto &r = joint->parent_to_joint_origin_transform.rotation;
-        const auto &p = joint->parent_to_joint_origin_transform.position;
+        const auto* joint = *it;
+        const auto& r = joint->parent_to_joint_origin_transform.rotation;
+        const auto& p = joint->parent_to_joint_origin_transform.position;
         const pinocchio::SE3 local(Eigen::Quaterniond(r.w, r.x, r.y, r.z).normalized(),
                                    Eigen::Vector3d(p.x, p.y, p.z));
         result = result * local;
@@ -98,8 +99,8 @@ pinocchio::SE3 fixedChainToRoot(const urdf::ModelInterfaceSharedPtr &model,
 // SDK 通过独立共享库隔离内嵌 KDL，接口只传标准数组。
 class RokaeDataLink final : public DataLink {
   public:
-    RokaeDataLink(const std::string &urdf_path, const RokaeConfig &config,
-                  const GraspGeometry &geometry)
+    RokaeDataLink(const std::string& urdf_path, const RokaeConfig& config,
+                  const GraspGeometry& geometry)
         : geometry_(geometry) {
         require(!config.left_ip.empty() && !config.right_ip.empty(),
                 "rokae.left_ip / rokae.right_ip 未配置");
@@ -107,13 +108,13 @@ class RokaeDataLink final : public DataLink {
         require(!config.left_local_ip.empty(), "rokae.left_local_ip 未配置");
         require(!config.right_local_ip.empty(), "rokae.right_local_ip 未配置");
         require(config.left_ip != config.right_ip, "左右臂控制器 IP 必须不同");
-        for (const auto &local_ip : {config.left_local_ip, config.right_local_ip})
+        for (const auto& local_ip : {config.left_local_ip, config.right_local_ip})
             require(local_ip != config.left_ip && local_ip != config.right_ip,
                     "上位机 IP 不能与机械臂控制器 IP 相同");
 
         for (int i = 0; i < 7; ++i)
             require(std::isfinite(config.joint_stiffness[i]) && config.joint_stiffness[i] > 0 &&
-                    config.joint_stiffness[i] <= (i < 4 ? 3000 : 300),
+                        config.joint_stiffness[i] <= (i < 4 ? 3000 : 300),
                     "Invalid AR joint stiffness (Nm/rad)");
         const auto model = urdf::parseURDFFile(urdf_path);
         require(model != nullptr, "无法解析 URDF: " + urdf_path);
@@ -130,16 +131,18 @@ class RokaeDataLink final : public DataLink {
             mounting_[side] = base_in_root.inverse() * wheel_in_root;
         }
 
-        const char *ip[2] = {config.left_ip.c_str(), config.right_ip.c_str()};
+        const char* ip[2] = {config.left_ip.c_str(), config.right_ip.c_str()};
         const std::string local_ip[2] = {config.left_local_ip, config.right_local_ip};
         for (int side = 0; side < 2; ++side) {
-            endpoints_[side] = std::string(side == 0 ? "left" : "right") +
-                " robot=" + ip[side] + " local=" + local_ip[side];
+            endpoints_[side] = std::string(side == 0 ? "left" : "right") + " robot=" + ip[side] +
+                               " local=" + local_ip[side];
             try {
                 arms_[side] = std::make_unique<RokaeArm>(ip[side], local_ip[side],
-                                                         poseToRowMajor(geometry.tool), config.joint_stiffness);
-            } catch (const std::exception &e) {
-                throw std::runtime_error("Rokae connect/configure " + endpoints_[side] + ": " + e.what());
+                                                         poseToRowMajor(geometry.tool),
+                                                         config.joint_stiffness);
+            } catch (const std::exception& e) {
+                throw std::runtime_error("Rokae connect/configure " + endpoints_[side] + ": " +
+                                         e.what());
             }
             joint_pos_[side] = arms_[side]->position();
             for (int axis = 0; axis < 7; ++axis)
@@ -152,15 +155,22 @@ class RokaeDataLink final : public DataLink {
     ~RokaeDataLink() override {
         // Stop callbacks before any state they capture is destroyed.
         for (int i = 1; i >= 0; --i)
-            if (arms_[i]) { try { arms_[i]->stop(); } catch (...) {} }
-        for (auto &arm : arms_) arm.reset();
+            if (arms_[i]) {
+                try {
+                    arms_[i]->stop();
+                } catch (...) {
+                }
+            }
+        for (auto& arm : arms_)
+            arm.reset();
     }
 
     // —— 臂 IO ——
 
     double getJointPosition(Side side, int axis) const override {
         const int i = static_cast<int>(side);
-        if (!powered_[i]) return arms_[i]->position()[axis];
+        if (!powered_[i])
+            return arms_[i]->position()[axis];
         std::lock_guard<std::mutex> lock(state_mutex_);
         return joint_pos_[i][axis];
     }
@@ -177,9 +187,10 @@ class RokaeDataLink final : public DataLink {
         throw std::runtime_error("Rokae joint velocity feedback unavailable");
     }
 
-    void setJointPositions(const std::array<double, 14> &q) override {
+    void setJointPositions(const std::array<double, 14>& q) override {
         // 目标只在此处更新；由 setControlLoop 的回调（SDK RT 线程）按 1 ms 取走下发。
-        for (double value : q) require(std::isfinite(value), "Nonfinite joint target");
+        for (double value : q)
+            require(std::isfinite(value), "Nonfinite joint target");
         std::lock_guard<std::mutex> lock(state_mutex_);
         for (int side = 0; side < 2; ++side)
             require(!powered_[side] || consumed_sequence_[side] == command_sequence_,
@@ -201,14 +212,22 @@ class RokaeDataLink final : public DataLink {
 
     void enable(Side side) override {
         const int i = static_cast<int>(side);
-        if (powered_[i]) return;
+        if (powered_[i])
+            return;
         if (!powered_[0] && !powered_[1]) {
             callback_fault_ = false;
             // 两臂的阻塞初始化均在第一个周期线程启动前完成。
-            try { for (auto &arm : arms_) arm->prepare(); }
-            catch (...) {
+            try {
+                for (auto& arm : arms_)
+                    arm->prepare();
+            } catch (...) {
                 auto error = std::current_exception();
-                for (auto &arm : arms_) { try { arm->stop(); } catch (...) {} }
+                for (auto& arm : arms_) {
+                    try {
+                        arm->stop();
+                    } catch (...) {
+                    }
+                }
                 std::rethrow_exception(error);
             }
         }
@@ -223,56 +242,66 @@ class RokaeDataLink final : public DataLink {
             feedback_count_[i] = 0;
             max_feedback_gap_[i] = 0;
         }
-        arms_[i]->start([this, i](const RokaeSample &sample) {
-          try {
-            require(!callback_fault_, "Dual-arm realtime command fault");
-            for (double value : sample.position) require(std::isfinite(value), "Invalid joint feedback");
-            for (double value : sample.velocity) require(std::isfinite(value), "Invalid velocity feedback");
-            for (double value : sample.tcp) require(std::isfinite(value), "Invalid TCP feedback");
-            // 周期线程不等待业务线程释放锁；竞争时重发上一条已发送目标。
-            // 不确认新序号，轨迹线程会继续等待，不能因此覆盖/跳过目标。
-            std::unique_lock<std::mutex> lock(state_mutex_, std::try_to_lock);
-            if (!lock.owns_lock()) return sent_[i];
-            if (!tcp_pose_valid_[i]) {
-                std::copy(sample.position.begin(), sample.position.end(), target_.begin() + 7 * i);
-                sent_[i] = sample.position;
-            }
-            joint_pos_[i] = sample.position;
-            joint_vel_[i] = sample.velocity;
-            tcp_pose_[i] = sample.tcp;
-            tcp_pose_valid_[i] = joint_vel_valid_[i] = true;
-            const double now = monotonic();
-            if (feedback_time_[i] > 0)
-                max_feedback_gap_[i] = std::max(max_feedback_gap_[i], now - feedback_time_[i]);
-            feedback_time_[i] = now;
-            ++feedback_count_[i];
-            std::array<double, 7> q{};
-            std::copy_n(target_.begin() + 7 * i, 7, q.begin());
-            const int bad = excessiveJointStep(sent_[i], q, vel_limit_[i]);
-            if (bad >= 0)
-                fail("Rejected discontinuous realtime command: J" + std::to_string(bad + 1) +
-                     " previous=" + std::to_string(sent_[i][bad]) + " next=" + std::to_string(q[bad]) +
-                     " max_step_rad=" + std::to_string(vel_limit_[i][bad] * 0.001));
-            sent_[i] = q;
-            consumed_sequence_[i] = command_sequence_;
-            return q;
-          } catch (...) {
-            callback_fault_ = true; // 一臂出错时，另一臂也拒绝后续位置指令。
-            throw;
-          }
-        }, [this, i](const std::array<double, 7> &q) {
-            // startMove 前使用刚刷新的关节位置初始化保持目标。
-            // 不标记实时反馈已就绪；使能仍需等待 startLoop 后的第一帧。
-            std::lock_guard<std::mutex> lock(state_mutex_);
-            joint_pos_[i] = sent_[i] = q;
-            std::copy(q.begin(), q.end(), target_.begin() + 7 * i);
-        });
+        arms_[i]->start(
+            [this, i](const RokaeSample& sample) {
+                try {
+                    require(!callback_fault_, "Dual-arm realtime command fault");
+                    for (double value : sample.position)
+                        require(std::isfinite(value), "Invalid joint feedback");
+                    for (double value : sample.velocity)
+                        require(std::isfinite(value), "Invalid velocity feedback");
+                    for (double value : sample.tcp)
+                        require(std::isfinite(value), "Invalid TCP feedback");
+                    // 周期线程不等待业务线程释放锁；竞争时重发上一条已发送目标。
+                    // 不确认新序号，轨迹线程会继续等待，不能因此覆盖/跳过目标。
+                    std::unique_lock<std::mutex> lock(state_mutex_, std::try_to_lock);
+                    if (!lock.owns_lock())
+                        return sent_[i];
+                    if (!tcp_pose_valid_[i]) {
+                        std::copy(sample.position.begin(), sample.position.end(),
+                                  target_.begin() + 7 * i);
+                        sent_[i] = sample.position;
+                    }
+                    joint_pos_[i] = sample.position;
+                    joint_vel_[i] = sample.velocity;
+                    tcp_pose_[i] = sample.tcp;
+                    tcp_pose_valid_[i] = joint_vel_valid_[i] = true;
+                    const double now = monotonic();
+                    if (feedback_time_[i] > 0)
+                        max_feedback_gap_[i] =
+                            std::max(max_feedback_gap_[i], now - feedback_time_[i]);
+                    feedback_time_[i] = now;
+                    ++feedback_count_[i];
+                    std::array<double, 7> q{};
+                    std::copy_n(target_.begin() + 7 * i, 7, q.begin());
+                    const int bad = excessiveJointStep(sent_[i], q, vel_limit_[i]);
+                    if (bad >= 0)
+                        fail("Rejected discontinuous realtime command: J" +
+                             std::to_string(bad + 1) + " previous=" +
+                             std::to_string(sent_[i][bad]) + " next=" + std::to_string(q[bad]) +
+                             " max_step_rad=" + std::to_string(vel_limit_[i][bad] * 0.001));
+                    sent_[i] = q;
+                    consumed_sequence_[i] = command_sequence_;
+                    return q;
+                } catch (...) {
+                    callback_fault_ = true; // 一臂出错时，另一臂也拒绝后续位置指令。
+                    throw;
+                }
+            },
+            [this, i](const std::array<double, 7>& q) {
+                // startMove 前使用刚刷新的关节位置初始化保持目标。
+                // 不标记实时反馈已就绪；使能仍需等待 startLoop 后的第一帧。
+                std::lock_guard<std::mutex> lock(state_mutex_);
+                joint_pos_[i] = sent_[i] = q;
+                std::copy(q.begin(), q.end(), target_.begin() + 7 * i);
+            });
         powered_[i] = true;
         const double deadline = monotonic() + 0.5;
         for (;;) {
             {
                 std::lock_guard<std::mutex> lock(state_mutex_);
-                if (tcp_pose_valid_[i]) break;
+                if (tcp_pose_valid_[i])
+                    break;
             }
             if (arms_[i]->motionFailed()) {
                 const auto details = diagnostics();
@@ -311,12 +340,15 @@ class RokaeDataLink final : public DataLink {
         std::string result;
         {
             std::lock_guard<std::mutex> lock(grasp_mutex_);
-            result = fault_snapshot_.empty() ? formatSnapshot(monotonic(), grasp_.state(), captureState()) : fault_snapshot_;
+            result = fault_snapshot_.empty()
+                         ? formatSnapshot(monotonic(), grasp_.state(), captureState())
+                         : fault_snapshot_;
         }
         // 不持有反馈锁调用 SDK；首次故障快照与当前 SDK 错误状态分开标注。
         result += "\nCurrent SDK status:";
         for (int side = 0; side < 2; ++side)
-            if (arms_[side]) result += "\n  " + endpoints_[side] + " " + arms_[side]->diagnostics();
+            if (arms_[side])
+                result += "\n  " + endpoints_[side] + " " + arms_[side]->diagnostics();
         return result;
     }
 
@@ -338,7 +370,8 @@ class RokaeDataLink final : public DataLink {
         if (next_tick_ == std::chrono::steady_clock::time_point{})
             next_tick_ = std::chrono::steady_clock::now();
         const auto now = std::chrono::steady_clock::now();
-        if (next_tick_ < now - kTick) next_tick_ = now;
+        if (next_tick_ < now - kTick)
+            next_tick_ = now;
         next_tick_ += kTick;
         std::this_thread::sleep_until(next_tick_);
         // 两个独立 SDK 回调都取走上一条目标后才允许推进，不能覆盖尚未消费的目标。
@@ -346,16 +379,20 @@ class RokaeDataLink final : public DataLink {
         const double deadline = monotonic() + 0.1;
         for (;;) {
             for (int side = 0; side < 2; ++side) {
-                if (powered_[side] && arms_[side]->motionFailed()) callback_fault_ = true;
+                if (powered_[side] && arms_[side]->motionFailed())
+                    callback_fault_ = true;
             }
-            if (callback_fault_) fail("Rokae realtime command failed\n" + diagnostics());
+            if (callback_fault_)
+                fail("Rokae realtime command failed\n" + diagnostics());
             bool consumed = true;
             {
                 std::lock_guard<std::mutex> lock(state_mutex_);
                 for (int side = 0; side < 2; ++side)
-                    consumed = consumed && (!powered_[side] || consumed_sequence_[side] == command_sequence_);
+                    consumed = consumed &&
+                               (!powered_[side] || consumed_sequence_[side] == command_sequence_);
             }
-            if (consumed) return;
+            if (consumed)
+                return;
             if (monotonic() >= deadline) {
                 callback_fault_ = true;
                 fail("Rokae command acknowledgement timeout (>100 ms)\n" + diagnostics());
@@ -400,51 +437,68 @@ class RokaeDataLink final : public DataLink {
         double position[2], rotation[2];
         const auto reference = grasp_.state();
         for (int side = 0; side < 2; ++side) {
-            if (snapshot.powered[side]) feedback = std::min(feedback, snapshot.feedback_time[side]);
+            if (snapshot.powered[side])
+                feedback = std::min(feedback, snapshot.feedback_time[side]);
             position[side] = rotation[side] = std::numeric_limits<double>::infinity();
             if (snapshot.tcp_valid[side]) {
                 const auto actual = poseFromRowMajor(snapshot.tcp[side]);
-                const auto desired = desiredCylinderPose(side, reference.angle, reference.displacement);
+                const auto desired =
+                    desiredCylinderPose(side, reference.angle, reference.displacement);
                 position[side] = (actual.translation() - desired.translation()).norm();
                 rotation[side] = rotationError(actual, desired);
             }
-            for (double value : snapshot.velocity[side]) speed = std::max(speed, std::abs(value));
+            for (double value : snapshot.velocity[side])
+                speed = std::max(speed, std::abs(value));
         }
-        auto state = grasp_.update(now, feedback, snapshot.powered[0] && snapshot.powered[1], position, rotation, speed);
+        auto state = grasp_.update(now, feedback, snapshot.powered[0] && snapshot.powered[1],
+                                   position, rotation, speed);
         if (!reference.fault && state.fault)
             fault_snapshot_ = "First fault snapshot:\n" + formatSnapshot(now, state, snapshot);
-        if (!state.fault) fault_snapshot_.clear();
+        if (!state.fault)
+            fault_snapshot_.clear();
         return state;
     }
 
     // 在反馈锁外计算/格式化；SDK 周期线程不访问 grasp_mutex_。
-    std::string formatSnapshot(double now, const GraspState &state, const StateSnapshot &snapshot) const {
+    std::string formatSnapshot(double now, const GraspState& state,
+                               const StateSnapshot& snapshot) const {
         std::ostringstream out;
         out << std::fixed << std::setprecision(4)
             << "Rokae reason=" << (state.fault_reason.empty() ? "none latched" : state.fault_reason)
             << " time_s=" << now << " fault=" << state.fault << " locked=" << state.locked
             << " ready=" << state.ready << " wheel_ref_rad=" << state.angle
             << " wheel_ref_m=" << state.displacement;
-        auto values = [&](const auto &q) { for (double x : q) out << ' ' << x; };
+        auto values = [&](const auto& q) {
+            for (double x : q)
+                out << ' ' << x;
+        };
         for (int side = 0; side < 2; ++side) {
             out << "\n  " << endpoints_[side] << " enabled=" << snapshot.powered[side]
-                << " tcp_valid=" << snapshot.tcp_valid[side] << " velocity_valid=" << snapshot.velocity_valid[side]
+                << " tcp_valid=" << snapshot.tcp_valid[side]
+                << " velocity_valid=" << snapshot.velocity_valid[side]
                 << " callbacks=" << snapshot.callbacks[side] << " feedback_age_ms=";
-            if (snapshot.feedback_time[side] > 0) out << (now-snapshot.feedback_time[side])*1000;
-            else out << "no feedback";
-            out << " max_callback_gap_ms=" << snapshot.max_gap[side]*1000
-                << " TCP_position_error_mm=" << state.position_error[side]*1000
+            if (snapshot.feedback_time[side] > 0)
+                out << (now - snapshot.feedback_time[side]) * 1000;
+            else
+                out << "no feedback";
+            out << " max_callback_gap_ms=" << snapshot.max_gap[side] * 1000
+                << " TCP_position_error_mm=" << state.position_error[side] * 1000
                 << " TCP_rotation_error_rad=" << state.rotation_error[side];
-            out << "\n    q_rad:"; values(snapshot.position[side]);
-            out << "\n    dq_rad_s:"; values(snapshot.velocity[side]);
+            out << "\n    q_rad:";
+            values(snapshot.position[side]);
+            out << "\n    dq_rad_s:";
+            values(snapshot.velocity[side]);
             out << "\n    target_rad:";
-            for (int j = 0; j < 7; ++j) out << ' ' << snapshot.target[7*side+j];
+            for (int j = 0; j < 7; ++j)
+                out << ' ' << snapshot.target[7 * side + j];
             if (snapshot.tcp_valid[side]) {
                 const auto desired = desiredCylinderPose(side, state.angle, state.displacement);
                 out << "\n    TCP_actual_xyz_m:";
-                for (int j = 0; j < 3; ++j) out << ' ' << snapshot.tcp[side][4*j+3];
+                for (int j = 0; j < 3; ++j)
+                    out << ' ' << snapshot.tcp[side][4 * j + 3];
                 out << " TCP_expected_xyz_m:";
-                for (int j = 0; j < 3; ++j) out << ' ' << desired.translation()[j];
+                for (int j = 0; j < 3; ++j)
+                    out << ' ' << desired.translation()[j];
             }
         }
         return out.str();
@@ -458,11 +512,11 @@ class RokaeDataLink final : public DataLink {
         const pinocchio::SE3 wheel =
             mounting_[side] *
             pinocchio::SE3(Eigen::AngleAxisd(angle, Eigen::Vector3d::UnitZ()).toRotationMatrix(),
-                              Eigen::Vector3d(0, 0, displacement));
+                           Eigen::Vector3d(0, 0, displacement));
         return wheel * geometry_.handles[side];
     }
 
-    void loadVelocityLimits(const urdf::ModelInterfaceSharedPtr &model) {
+    void loadVelocityLimits(const urdf::ModelInterfaceSharedPtr& model) {
         for (int side = 0; side < 2; ++side)
             for (int axis = 0; axis < 7; ++axis) {
                 const std::string name = std::string("AR5-5_07") + (side == 0 ? "L" : "R") +
@@ -505,9 +559,8 @@ class RokaeDataLink final : public DataLink {
     mutable std::mutex grasp_mutex_; // 状态计算、日志及软件锁定，RT 回调不获取此锁。
 };
 
-std::unique_ptr<DataLink> makeRokaeDataLink(const std::string &urdf_path,
-                                            const RokaeConfig &config,
-                                            const GraspGeometry &geometry) {
+std::unique_ptr<DataLink> makeRokaeDataLink(const std::string& urdf_path, const RokaeConfig& config,
+                                            const GraspGeometry& geometry) {
     return std::make_unique<RokaeDataLink>(urdf_path, config, geometry);
 }
 

@@ -72,7 +72,8 @@ RecordingConfig load_recording_config(const std::string& path) {
     auto& o = c.options;
     if (const auto n = root["arm_command"]) {
         keys(n, {"mode"});
-        if (n["mode"]) o.arm_command_mode = string(n["mode"]);
+        if (n["mode"])
+            o.arm_command_mode = string(n["mode"]);
     }
     if (const auto n = root["bus"]) {
         keys(n, {"subscribe_endpoint", "receive_hwm", "queue_bytes"});
@@ -118,10 +119,10 @@ RecordingConfig load_recording_config(const std::string& path) {
                               "depth_pixel_format", "record_depth"});
                 fixed(source["rgb_pixel_format"], "RGB8");
                 fixed(source["depth_pixel_format"], "Z16");
-                camera.sources.push_back({string(source["camera_id"]), string(source["rgb_topic"]),
-                                          string(source["depth_topic"]),
-                                          source["record_depth"] ? boolean(source["record_depth"])
-                                                                 : true});
+                camera.sources.push_back(
+                    {string(source["camera_id"]), string(source["rgb_topic"]),
+                     string(source["depth_topic"]),
+                     source["record_depth"] ? boolean(source["record_depth"]) : true});
             }
         }
         if (const auto enc = n["compressed"]) {
@@ -164,7 +165,8 @@ void validate_recording_config(const RecordingConfig& c) {
         const auto image = std::filesystem::weakly_canonical(
             std::filesystem::absolute(image_output_path(c.output, o)));
         require(data != image && data.string() + ".partial" != image.string() &&
-                    image.string() + ".partial" != data.string(), "data/image output paths conflict");
+                    image.string() + ".partial" != data.string(),
+                "data/image output paths conflict");
     }
     require(c.subscribe_endpoint.rfind("tcp://", 0) == 0, "bus requires TCP");
     require(o.queue_bytes > 0 && o.queue_bytes <= INT_MAX && o.receive_hwm > 0 &&

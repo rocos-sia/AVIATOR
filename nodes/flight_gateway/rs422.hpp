@@ -24,12 +24,14 @@ struct Downlink {
 struct Uplink {
     uint8_t counter = 0, selected = unknown, communication = 3, operation = 0;
     int16_t roll_echo = invalid_position, pitch_echo = invalid_position;
-    uint8_t state = unknown_state, rear = 0x00, brake = unknown; // Rear arrival is fixed to not arrived.
+    uint8_t state = unknown_state, rear = 0x00,
+            brake = unknown; // Rear arrival is fixed to not arrived.
     int16_t roll = invalid_position, pitch = invalid_position; // Camera feedback, bytes 13..16.
     uint16_t fault = unknown_fault, last_fault = unknown_fault;
     uint8_t severity = unknown;
     uint16_t version = 0, checksum = 0;
-    int16_t joint_roll = invalid_position, joint_pitch = invalid_position; // Joint FK, bytes 26..29.
+    int16_t joint_roll = invalid_position,
+            joint_pitch = invalid_position; // Joint FK, bytes 26..29.
 };
 using Bytes = std::vector<uint8_t>;
 // Low eight bits of the supplied bytes; callers exclude header and checksum.
@@ -43,14 +45,14 @@ const char* operationName(uint8_t);
 uint8_t stateCode(const std::string&);
 const char* stateName(uint8_t);
 bool knownFault(uint16_t);
-using aviator::wheel::encodeRoll;
-using aviator::wheel::encodePitch;
-using aviator::wheel::decodeRoll;
-using aviator::wheel::decodePitch;
-using aviator::wheel::encodeFeedbackRoll;
-using aviator::wheel::encodeFeedbackPitch;
-using aviator::wheel::decodeFeedbackRoll;
 using aviator::wheel::decodeFeedbackPitch;
+using aviator::wheel::decodeFeedbackRoll;
+using aviator::wheel::decodePitch;
+using aviator::wheel::decodeRoll;
+using aviator::wheel::encodeFeedbackPitch;
+using aviator::wheel::encodeFeedbackRoll;
+using aviator::wheel::encodePitch;
+using aviator::wheel::encodeRoll;
 bool samePayload(const Downlink&, const Downlink&);
 class Parser {
   public:
@@ -109,8 +111,10 @@ struct Channel {
 // frames; oversized backlogs cannot satisfy the operation gate.
 class DualReceiver {
   public:
-    DualReceiver(uint64_t timeout, unsigned recovery, double roll_jump_deg, double pitch_jump_mm = 7.5)
-        : timeout_(timeout), recovery_(recovery), roll_jump_(roll_jump_deg), pitch_jump_(pitch_jump_mm) {}
+    DualReceiver(uint64_t timeout, unsigned recovery, double roll_jump_deg,
+                 double pitch_jump_mm = 7.5)
+        : timeout_(timeout), recovery_(recovery), roll_jump_(roll_jump_deg),
+          pitch_jump_(pitch_jump_mm) {}
     bool receive(unsigned, const Downlink&, uint64_t now);
     void disconnect(unsigned);
     uint8_t update(uint64_t now);

@@ -1,6 +1,6 @@
 #include "ServoPlanner.hpp"
-#include "aviator/FaultCode.hpp"
 #include "Logger.hpp"
+#include "aviator/FaultCode.hpp"
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -20,7 +20,8 @@ ServoPlanner::ServoPlanner(Kinematics& kinematics, Target target, Check check,
     : kinematics_(kinematics), target_(std::move(target)), check_(std::move(check)),
       axis_(wheel_origin.rotation() * Eigen::Vector3d::UnitZ()),
       center_(wheel_origin.translation()), last_(start), period_(period), speed_(speed),
-      planner_(period), takeover_speed_(std::min(speed[0], joint_speed_limit)), alignment_planner_(period) {
+      planner_(period), takeover_speed_(std::min(speed[0], joint_speed_limit)),
+      alignment_planner_(period) {
     require(std::isfinite(joint_speed_limit) && joint_speed_limit > 0,
             "Invalid Servo joint speed limit");
     for (const auto& limits : {speed, acceleration, jerk})
@@ -102,8 +103,10 @@ JointFrame ServoPlanner::endpoint(const std::array<double, 2>& p, const std::arr
             double scale = 1;
             if (takeover) {
                 double largest = 0;
-                for (double value : dq) largest = std::max(largest, std::abs(value));
-                if (largest > .1) scale = .1 / largest;
+                for (double value : dq)
+                    largest = std::max(largest, std::abs(value));
+                if (largest > .1)
+                    scale = .1 / largest;
             }
             for (int j = 0; j < 7; ++j)
                 q[j] += scale * dq[j];
@@ -131,7 +134,8 @@ JointFrame ServoPlanner::endpoint(const std::array<double, 2>& p, const std::arr
 
 std::vector<JointFrame> ServoPlanner::advance(double angle, double displacement, double ratio,
                                               bool stop) {
-    if (aligning_) return align(angle, displacement, ratio, stop);
+    if (aligning_)
+        return align(angle, displacement, ratio, stop);
     input_.control_interface =
         stop ? ruckig::ControlInterface::Velocity : ruckig::ControlInterface::Position;
     input_.target_position = {angle, displacement};
@@ -149,13 +153,15 @@ std::vector<JointFrame> ServoPlanner::advance(double angle, double displacement,
         retry.minimum_duration = trajectory.get_duration() + period_;
         result = planner_.calculate(retry, trajectory);
         if (result >= 0)
-            Logger::warn("Servo Ruckig synchronization recovered with minimum_duration={} s input:{}",
-                         *retry.minimum_duration, retry.to_string());
+            Logger::warn(
+                "Servo Ruckig synchronization recovered with minimum_duration={} s input:{}",
+                *retry.minimum_duration, retry.to_string());
     }
     if (result < 0)
-        throw CodedFault(FaultCode::trajectory_planning_failed, "Servo Ruckig failed: " + std::to_string(int(result)) +
-                                 " period=" + std::to_string(period_) +
-                                 " stop=" + std::to_string(stop) + " input:" + input_.to_string());
+        throw CodedFault(FaultCode::trajectory_planning_failed,
+                         "Servo Ruckig failed: " + std::to_string(int(result)) +
+                             " period=" + std::to_string(period_) +
+                             " stop=" + std::to_string(stop) + " input:" + input_.to_string());
     std::array<double, 2> p{}, v{}, a{};
     trajectory.at_time(period_, p, v, a);
     JointFrame end = endpoint(p, v, a);
@@ -205,7 +211,7 @@ std::vector<JointFrame> ServoPlanner::advance(double angle, double displacement,
     return frames;
 }
 void ServoPlanner::checkGeometry(const JointFrame& f, double position_tolerance,
-                                  double rotation_tolerance) {
+                                 double rotation_tolerance) {
     for (int side = 0; side < 2; ++side) {
         std::array<double, 7> q;
         std::copy_n(f.q.begin() + 7 * side, 7, q.begin());
@@ -216,26 +222,29 @@ void ServoPlanner::checkGeometry(const JointFrame& f, double position_tolerance,
         const double rotation_error = rotationError(actual, desired);
         if (!(position_error <= position_tolerance && rotation_error <= rotation_tolerance))
             throw std::runtime_error("Servo wheel geometry residual side=" + std::to_string(side) +
-                " position_m=" + std::to_string(position_error) +
-                " rotation_rad=" + std::to_string(rotation_error) +
-                " limits=" + std::to_string(position_tolerance) + "," + std::to_string(rotation_tolerance));
+                                     " position_m=" + std::to_string(position_error) +
+                                     " rotation_rad=" + std::to_string(rotation_error) +
+                                     " limits=" + std::to_string(position_tolerance) + "," +
+                                     std::to_string(rotation_tolerance));
     }
 }
 
-std::vector<JointFrame> ServoPlanner::align(double angle, double displacement, double ratio, bool stop) {
+std::vector<JointFrame> ServoPlanner::align(double angle, double displacement, double ratio,
+                                            bool stop) {
     const std::array<double, 2> goal{angle, displacement};
     if (!stop && (!alignment_goal_valid_ || alignment_goal_ != goal)) {
         const auto destination = endpoint(goal, {0, 0}, {0, 0}, true);
         check_(destination);
         alignment_input_.target_position = destination.q;
         if (!alignment_goal_valid_)
-            Logger::info("Servo joint takeover from held joints to absolute angle_rad={} displacement_m={}",
-                         angle, displacement);
+            Logger::info(
+                "Servo joint takeover from held joints to absolute angle_rad={} displacement_m={}",
+                angle, displacement);
         alignment_goal_ = goal;
         alignment_goal_valid_ = true;
     }
-    alignment_input_.control_interface = stop ? ruckig::ControlInterface::Velocity :
-                                               ruckig::ControlInterface::Position;
+    alignment_input_.control_interface =
+        stop ? ruckig::ControlInterface::Velocity : ruckig::ControlInterface::Position;
     alignment_input_.max_velocity.fill(takeover_speed_ * ratio);
     ruckig::Trajectory<14> trajectory;
     auto result = alignment_planner_.calculate(alignment_input_, trajectory);
@@ -251,8 +260,9 @@ std::vector<JointFrame> ServoPlanner::align(double angle, double displacement, d
                          *retry.minimum_duration);
     }
     if (result < 0)
-        throw CodedFault(FaultCode::trajectory_planning_failed, "Servo takeover Ruckig failed: " + std::to_string(int(result)) +
-                                 " input:" + alignment_input_.to_string());
+        throw CodedFault(FaultCode::trajectory_planning_failed,
+                         "Servo takeover Ruckig failed: " + std::to_string(int(result)) +
+                             " input:" + alignment_input_.to_string());
     const size_t ticks = std::llround(period_ / .001);
     std::vector<JointFrame> frames;
     frames.reserve(ticks + 1);
@@ -278,8 +288,8 @@ std::vector<JointFrame> ServoPlanner::align(double angle, double displacement, d
         input_.current_velocity = {0, 0};
         input_.current_acceleration = {0, 0};
         aligning_ = false;
-        Logger::info("Servo joint takeover complete angle_rad={} displacement_m={}",
-                     last_.angle, last_.displacement);
+        Logger::info("Servo joint takeover complete angle_rad={} displacement_m={}", last_.angle,
+                     last_.displacement);
     }
     return frames;
 }
@@ -287,7 +297,8 @@ std::vector<JointFrame> ServoPlanner::align(double angle, double displacement, d
 bool ServoPlanner::stopped() const {
     if (aligning_) {
         for (int j = 0; j < 14; ++j)
-            if (std::abs(last_.dq[j]) > 1e-10 || std::abs(last_.ddq[j]) > 1e-10) return false;
+            if (std::abs(last_.dq[j]) > 1e-10 || std::abs(last_.ddq[j]) > 1e-10)
+                return false;
         return true;
     }
     for (int i = 0; i < 2; ++i)

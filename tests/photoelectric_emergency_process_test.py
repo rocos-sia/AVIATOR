@@ -14,6 +14,7 @@ import zmq
 
 bus, driver, core, root = sys.argv[1:]
 root = Path(root)
+from fake_rh56ftp_hand import FakeRH56FTPHand
 
 
 def port():
@@ -29,12 +30,15 @@ for scenario in ('zero_burst', 'invalid', 'timeout', 'startup_zero', 'initializi
         endpoints = [f'tcp://127.0.0.1:{port()}' for _ in range(3)]
         cfg.update(robot=str(root / 'config/robot.yaml'),
                    bus=dict(publish=endpoints[0], subscribe=endpoints[1]),
-                   manipulator_service=endpoints[2], core_hand={'enabled': False})
+                   manipulator_service=endpoints[2])
+        cfg['startup'] = {'auto_home': False}
+        cfg['core_hand'].update(enabled=True, publisher_id='rh56ftp_hand', grasp_verification_config=str(root/'config/inspire_hand.yaml'))
         cfg['photoelectric_emergency'] = dict(enabled=True, publisher_id='aviator_photoelectric',
                                              channel='X1', timeout_ms=500)
         path = directory / 'system.yaml'
         path.write_text(yaml.safe_dump(cfg))
         context = zmq.Context()
+        hand = FakeRH56FTPHand(context, endpoints, cfg['core_hand'], directory)
         pub = context.socket(zmq.PUB); pub.connect(endpoints[0])
         sub = context.socket(zmq.SUB); sub.subscribe('flight.state'); sub.connect(endpoints[1])
         clock = socket.gethostname() + '-' + Path('/proc/sys/kernel/random/boot_id').read_text().strip()
@@ -79,6 +83,7 @@ for scenario in ('zero_burst', 'invalid', 'timeout', 'startup_zero', 'initializi
                           '--lock-file', str(directory / 'bus.lock')])
             start('server', [driver, 'server', str(path),
                              'emergency_enable' if scenario == 'initializing' else 'success'])
+            hand.start()
             process = start('core', [core, '--config', str(path), '--console'])
             wait(lambda m: m.get('system', {}).get('state') == 'INIT')
             time.sleep(.2)
@@ -115,7 +120,7 @@ for scenario in ('zero_burst', 'invalid', 'timeout', 'startup_zero', 'initializi
             if scenario == 'invalid':
                 assert elapsed >= .48, f'invalid latched too early: {elapsed}'
             assert all(not result['arms'][side]['enabled'] for side in ('left', 'right')), result
-            expected_code = 6302 if scenario in ('zero_burst', 'startup_zero', 'initializing') else 28673
+            expected_code = 6302 if scenario in ('zero_burst', 'startup_zero', 'initializing') else 6301
             expected_cause = ('triggered' if expected_code == 6302 else
                               'invalid_timeout' if scenario == 'invalid' else 'sample_expired')
             def check_diagnostic(msg):
@@ -145,5 +150,6 @@ for scenario in ('zero_burst', 'invalid', 'timeout', 'startup_zero', 'initializi
                 child.terminate()
                 try: child.wait(timeout=5)
                 except subprocess.TimeoutExpired: child.kill(); child.wait()
+            hand.finish()
             for log in logs: log.close()
             sub.close(0); pub.close(0); context.term()

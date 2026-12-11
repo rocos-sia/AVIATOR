@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Read camera.detection and report steering-wheel angle and axial translation."""
+
 from __future__ import annotations
 
 import argparse
@@ -21,21 +22,32 @@ else:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, default=Path(__file__).resolve().parents[2] /
-                        "config" / "steering_wheel_calibration.yaml")
+    parser.add_argument(
+        "--config",
+        type=Path,
+        default=Path(__file__).resolve().parents[2] / "config" / "steering_wheel_calibration.yaml",
+    )
     parser.add_argument("--endpoint", default="tcp://127.0.0.1:5556")
     parser.add_argument("--bind", action="store_true")
     parser.add_argument("--topic", default="camera.detection")
     parser.add_argument("--camera-id", default=None)
     parser.add_argument("--tag-id", type=int, default=None)
     parser.add_argument("--timeout-ms", type=int, default=1000)
-    parser.add_argument("--max-msgs", type=int, default=0,
-                        help="处理 N 个有效位姿后退出，0 表示持续运行")
-    parser.add_argument("--axis-tolerance-deg", type=float, default=5.0,
-                        help="轴向量一致性允许的夹角（度），默认 5 度")
-    parser.add_argument("--min-axis-rotation-deg", type=float, default=3.0,
-                        help="重新估计旋转轴所需的最小完整旋转角（度），默认 3 度；"
-                             "小于阈值时 axis_match=unknown")
+    parser.add_argument(
+        "--max-msgs", type=int, default=0, help="处理 N 个有效位姿后退出，0 表示持续运行"
+    )
+    parser.add_argument(
+        "--axis-tolerance-deg",
+        type=float,
+        default=5.0,
+        help="轴向量一致性允许的夹角（度），默认 5 度",
+    )
+    parser.add_argument(
+        "--min-axis-rotation-deg",
+        type=float,
+        default=3.0,
+        help="重新估计旋转轴所需的最小完整旋转角（度），默认 3 度；小于阈值时 axis_match=unknown",
+    )
     parser.add_argument("--json", action="store_true", help="以 JSON 输出每个结果")
     return parser.parse_args(argv)
 
@@ -68,8 +80,9 @@ def output_result(result: dict[str, Any], data: dict[str, Any], as_json: bool) -
         "translation_vector_m": [float(value) for value in result["translation_vector"]],
         "translation_perpendicular_norm_m": float(result["translation_perpendicular_norm_m"]),
         "axis_direction_stored": [float(value) for value in result["axis_direction"]],
-        "axis_direction_measured": (None if measured_axis is None else
-                                     [float(value) for value in measured_axis]),
+        "axis_direction_measured": (
+            None if measured_axis is None else [float(value) for value in measured_axis]
+        ),
         "axis_error_deg": axis_error_deg,
         "axis_consistent": result.get("axis_consistent"),
         "axis_match": result.get("axis_consistent"),
@@ -81,30 +94,44 @@ def output_result(result: dict[str, Any], data: dict[str, Any], as_json: bool) -
         measured = payload["axis_direction_measured"]
         stored = payload["axis_direction_stored"]
         if payload["axis_error_deg"] is None:
-            axis_check = (f"axis_stored=[{stored[0]:.4f},{stored[1]:.4f},{stored[2]:.4f}] "
-                          "axis_measured=unknown axis_match=unknown (insufficient rotation)")
+            axis_check = (
+                f"axis_stored=[{stored[0]:.4f},{stored[1]:.4f},{stored[2]:.4f}] "
+                "axis_measured=unknown axis_match=unknown (insufficient rotation)"
+            )
         else:
-            axis_check = (f"axis_stored=[{stored[0]:.4f},{stored[1]:.4f},{stored[2]:.4f}] "
-                          f"axis_measured=[{measured[0]:.4f},{measured[1]:.4f},{measured[2]:.4f}] "
-                          f"axis_error={payload['axis_error_deg']:.3f} deg "
-                          f"axis_match={str(payload['axis_consistent']).lower()}")
-        print(f"frame={payload['frame_id']} seq={payload['sequence']} "
-              f"theta={payload['theta_deg']:.3f} deg "
-              f"rotation_magnitude={payload['rotation_magnitude_deg']:.3f} deg "
-              f"translation=[{translation[0]:.6f},{translation[1]:.6f},{translation[2]:.6f}] m "
-              f"translation_axis={payload['translation_along_axis_m']:.6f} m "
-              f"translation_perpendicular_norm={payload['translation_perpendicular_norm_m']:.6f} m "
-              f"{axis_check}", flush=True)
+            axis_check = (
+                f"axis_stored=[{stored[0]:.4f},{stored[1]:.4f},{stored[2]:.4f}] "
+                f"axis_measured=[{measured[0]:.4f},{measured[1]:.4f},{measured[2]:.4f}] "
+                f"axis_error={payload['axis_error_deg']:.3f} deg "
+                f"axis_match={str(payload['axis_consistent']).lower()}"
+            )
+        print(
+            f"frame={payload['frame_id']} seq={payload['sequence']} "
+            f"theta={payload['theta_deg']:.3f} deg "
+            f"rotation_magnitude={payload['rotation_magnitude_deg']:.3f} deg "
+            f"translation=[{translation[0]:.6f},{translation[1]:.6f},{translation[2]:.6f}] m "
+            f"translation_axis={payload['translation_along_axis_m']:.6f} m "
+            f"translation_perpendicular_norm={payload['translation_perpendicular_norm_m']:.6f} m "
+            f"{axis_check}",
+            flush=True,
+        )
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    if (args.timeout_ms <= 0 or args.max_msgs < 0 or
-            not math.isfinite(args.axis_tolerance_deg) or args.axis_tolerance_deg < 0 or
-            not math.isfinite(args.min_axis_rotation_deg) or not 0 <= args.min_axis_rotation_deg <= 180):
-        raise SystemExit("--timeout-ms 必须为正数，--max-msgs 不能为负数，"
-                         "--axis-tolerance-deg 必须为有限非负数，"
-                         "--min-axis-rotation-deg 必须在 [0,180]")
+    if (
+        args.timeout_ms <= 0
+        or args.max_msgs < 0
+        or not math.isfinite(args.axis_tolerance_deg)
+        or args.axis_tolerance_deg < 0
+        or not math.isfinite(args.min_axis_rotation_deg)
+        or not 0 <= args.min_axis_rotation_deg <= 180
+    ):
+        raise SystemExit(
+            "--timeout-ms 必须为正数，--max-msgs 不能为负数，"
+            "--axis-tolerance-deg 必须为有限非负数，"
+            "--min-axis-rotation-deg 必须在 [0,180]"
+        )
     calibration, zero, axis = load_calibration(args.config)
     try:
         import zmq
@@ -130,15 +157,27 @@ def main(argv: list[str] | None = None) -> int:
                 if not isinstance(data, dict) or not accepts(data, args, calibration):
                     continue
                 current = pose_to_matrix(data["pose"])
-                result = evaluate_pose(zero, current, axis,
-                                       min_axis_rotation_rad=math.radians(args.min_axis_rotation_deg))
-            except (UnicodeError, json.JSONDecodeError, CalibrationError, TypeError, ValueError, np.linalg.LinAlgError) as exc:
+                result = evaluate_pose(
+                    zero,
+                    current,
+                    axis,
+                    min_axis_rotation_rad=math.radians(args.min_axis_rotation_deg),
+                )
+            except (
+                UnicodeError,
+                json.JSONDecodeError,
+                CalibrationError,
+                TypeError,
+                ValueError,
+                np.linalg.LinAlgError,
+            ) as exc:
                 print(f"[skip] invalid detection: {exc}", file=sys.stderr)
                 continue
             count += 1
             if result["axis_error_rad"] is not None:
                 result["axis_consistent"] = (
-                    math.degrees(float(result["axis_error_rad"])) <= args.axis_tolerance_deg)
+                    math.degrees(float(result["axis_error_rad"])) <= args.axis_tolerance_deg
+                )
             else:
                 result["axis_consistent"] = None
             output_result(result, data, args.json)

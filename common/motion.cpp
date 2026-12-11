@@ -8,11 +8,11 @@
 
 namespace aviator {
 namespace {
-void require(bool ok, const char *reason) {
+void require(bool ok, const char* reason) {
     if (!ok)
         throw std::runtime_error(reason);
 }
-uint64_t integer(const Json &j) {
+uint64_t integer(const Json& j) {
     require(j.is_number_integer() && j.get<double>() >= 0 && j.get<double>() <= max_json_integer,
             "Expected uint53");
     return j.get<uint64_t>();
@@ -23,14 +23,17 @@ WheelReference loadInitialWheel(const std::filesystem::path& robot_file) {
     const auto initial = config["wheel_initial"];
     WheelReference value;
     if (initial) {
-        require(initial.IsMap() && initial.size() == 2 && initial["angle"] && initial["displacement"],
+        require(initial.IsMap() && initial.size() == 2 && initial["angle"] &&
+                    initial["displacement"],
                 "wheel_initial requires angle (rad) and displacement (m)");
         value.angle = initial["angle"].as<double>();
         value.displacement = initial["displacement"].as<double>();
     }
     require(std::isfinite(value.angle) && std::abs(value.angle) <= .8726646259971648 &&
-            std::isfinite(value.displacement) && value.displacement >= -.150 && value.displacement <= 0,
-            "Invalid wheel_initial: angle must be in [-0.8726646259971648,0.8726646259971648] rad, displacement in [-0.150,0] m");
+                std::isfinite(value.displacement) && value.displacement >= -.150 &&
+                value.displacement <= 0,
+            "Invalid wheel_initial: angle must be in [-0.8726646259971648,0.8726646259971648] rad, "
+            "displacement in [-0.150,0] m");
     return value;
 }
 double joystickWheelDisplacement(double pitch) {
@@ -40,9 +43,10 @@ double joystickWheelDisplacement(double pitch) {
 std::filesystem::path defaultSystemConfig() {
     auto exe = std::filesystem::read_symlink("/proc/self/exe");
     auto installed = exe.parent_path() / "../share/aviator/config/system.yaml";
-    return std::filesystem::exists(installed) ? installed : std::filesystem::path(AVIATOR_SOURCE_CONFIG);
+    return std::filesystem::exists(installed) ? installed
+                                              : std::filesystem::path(AVIATOR_SOURCE_CONFIG);
 }
-MotionConfig loadMotionConfig(const std::filesystem::path &path) {
+MotionConfig loadMotionConfig(const std::filesystem::path& path) {
     MotionConfig c;
     c.system = std::filesystem::absolute(path);
     auto y = YAML::LoadFile(c.system.string());
@@ -64,7 +68,8 @@ MotionConfig loadMotionConfig(const std::filesystem::path &path) {
         require(p.IsMap(), "photoelectric_emergency must be a map");
         for (const auto& entry : p) {
             const auto key = entry.first.as<std::string>();
-            require(key == "enabled" || key == "publisher_id" || key == "channel" || key == "timeout_ms",
+            require(key == "enabled" || key == "publisher_id" || key == "channel" ||
+                        key == "timeout_ms",
                     "Unknown photoelectric_emergency key");
         }
         c.photoelectric.enabled = p["enabled"].as<bool>();
@@ -74,25 +79,27 @@ MotionConfig loadMotionConfig(const std::filesystem::path &path) {
         require(timeout >= 50 && timeout <= 5000, "Photoelectric timeout_ms must be 50..5000");
         c.photoelectric.timeout_us = uint64_t(timeout) * 1000;
         require(!c.photoelectric.publisher.empty() && c.photoelectric.publisher.size() <= 128 &&
-                c.photoelectric.publisher.find('\0') == std::string::npos, "Invalid photoelectric publisher_id");
+                    c.photoelectric.publisher.find('\0') == std::string::npos,
+                "Invalid photoelectric publisher_id");
         require(c.photoelectric.channel == "X1", "Photoelectric emergency currently requires X1");
     }
-    require(c.flight_source == "JOYSTICK" || c.flight_source == "FLIGHT", "flight_source must be JOYSTICK or FLIGHT");
+    require(c.flight_source == "JOYSTICK" || c.flight_source == "FLIGHT",
+            "flight_source must be JOYSTICK or FLIGHT");
     require(!c.config_id.empty(), "Missing config_id");
     c.timeout_us = y["command_timeout_ms"].as<unsigned>() * 1000;
     c.origin_timeout_us = y["origin_timeout_ms"].as<unsigned>() * 1000;
-    require(c.timeout_us >= 30000 && c.timeout_us <= 100000 && c.origin_timeout_us >= c.timeout_us &&
-                c.origin_timeout_us <= 1000000,
+    require(c.timeout_us >= 30000 && c.timeout_us <= 100000 &&
+                c.origin_timeout_us >= c.timeout_us && c.origin_timeout_us <= 1000000,
             "Invalid watchdog configuration");
-    for (const auto *endpoint : {&c.publish, &c.subscribe, &c.service})
+    for (const auto* endpoint : {&c.publish, &c.subscribe, &c.service})
         require(endpoint->rfind("tcp://127.0.0.1:", 0) == 0,
                 "Motion nodes currently require same-host loopback TCP");
     require(c.publish != c.subscribe && c.publish != c.service && c.subscribe != c.service,
             "Endpoints must differ");
     return c;
 }
-Message motionMessage(Topic t, const std::string &publisher, const std::string &session, uint64_t seq,
-                      bool valid) {
+Message motionMessage(Topic t, const std::string& publisher, const std::string& session,
+                      uint64_t seq, bool valid) {
     Message m;
     m.topic = t;
     m.header.sequence = seq;
@@ -104,13 +111,13 @@ Message motionMessage(Topic t, const std::string &publisher, const std::string &
     m.header.valid = valid;
     return m;
 }
-void publishMessage(zmq::socket_t &socket, const Message &m) {
+void publishMessage(zmq::socket_t& socket, const Message& m) {
     std::string payload, error;
     if (!encode(m, payload, error))
         throw std::runtime_error(error);
     send(socket, topic_name(m.topic), payload);
 }
-void publishMessage(zmq::socket_t &socket, Message &&m) {
+void publishMessage(zmq::socket_t& socket, Message&& m) {
     const auto topic = m.topic;
     std::string payload, error;
     if (!encode(std::move(m), payload, error))
@@ -122,23 +129,26 @@ Json parseService(std::string_view text) {
                 text.substr(0, 3) != "\xef\xbb\xbf",
             "Invalid service payload");
     std::vector<std::unordered_set<std::string>> keys;
-    auto j = Json::parse(text.begin(), text.end(), [&](int depth, Json::parse_event_t event, Json &value) {
-        require(depth < 16, "Service nesting limit");
-        if (event == Json::parse_event_t::object_start)
-            keys.emplace_back();
-        if (event == Json::parse_event_t::key)
-            require(keys.back().insert(value.get<std::string>()).second, "Duplicate service key");
-        if (event == Json::parse_event_t::object_end)
-            keys.pop_back();
-        if (value.is_number())
-            require(std::isfinite(value.get<double>()) && std::abs(value.get<double>()) <= max_json_integer,
-                    "Invalid service number");
-        return true;
-    });
+    auto j = Json::parse(text.begin(), text.end(),
+                         [&](int depth, Json::parse_event_t event, Json& value) {
+                             require(depth < 16, "Service nesting limit");
+                             if (event == Json::parse_event_t::object_start)
+                                 keys.emplace_back();
+                             if (event == Json::parse_event_t::key)
+                                 require(keys.back().insert(value.get<std::string>()).second,
+                                         "Duplicate service key");
+                             if (event == Json::parse_event_t::object_end)
+                                 keys.pop_back();
+                             if (value.is_number())
+                                 require(std::isfinite(value.get<double>()) &&
+                                             std::abs(value.get<double>()) <= max_json_integer,
+                                         "Invalid service number");
+                             return true;
+                         });
     require(j.is_object(), "Service must be an object");
     return j;
 }
-Json serviceRequest(const std::string &session, const std::string &op, const Json &params) {
+Json serviceRequest(const std::string& session, const std::string& op, const Json& params) {
     return {{"msg_type", "ServiceRequest"},
             {"version", "1.0"},
             {"request_id", new_session_id()},
@@ -152,10 +162,10 @@ Json serviceRequest(const std::string &session, const std::string &op, const Jso
             {"target", "manipulator"},
             {"parameters", params}};
 }
-Json callService(zmq::context_t &ctx, const MotionConfig &cfg, const Json &request) {
+Json callService(zmq::context_t& ctx, const MotionConfig& cfg, const Json& request) {
     // Retrying never creates another operation identity. Each timeout uses a fresh REQ socket.
-    const auto deadline =
-        request.at("issued_mono_us").get<uint64_t>() + request.at("deadline_ms").get<uint64_t>() * 1000;
+    const auto deadline = request.at("issued_mono_us").get<uint64_t>() +
+                          request.at("deadline_ms").get<uint64_t>() * 1000;
     while (monotonic_us() < deadline) {
         zmq::socket_t socket(ctx, zmq::socket_type::req);
         configure(socket);
@@ -181,29 +191,39 @@ Json callService(zmq::context_t &ctx, const MotionConfig &cfg, const Json &reque
             throw std::runtime_error(reply.value("message", "Service failed"));
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
-    throw std::runtime_error(
-        "Service deadline expired; operation result is UNKNOWN, do not repeat with a new request_id");
+    throw std::runtime_error("Service deadline expired; operation result is UNKNOWN, do not repeat "
+                             "with a new request_id");
 }
 Json encodeServo(const ServoCommand& c, const std::string& session, const std::string& epoch) {
-    return {{"mode", "WHEEL_SERVO"}, {"execution", "LATEST_TARGET"},
-        {"control_epoch", epoch}, {"trajectory_id", c.id},
-        {"angle", c.goal.angle}, {"displacement", c.goal.displacement},
-        {"speed_ratio", c.goal.speed_ratio}, {"input_sample_mono_us", c.goal.input_sample},
-        {"stop", c.goal.stop},
-        {"origin", {{"publisher_id", "aviator_core"}, {"session_id", session},
-            {"sequence", c.sequence}, {"sample_mono_us", c.origin_sample},
-            {"clock_id", local_clock_id()}, {"topic", "local.task"}}}};
+    return {{"mode", "WHEEL_SERVO"},
+            {"execution", "LATEST_TARGET"},
+            {"control_epoch", epoch},
+            {"trajectory_id", c.id},
+            {"angle", c.goal.angle},
+            {"displacement", c.goal.displacement},
+            {"speed_ratio", c.goal.speed_ratio},
+            {"input_sample_mono_us", c.goal.input_sample},
+            {"stop", c.goal.stop},
+            {"origin",
+             {{"publisher_id", "aviator_core"},
+              {"session_id", session},
+              {"sequence", c.sequence},
+              {"sample_mono_us", c.origin_sample},
+              {"clock_id", local_clock_id()},
+              {"topic", "local.task"}}}};
 }
 ServoCommand decodeServo(const Message& m) {
     const auto& b = m.body;
-    require(b.at("mode") == "WHEEL_SERVO" && b.at("execution") == "LATEST_TARGET", "Invalid servo mode");
+    require(b.at("mode") == "WHEEL_SERVO" && b.at("execution") == "LATEST_TARGET",
+            "Invalid servo mode");
     auto integer = [](const Json& v) -> uint64_t {
         require(v.is_number_integer() && v.get<double>() > 0 && v.get<double>() <= max_json_integer,
                 "Invalid servo timestamp/identity");
         return v.get<uint64_t>();
     };
     ServoCommand c;
-    c.id = integer(b.at("trajectory_id")); c.sequence = m.header.sequence;
+    c.id = integer(b.at("trajectory_id"));
+    c.sequence = m.header.sequence;
     c.sample = m.header.sample_mono_us;
     c.origin_sample = integer(b.at("origin").at("sample_mono_us"));
     c.goal.input_sample = integer(b.at("input_sample_mono_us"));
@@ -212,13 +232,14 @@ ServoCommand decodeServo(const Message& m) {
     c.goal.speed_ratio = b.at("speed_ratio").get<double>();
     c.goal.stop = b.at("stop").get<bool>();
     require(c.goal.input_sample <= c.sample && std::isfinite(c.goal.angle) &&
-            std::abs(c.goal.angle) <= 0.8726646259971648 && std::isfinite(c.goal.displacement) &&
-            c.goal.displacement >= -0.150 && c.goal.displacement <= 0 &&
-            std::isfinite(c.goal.speed_ratio) && c.goal.speed_ratio > 0 && c.goal.speed_ratio <= 1,
+                std::abs(c.goal.angle) <= 0.8726646259971648 &&
+                std::isfinite(c.goal.displacement) && c.goal.displacement >= -0.150 &&
+                c.goal.displacement <= 0 && std::isfinite(c.goal.speed_ratio) &&
+                c.goal.speed_ratio > 0 && c.goal.speed_ratio <= 1,
             "Invalid servo goal");
     return c;
 }
-Json encodeWindow(const TrajectoryWindow &w, const std::string &session, const std::string &epoch) {
+Json encodeWindow(const TrajectoryWindow& w, const std::string& session, const std::string& epoch) {
     Json b = {{"mode", "JOINT_TRAJECTORY"},
               {"execution", "SYNCHRONIZED_TICKS"},
               {"control_epoch", epoch},
@@ -244,7 +265,8 @@ Json encodeWindow(const TrajectoryWindow &w, const std::string &session, const s
             std::array<double, 7> q{}, v{};
             for (int j = 0; j < 7; ++j) {
                 q[j] = w.frames[k].q[7 * side + j];
-                if (w.streaming) v[j] = w.frames[k].dq[7 * side + j];
+                if (w.streaming)
+                    v[j] = w.frames[k].dq[7 * side + j];
                 else if (k + 2 < w.count)
                     v[j] = (w.frames[k + 2].q[7 * side + j] - q[j]) * 500;
             }
@@ -254,7 +276,8 @@ Json encodeWindow(const TrajectoryWindow &w, const std::string &session, const s
         if (w.streaming) {
             for (size_t k = 0; k < w.count; ++k) {
                 std::array<double, 7> a{};
-                for (int j = 0; j < 7; ++j) a[j] = w.frames[k].ddq[7 * side + j];
+                for (int j = 0; j < 7; ++j)
+                    a[j] = w.frames[k].ddq[7 * side + j];
                 points[k]["joint_acceleration"] = a;
             }
         }
@@ -265,8 +288,9 @@ Json encodeWindow(const TrajectoryWindow &w, const std::string &session, const s
         b["wheel_reference"].push_back({w.frames[k].angle, w.frames[k].displacement});
     return b;
 }
-TrajectoryWindow decodeWindow(const Message &m, const Joints &lo, const Joints &hi, const Joints &speed) {
-    const auto &b = m.body;
+TrajectoryWindow decodeWindow(const Message& m, const Joints& lo, const Joints& hi,
+                              const Joints& speed) {
+    const auto& b = m.body;
     require(b.at("mode") == "JOINT_TRAJECTORY" && b.at("execution") == "SYNCHRONIZED_TICKS",
             "Unsupported trajectory mode");
     TrajectoryWindow w;
@@ -284,22 +308,25 @@ TrajectoryWindow decodeWindow(const Message &m, const Joints &lo, const Joints &
     // length. Its storage is bounded by the window point count below; applying
     // the finite trajectory's one-hour budget stops a healthy continuous Servo.
     // integer() still bounds every wire index to the exact uint53 range.
-    require(w.id > 0 && w.total >= 2 && (w.streaming || w.total <= 3600000) &&
-                w.first <= w.total && w.first % stride == 0 && w.total % stride == 0,
+    require(w.id > 0 && w.total >= 2 && (w.streaming || w.total <= 3600000) && w.first <= w.total &&
+                w.first % stride == 0 && w.total % stride == 0,
             "Trajectory range exceeds budget or tick grid");
     for (int side = 0; side < 2; ++side) {
-        const auto &points = b.at("arms").at(side ? "right" : "left").at("points");
-        require(points.is_array() && points.size() >= 2 && points.size() <= (w.streaming ? servo_window_points : 32),
+        const auto& points = b.at("arms").at(side ? "right" : "left").at("points");
+        require(points.is_array() && points.size() >= 2 &&
+                    points.size() <= (w.streaming ? servo_window_points : 32),
                 "Invalid trajectory point count");
         if (!side)
             w.count = stride * (points.size() - 1) + 1;
         else
             require(stride * (points.size() - 1) + 1 == w.count, "Dual-arm time grids differ");
         for (size_t k = 0; k < points.size(); ++k) {
-            require(integer(points[k].at("time_from_start_us")) == k * stride * 1000, "Unexpected wire time grid");
-            const auto &q = points[k].at("joint_position");
-            const auto &v = points[k].at("joint_velocity");
-            require(q.is_array() && v.is_array() && q.size() == 7 && v.size() == 7, "Expected seven joints");
+            require(integer(points[k].at("time_from_start_us")) == k * stride * 1000,
+                    "Unexpected wire time grid");
+            const auto& q = points[k].at("joint_position");
+            const auto& v = points[k].at("joint_velocity");
+            require(q.is_array() && v.is_array() && q.size() == 7 && v.size() == 7,
+                    "Expected seven joints");
             for (int j = 0; j < 7; ++j) {
                 require(q[j].is_number() && v[j].is_number(), "Non-numeric joint");
                 const int i = 7 * side + j;
@@ -309,43 +336,51 @@ TrajectoryWindow decodeWindow(const Message &m, const Joints &lo, const Joints &
                             (w.streaming || std::abs(v[j].get<double>()) <= speed[i] + 1e-7),
                         "Joint limit/velocity violation");
                 if (k && !w.streaming)
-                    require(std::abs(x - w.frames[stride * (k - 1)].q[i]) <= speed[i] * stride * .001 + 1e-8,
+                    require(std::abs(x - w.frames[stride * (k - 1)].q[i]) <=
+                                speed[i] * stride * .001 + 1e-8,
                             "Discontinuous segment");
                 w.frames[stride * k].q[i] = x;
                 if (w.streaming) {
-                    const auto &a = points[k].at("joint_acceleration");
-                    require(a.is_array() && a.size() == 7 && a[j].is_number(), "Expected joint acceleration");
+                    const auto& a = points[k].at("joint_acceleration");
+                    require(a.is_array() && a.size() == 7 && a[j].is_number(),
+                            "Expected joint acceleration");
                     w.frames[k].dq[i] = v[j].get<double>();
                     w.frames[k].ddq[i] = a[j].get<double>();
-                    require(std::isfinite(w.frames[k].dq[i]) && std::isfinite(w.frames[k].ddq[i]), "Nonfinite derivatives");
+                    require(std::isfinite(w.frames[k].dq[i]) && std::isfinite(w.frames[k].ddq[i]),
+                            "Nonfinite derivatives");
                 }
             }
         }
     }
     require(w.first + w.count <= w.total + 1, "Window extends past trajectory end");
     if (w.streaming && (w.first == 0 || (w.finished && w.first + w.count == w.total + 1))) {
-        const auto &f = w.first == 0 ? w.frames[0] : w.frames[w.count - 1];
+        const auto& f = w.first == 0 ? w.frames[0] : w.frames[w.count - 1];
         for (size_t j = 0; j < 14; ++j)
             require(std::abs(f.dq[j]) < 1e-8 && std::abs(f.ddq[j]) < 1e-8,
                     "Servo start/end must be at planned rest");
     }
-    const auto &wheel = b.at("wheel_reference");
-    require(wheel.is_array() && stride * (wheel.size() - 1) + 1 == w.count, "Missing wheel references");
+    const auto& wheel = b.at("wheel_reference");
+    require(wheel.is_array() && stride * (wheel.size() - 1) + 1 == w.count,
+            "Missing wheel references");
     for (size_t k = 0; k < wheel.size(); ++k) {
         require(wheel[k].is_array() && wheel[k].size() == 2, "Invalid wheel reference");
         w.frames[stride * k].angle = wheel[k][0].get<double>();
         w.frames[stride * k].displacement = wheel[k][1].get<double>();
-        require(std::isfinite(w.frames[stride * k].angle) && std::abs(w.frames[stride * k].angle) <= .8726646259971648 + 1e-8 &&
+        require(std::isfinite(w.frames[stride * k].angle) &&
+                    std::abs(w.frames[stride * k].angle) <= .8726646259971648 + 1e-8 &&
                     std::isfinite(w.frames[stride * k].displacement) &&
-                    w.frames[stride * k].displacement >= -.150 - 1e-8 && w.frames[stride * k].displacement <= 1e-8,
+                    w.frames[stride * k].displacement >= -.150 - 1e-8 &&
+                    w.frames[stride * k].displacement <= 1e-8,
                 "Wheel reference out of range");
     }
-    if (!w.streaming) for (size_t k = 1; k < w.count; k += 2) {
-        for (size_t j = 0; j < 14; ++j)
-            w.frames[k].q[j] = (w.frames[k - 1].q[j] + w.frames[k + 1].q[j]) * .5;
-        w.frames[k].angle = (w.frames[k - 1].angle + w.frames[k + 1].angle) * .5;
-        w.frames[k].displacement = (w.frames[k - 1].displacement + w.frames[k + 1].displacement) * .5;
-    }
+    if (!w.streaming)
+        for (size_t k = 1; k < w.count; k += 2) {
+            for (size_t j = 0; j < 14; ++j)
+                w.frames[k].q[j] = (w.frames[k - 1].q[j] + w.frames[k + 1].q[j]) * .5;
+            w.frames[k].angle = (w.frames[k - 1].angle + w.frames[k + 1].angle) * .5;
+            w.frames[k].displacement =
+                (w.frames[k - 1].displacement + w.frames[k + 1].displacement) * .5;
+        }
     return w;
 }
 } // namespace aviator

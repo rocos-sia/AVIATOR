@@ -1,4 +1,5 @@
 """SSH supervisor. Only signal the launcher, which owns ordered device shutdown."""
+
 import argparse
 import ctypes
 import fcntl
@@ -17,7 +18,7 @@ ALLOWED = {"--rs422", "--fake-hand", "--tts", "--logger"}
 
 # Exercise the same SDL surface path as the gateway, without joystick/device I/O.
 # Keep it in a subprocess: an Xlib fatal error must become a preflight failure.
-DISPLAY_PROBE = r'''
+DISPLAY_PROBE = r"""
 import ctypes as C
 s = C.CDLL("libSDL2-2.0.so.0")
 s.SDL_Init.argtypes = [C.c_uint]
@@ -45,18 +46,35 @@ finally:
     if window:
         s.SDL_DestroyWindow(window)
     s.SDL_Quit()
-'''
+"""
 
 
 def keyboard_environment():
-    return {**os.environ, "SDL_VIDEODRIVER": "x11", "SDL_FRAMEBUFFER_ACCELERATION": "0",
-            "SDL_VIDEO_X11_NET_WM_PING": "0"}
+    return {
+        **os.environ,
+        "SDL_VIDEODRIVER": "x11",
+        "SDL_FRAMEBUFFER_ACCELERATION": "0",
+        "SDL_VIDEO_X11_NET_WM_PING": "0",
+    }
 
 
 class NodeDiagnostics:
     """Read this launch's warnings without touching nodes or their log files."""
-    nodes = ("hand", "core", "manipulator", "gateway", "camera", "photoelectric", "tts", "logger", "bus")
-    levels = re.compile(r"\[(?:warning|warn|error|critical)\]|Traceback \(most recent call last\)", re.I)
+
+    nodes = (
+        "hand",
+        "core",
+        "manipulator",
+        "gateway",
+        "camera",
+        "photoelectric",
+        "tts",
+        "logger",
+        "bus",
+    )
+    levels = re.compile(
+        r"\[(?:warning|warn|error|critical)\]|Traceback \(most recent call last\)", re.I
+    )
 
     def __init__(self):
         self.directory = None
@@ -100,7 +118,9 @@ def check_keyboard(script):
     if "AVIATOR_REMOTE_KEYBOARD" not in script.read_text():
         raise RuntimeError("工控机启动脚本尚未支持本机键盘，请先更新启动脚本。")
     if not os.environ.get("DISPLAY"):
-        raise RuntimeError("SSH 未建立 X11 转发：检查工控机已安装 xauth 且 SSH 服务允许 X11Forwarding。未启动设备。")
+        raise RuntimeError(
+            "SSH 未建立 X11 转发：检查工控机已安装 xauth 且 SSH 服务允许 X11Forwarding。未启动设备。"
+        )
     try:
         x11 = ctypes.CDLL("libX11.so.6")
         x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
@@ -113,13 +133,19 @@ def check_keyboard(script):
     except OSError as exc:
         raise RuntimeError("工控机缺少 X11 显示库。未启动设备。") from exc
     try:
-        result = subprocess.run([sys.executable, "-c", DISPLAY_PROBE],
-                                env=keyboard_environment(), capture_output=True, text=True, timeout=10)
+        result = subprocess.run(
+            [sys.executable, "-c", DISPLAY_PROBE],
+            env=keyboard_environment(),
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise RuntimeError("远程键盘窗口绘图检查失败或超时，未启动设备。") from exc
     if result.returncode:
-        raise RuntimeError("远程键盘窗口绘图检查失败，未启动设备：\n" +
-                           (result.stderr or result.stdout)[-3000:])
+        raise RuntimeError(
+            "远程键盘窗口绘图检查失败，未启动设备：\n" + (result.stderr or result.stdout)[-3000:]
+        )
 
 
 def identity(pid):
@@ -133,8 +159,11 @@ def identity(pid):
 
 
 def alive(state, key):
-    return bool(state.get(key) and state.get(key + "_identity") and
-                identity(state[key]) == state[key + "_identity"])
+    return bool(
+        state.get(key)
+        and state.get(key + "_identity")
+        and identity(state[key]) == state[key + "_identity"]
+    )
 
 
 def save(path, state):
@@ -153,8 +182,12 @@ def main():
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9a-f]{32}", args.run_id):
         parser.error("invalid run id")
-    if (not isinstance(args.flags, list) or not all(isinstance(f, str) for f in args.flags)
-            or not Path(args.prefix).is_absolute() or set(args.flags) - ALLOWED):
+    if (
+        not isinstance(args.flags, list)
+        or not all(isinstance(f, str) for f in args.flags)
+        or not Path(args.prefix).is_absolute()
+        or set(args.flags) - ALLOWED
+    ):
         parser.error("invalid prefix or flags")
     if args.keyboard and "--rs422" in args.flags:
         parser.error("本机键盘控制与 RS422 不能同时启用")
@@ -189,8 +222,9 @@ def main():
     directory.mkdir(parents=True, exist_ok=False)
     lock = (directory.parent / "supervisor.lock").open("a")
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    log_root = Path(os.environ.get("AVIATOR_LOG_ROOT") or
-                    Path(args.prefix) / "share/aviator/logs").expanduser()
+    log_root = Path(
+        os.environ.get("AVIATOR_LOG_ROOT") or Path(args.prefix) / "share/aviator/logs"
+    ).expanduser()
     if not log_root.is_absolute():
         raise ValueError("AVIATOR_LOG_ROOT 必须为绝对目录")
     log_directory = log_root.resolve() / "remote" / args.run_id
@@ -204,9 +238,14 @@ def main():
     signal.signal(signal.SIGINT, lambda *_: stopping.set())
     heartbeat = [time.monotonic()]
     connected = [True]
-    state = {"phase": "starting", "run_id": args.run_id, "recording": str(recording),
-             "agent_pid": os.getpid(), "agent_pid_identity": identity(os.getpid()),
-             "log": str(log_directory / "launcher.log")}
+    state = {
+        "phase": "starting",
+        "run_id": args.run_id,
+        "recording": str(recording),
+        "agent_pid": os.getpid(),
+        "agent_pid_identity": identity(os.getpid()),
+        "log": str(log_directory / "launcher.log"),
+    }
     save(statefile, state)
 
     def emit(event, **values):
@@ -231,19 +270,30 @@ def main():
             stopping.set()
 
     threading.Thread(target=commands, daemon=True).start()
-    env = {**os.environ, "AVIATOR_REMOTE_UI": "1", "PYTHONUNBUFFERED": "1",
-           "AVIATOR_REMOTE_KEYBOARD": "1" if args.keyboard else "0"}
+    env = {
+        **os.environ,
+        "AVIATOR_REMOTE_UI": "1",
+        "PYTHONUNBUFFERED": "1",
+        "AVIATOR_REMOTE_KEYBOARD": "1" if args.keyboard else "0",
+    }
     if args.keyboard:
-        env.update({key: value for key, value in keyboard_environment().items() if key.startswith("SDL_")})
+        env.update(
+            {key: value for key, value in keyboard_environment().items() if key.startswith("SDL_")}
+        )
     if "--logger" in args.flags:
         env["AVIATOR_RECORDING_DIR"] = str(recording)
     child = None
     try:
         if stopping.is_set():
             raise RuntimeError("连接在启动前已关闭，未启动设备。")
-        child = subprocess.Popen(["bash", str(script), *args.flags], env=env,
-                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                 stdin=subprocess.DEVNULL, start_new_session=True)
+        child = subprocess.Popen(
+            ["bash", str(script), *args.flags],
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL,
+            start_new_session=True,
+        )
         state.update(child_pid=child.pid, child_pid_identity=identity(child.pid))
         save(statefile, state)
         emit("starting", **state)
@@ -259,6 +309,7 @@ def main():
         ended = False
         diagnostics = NodeDiagnostics()
         with (log_directory / "launcher.log").open("a", buffering=1) as log:
+
             def relay_diagnostics():
                 for message in diagnostics.read():
                     log.write(message)

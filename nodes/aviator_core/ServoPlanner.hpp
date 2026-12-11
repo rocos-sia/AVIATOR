@@ -1,8 +1,8 @@
 #pragma once
 #include "aviator/Kinematics.hpp"
 #include <functional>
-#include <ruckig/ruckig.hpp>
 #include <limits>
+#include <ruckig/ruckig.hpp>
 
 namespace aviator {
 

@@ -4,6 +4,7 @@
 No network access or implicit model downloads. --check requires only PyYAML and
 the standard library; inference dependencies are imported only for generation.
 """
+
 import argparse
 import array
 import hashlib
@@ -39,10 +40,14 @@ def check_pack(config, directory):
         if entry["text"] != cue["text"] or digest(path) != entry["sha256"]:
             raise ValueError(f"stale/corrupt audio: {key}")
         with wave.open(str(path), "rb") as audio:
-            if (audio.getsampwidth() != 2 or audio.getnchannels() not in (1, 2)
-                    or not 8000 <= audio.getframerate() <= 48000
-                    or not 0 < audio.getnframes() <= 30 * audio.getframerate()
-                    or len(audio.readframes(audio.getnframes())) != audio.getnframes() * audio.getnchannels() * 2):
+            if (
+                audio.getsampwidth() != 2
+                or audio.getnchannels() not in (1, 2)
+                or not 8000 <= audio.getframerate() <= 48000
+                or not 0 < audio.getnframes() <= 30 * audio.getframerate()
+                or len(audio.readframes(audio.getnframes()))
+                != audio.getnframes() * audio.getnchannels() * 2
+            ):
                 raise ValueError(f"invalid PCM16 WAV: {key}")
     return manifest
 
@@ -65,8 +70,15 @@ def write_wave(path, samples, sample_rate):
 def build_pack(config, directory, provenance, synthesize):
     """Immutable audio filenames plus an atomically replaced manifest."""
     directory.mkdir(parents=True, exist_ok=True)
-    fingerprint = hashlib.sha256(json.dumps(provenance, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
-    manifest = {"schema_version": 1, "provenance": provenance, "fingerprint": fingerprint, "cues": {}}
+    fingerprint = hashlib.sha256(
+        json.dumps(provenance, sort_keys=True, ensure_ascii=False).encode()
+    ).hexdigest()
+    manifest = {
+        "schema_version": 1,
+        "provenance": provenance,
+        "fingerprint": fingerprint,
+        "cues": {},
+    }
     with tempfile.TemporaryDirectory(prefix=".tts-", dir=directory) as temporary:
         staging = Path(temporary)
         generated = {}
@@ -81,11 +93,18 @@ def build_pack(config, directory, provenance, synthesize):
                 audio_hash = digest(target)
                 # Neural synthesis can be stochastic. Include the resulting bytes
                 # so publishing a new pack never overwrites an old manifest's WAV.
-                name = hashlib.sha256((fingerprint + "\0" + text + "\0" + audio_hash).encode()).hexdigest() + ".wav"
+                name = (
+                    hashlib.sha256(
+                        (fingerprint + "\0" + text + "\0" + audio_hash).encode()
+                    ).hexdigest()
+                    + ".wav"
+                )
                 target.replace(staging / name)
                 generated[text] = {"text": text, "file": name, "sha256": audio_hash}
             manifest["cues"][key] = generated[text]
-        (staging / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        (staging / "manifest.json").write_text(
+            json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
         check_pack(config, staging)
         for audio in staging.glob("*.wav"):
             audio.replace(directory / audio.name)
@@ -95,10 +114,20 @@ def build_pack(config, directory, provenance, synthesize):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, default=Path(__file__).resolve().parents[2] / "config/tts.yaml")
+    parser.add_argument(
+        "--config", type=Path, default=Path(__file__).resolve().parents[2] / "config/tts.yaml"
+    )
     parser.add_argument("--output", type=Path, help="override audio_dir from config")
-    parser.add_argument("--check", action="store_true", help="check text, WAV format and SHA256 without loading models")
-    parser.add_argument("--model-dir", type=Path, help="local Matcha directory (tokens.txt, lexicon.txt, model-steps-3.onnx)")
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="check text, WAV format and SHA256 without loading models",
+    )
+    parser.add_argument(
+        "--model-dir",
+        type=Path,
+        help="local Matcha directory (tokens.txt, lexicon.txt, model-steps-3.onnx)",
+    )
     parser.add_argument("--vocoder", type=Path, help="local compatible Vocos ONNX file")
     parser.add_argument("--model-source", help="model origin and license note, stored in manifest")
     parser.add_argument("--threads", type=int, choices=(1, 2, 3, 4), default=2)
@@ -115,28 +144,51 @@ def main():
     if not math.isfinite(args.speed) or not 0.5 <= args.speed <= 2:
         parser.error("--speed must be within 0.5..2")
     model = args.model_dir.resolve()
-    for path in (model / "model-steps-3.onnx", model / "tokens.txt", model / "lexicon.txt", args.vocoder):
+    for path in (
+        model / "model-steps-3.onnx",
+        model / "tokens.txt",
+        model / "lexicon.txt",
+        args.vocoder,
+    ):
         if not path.is_file():
             parser.error(f"missing local model file: {path}")
     # Fingerprint includes text normalization/dictionaries as well as weights.
-    files = {p.relative_to(model).as_posix(): digest(p) for p in sorted(model.rglob("*")) if p.is_file()}
+    files = {
+        p.relative_to(model).as_posix(): digest(p) for p in sorted(model.rglob("*")) if p.is_file()
+    }
     import sherpa_onnx
+
     matcha = sherpa_onnx.OfflineTtsMatchaModelConfig(
-        acoustic_model=str(model / "model-steps-3.onnx"), vocoder=str(args.vocoder.resolve()),
-        lexicon=str(model / "lexicon.txt"), tokens=str(model / "tokens.txt"),
+        acoustic_model=str(model / "model-steps-3.onnx"),
+        vocoder=str(args.vocoder.resolve()),
+        lexicon=str(model / "lexicon.txt"),
+        tokens=str(model / "tokens.txt"),
         dict_dir=str(model / "dict") if (model / "dict").is_dir() else "",
-        data_dir=str(model / "espeak-ng-data") if (model / "espeak-ng-data").is_dir() else "")
+        data_dir=str(model / "espeak-ng-data") if (model / "espeak-ng-data").is_dir() else "",
+    )
     rules = ",".join(str(p) for p in sorted(model.glob("*.fst")))
     tts_config = sherpa_onnx.OfflineTtsConfig(
-        model=sherpa_onnx.OfflineTtsModelConfig(matcha=matcha, num_threads=args.threads, provider="cpu"),
-        rule_fsts=rules, max_num_sentences=1)
+        model=sherpa_onnx.OfflineTtsModelConfig(
+            matcha=matcha, num_threads=args.threads, provider="cpu"
+        ),
+        rule_fsts=rules,
+        max_num_sentences=1,
+    )
     if not tts_config.validate():
         raise ValueError("invalid local sherpa-onnx model configuration")
     engine = sherpa_onnx.OfflineTts(tts_config)
-    provenance = {"engine": "sherpa-onnx", "engine_version": importlib.metadata.version("sherpa-onnx"),
-                  "model_source": args.model_source, "model_files": files,
-                  "vocoder_sha256": digest(args.vocoder), "speed": args.speed, "speaker": 0,
-                  "threads": args.threads, "format": "mono PCM16", "generator_version": 1}
+    provenance = {
+        "engine": "sherpa-onnx",
+        "engine_version": importlib.metadata.version("sherpa-onnx"),
+        "model_source": args.model_source,
+        "model_files": files,
+        "vocoder_sha256": digest(args.vocoder),
+        "speed": args.speed,
+        "speaker": 0,
+        "threads": args.threads,
+        "format": "mono PCM16",
+        "generator_version": 1,
+    }
 
     def synthesize(text):
         print(text, flush=True)

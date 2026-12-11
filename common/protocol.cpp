@@ -11,19 +11,20 @@ namespace aviator {
 namespace {
 using Json = nlohmann::json;
 constexpr std::array<std::string_view, 12> names{
-    "flight.command", "flight.state", "arm.command", "arm.state",
-    "hand.command", "hand.state", "camera.command", "camera.detection",
-    "system.state", "system.diagnostic", "system.event", "photoelectric.state"};
+    "flight.command", "flight.state",      "arm.command",    "arm.state",
+    "hand.command",   "hand.state",        "camera.command", "camera.detection",
+    "system.state",   "system.diagnostic", "system.event",   "photoelectric.state"};
 constexpr std::array<std::string_view, 12> types{
-    "FlightCommand", "FlightState", "ArmCommand", "ArmState",
-    "HandCommand", "HandState", "CameraCommand", "CameraDetection",
-    "SystemState", "SystemDiagnostic", "SystemEvent", "PhotoelectricState"};
-constexpr std::array<const char*, 9> header_keys{
-    "msg_type", "version", "sequence", "timestamp", "sample_mono_us",
-    "clock_id", "publisher_id", "session_id", "valid"};
+    "FlightCommand", "FlightState",      "ArmCommand",    "ArmState",
+    "HandCommand",   "HandState",        "CameraCommand", "CameraDetection",
+    "SystemState",   "SystemDiagnostic", "SystemEvent",   "PhotoelectricState"};
+constexpr std::array<const char*, 9> header_keys{"msg_type",     "version",        "sequence",
+                                                 "timestamp",    "sample_mono_us", "clock_id",
+                                                 "publisher_id", "session_id",     "valid"};
 
 void require(bool condition, const char* reason) {
-    if (!condition) throw std::runtime_error(reason);
+    if (!condition)
+        throw std::runtime_error(reason);
 }
 
 // Most wire objects have only a handful of fields. Reuse their key storage,
@@ -37,13 +38,17 @@ struct ObjectKeys {
     bool insert(const std::string& key) {
         if (count < small_limit) {
             for (std::size_t i = 0; i < count; ++i)
-                if (small[i] == key) return false;
-            if (count == small.size()) small.emplace_back(key);
-            else small[count] = key;
+                if (small[i] == key)
+                    return false;
+            if (count == small.size())
+                small.emplace_back(key);
+            else
+                small[count] = key;
             ++count;
             return true;
         }
-        if (wide.empty()) wide.insert(small.begin(), small.end());
+        if (wide.empty())
+            wide.insert(small.begin(), small.end());
         return wide.insert(key).second;
     }
     void reset() {
@@ -51,15 +56,18 @@ struct ObjectKeys {
         // Only small strings survive a packet. Neither oversized keys nor hash
         // tables from unusually wide objects can permanently inflate a thread.
         for (auto& key : small)
-            if (key.capacity() > retained_key_bytes) std::string{}.swap(key);
-        if (!wide.empty()) std::unordered_set<std::string>{}.swap(wide);
+            if (key.capacity() > retained_key_bytes)
+                std::string{}.swap(key);
+        if (!wide.empty())
+            std::unordered_set<std::string>{}.swap(wide);
     }
 };
 struct ParseWorkspace {
     std::array<ObjectKeys, 16> objects;
     std::size_t level = 0;
     void reset() {
-        for (auto& object : objects) object.reset();
+        for (auto& object : objects)
+            object.reset();
         level = 0;
     }
 };
@@ -68,8 +76,8 @@ std::string identifier(const Json& value, const char* key) {
     const auto& field = value.at(key);
     require(field.is_string(), "identifier must be a string");
     auto result = field.get<std::string>();
-    require(!result.empty() && result.size() <= 128 &&
-            result.find('\0') == std::string::npos, "invalid identifier");
+    require(!result.empty() && result.size() <= 128 && result.find('\0') == std::string::npos,
+            "invalid identifier");
     return result;
 }
 
@@ -91,8 +99,7 @@ std::uint64_t integer(const Json& value, const char* key, bool nonzero = false) 
     if (!field.is_number_unsigned())
         require(field.get<std::int64_t>() >= 0, "negative integer");
     const auto result = field.get<std::uint64_t>();
-    require(result <= max_json_integer && (!nonzero || result > 0),
-            "integer outside uint53 range");
+    require(result <= max_json_integer && (!nonzero || result > 0), "integer outside uint53 range");
     return result;
 }
 
@@ -112,11 +119,13 @@ void check_value(const Json& value, unsigned depth = 1) {
     else if (value.is_number_integer()) {
         const auto number = value.get<std::int64_t>();
         require(number >= -static_cast<std::int64_t>(max_json_integer) &&
-                number <= static_cast<std::int64_t>(max_json_integer), "integer exceeds exact range");
+                    number <= static_cast<std::int64_t>(max_json_integer),
+                "integer exceeds exact range");
     } else if (value.is_number_float())
         require(std::isfinite(value.get<double>()), "non-finite number");
     if (value.is_structured())
-        for (const auto& child : value) check_value(child, depth + 1);
+        for (const auto& child : value)
+            check_value(child, depth + 1);
 }
 
 Header read_header(const Json& json) {
@@ -144,14 +153,16 @@ void check_commands(const Message& message) {
             const auto& axis = control.at(key);
             require(axis.is_number(), "control axis must be numeric");
             const double number = axis.get<double>();
-            require(std::string(key) == "roll_deg" ? wheel::validRoll(number) : wheel::validPitch(number),
+            require(std::string(key) == "roll_deg" ? wheel::validRoll(number)
+                                                   : wheel::validPitch(number),
                     "control axis out of physical range");
         }
         if (body.contains("input_state")) {
             std::uint64_t checked;
             bool connected;
             std::string error;
-            require(read_position_hold(message, checked, connected, error), "invalid joystick input_state");
+            require(read_position_hold(message, checked, connected, error),
+                    "invalid joystick input_state");
         }
     }
     if (message.topic == Topic::arm_command || message.topic == Topic::hand_command) {
@@ -166,8 +177,8 @@ void check_commands(const Message& message) {
 
 std::string_view topic_name(Topic topic) { return names.at(static_cast<std::size_t>(topic)); }
 
-bool read_position_hold(const Message& message, std::uint64_t& checked_us,
-                        bool& connected, std::string& error) {
+bool read_position_hold(const Message& message, std::uint64_t& checked_us, bool& connected,
+                        std::string& error) {
     try {
         require(message.topic == Topic::flight_command && message.body.at("source") == "JOYSTICK",
                 "position hold requires JOYSTICK flight.command");
@@ -178,17 +189,22 @@ bool read_position_hold(const Message& message, std::uint64_t& checked_us,
         const bool available = state.at("device_connected").get<bool>();
         if (message.header.valid)
             require(available && message.header.sample_mono_us > 0 &&
-                    checked >= message.header.sample_mono_us, "invalid position-hold timestamps or device state");
+                        checked >= message.header.sample_mono_us,
+                    "invalid position-hold timestamps or device state");
         checked_us = checked;
         connected = available;
         error.clear();
         return true;
-    } catch (const std::exception& e) { error = e.what(); return false; }
+    } catch (const std::exception& e) {
+        error = e.what();
+        return false;
+    }
 }
 std::string_view message_type(Topic topic) { return types.at(static_cast<std::size_t>(topic)); }
 std::optional<Topic> find_topic(std::string_view name) {
     for (std::size_t i = 0; i < names.size(); ++i)
-        if (names[i] == name) return static_cast<Topic>(i);
+        if (names[i] == name)
+            return static_cast<Topic>(i);
     return std::nullopt;
 }
 
@@ -202,15 +218,18 @@ bool read_origin(const Json& body, Origin& output, std::string& error) {
         origin.sample_mono_us = integer(value, "sample_mono_us");
         origin.clock_id = identifier(value, "clock_id");
         if (value.contains("topic"))
-            require((value.at("topic") == "flight.command" || value.at("topic") == "local.task"), "unsupported origin topic");
+            require((value.at("topic") == "flight.command" || value.at("topic") == "local.task"),
+                    "unsupported origin topic");
         output = std::move(origin);
         error.clear();
         return true;
-    } catch (const std::exception& e) { error = e.what(); return false; }
+    } catch (const std::exception& e) {
+        error = e.what();
+        return false;
+    }
 }
 
-bool decode(std::string_view topic, std::string_view payload,
-            Message& output, std::string& error) {
+bool decode(std::string_view topic, std::string_view payload, Message& output, std::string& error) {
     try {
         const auto type = find_topic(topic);
         require(type.has_value(), "unknown topic");
@@ -226,11 +245,13 @@ bool decode(std::string_view topic, std::string_view payload,
         } reset{keys};
         auto callback = [&](int depth, Json::parse_event_t event, Json& parsed) {
             require(depth < 16, "JSON nesting exceeds 16");
-            if (event == Json::parse_event_t::object_start) ++keys.level;
+            if (event == Json::parse_event_t::object_start)
+                ++keys.level;
             if (event == Json::parse_event_t::key)
                 require(keys.objects[keys.level - 1].insert(parsed.get_ref<const std::string&>()),
                         "duplicate JSON key");
-            if (event == Json::parse_event_t::object_end) keys.objects[--keys.level].reset();
+            if (event == Json::parse_event_t::object_end)
+                keys.objects[--keys.level].reset();
             return true;
         };
         auto json = Json::parse(payload.begin(), payload.end(), callback);
@@ -240,13 +261,17 @@ bool decode(std::string_view topic, std::string_view payload,
         message.topic = *type;
         require(json.at("msg_type") == message_type(*type), "topic/msg_type mismatch");
         message.header = read_header(json);
-        for (const auto* key : header_keys) json.erase(key);
+        for (const auto* key : header_keys)
+            json.erase(key);
         message.body = std::move(json);
         check_commands(message);
         output = std::move(message);
         error.clear();
         return true;
-    } catch (const std::exception& e) { error = e.what(); return false; }
+    } catch (const std::exception& e) {
+        error = e.what();
+        return false;
+    }
 }
 
 namespace {
@@ -278,7 +303,10 @@ bool encode_body(const Message& message, Json& json, std::string& payload, std::
         payload = std::move(encoded);
         error.clear();
         return true;
-    } catch (const std::exception& e) { error = e.what(); return false; }
+    } catch (const std::exception& e) {
+        error = e.what();
+        return false;
+    }
 }
 } // namespace
 
@@ -286,7 +314,10 @@ bool encode(const Message& message, std::string& payload, std::string& error) {
     try {
         auto json = message.body;
         return encode_body(message, json, payload, error);
-    } catch (const std::exception& e) { error = e.what(); return false; }
+    } catch (const std::exception& e) {
+        error = e.what();
+        return false;
+    }
 }
 
 bool encode(Message&& message, std::string& payload, std::string& error) {

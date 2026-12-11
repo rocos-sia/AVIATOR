@@ -1,29 +1,29 @@
 #include "aviator/Aviator.hpp"
-#include "aviator/Kinematics.hpp"
-#include "aviator/CollisionChecker.hpp"
-#include "aviator/backend.hpp"
-#include <yaml-cpp/yaml.h>
-#include "aviator/Pose.hpp"
 #include "CommandContinuity.hpp"
-#include <ruckig/ruckig.hpp>
-#include <condition_variable>
-#include <atomic>
+#include "aviator/CollisionChecker.hpp"
+#include "aviator/Kinematics.hpp"
+#include "aviator/Pose.hpp"
+#include "aviator/backend.hpp"
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <filesystem>
 #include <mutex>
+#include <ruckig/ruckig.hpp>
 #include <thread>
 #include <vector>
+#include <yaml-cpp/yaml.h>
 
 namespace aviator {
 
 using Joints = std::array<double, 14>;
 
 namespace {
-[[noreturn]] void fail(const std::string &message) { throw std::runtime_error(message); }
+[[noreturn]] void fail(const std::string& message) { throw std::runtime_error(message); }
 
-void require(bool ok, const std::string &message) {
+void require(bool ok, const std::string& message) {
     if (!ok)
         fail(message);
 }
@@ -37,13 +37,15 @@ struct ServoTimeout : std::runtime_error {
     ServoTimeout() : std::runtime_error("Servo command timeout; holding position") {}
 };
 
-pinocchio::SE3 parseFrame(const YAML::Node &node) {
+pinocchio::SE3 parseFrame(const YAML::Node& node) {
     const auto p = node["position"].as<std::vector<double>>();
     const auto q = node["quaternion"].as<std::vector<double>>();
     require(p.size() == 3 && q.size() == 4, "Invalid frame dimensions");
-    for (double value : p) require(std::isfinite(value), "Nonfinite frame position");
+    for (double value : p)
+        require(std::isfinite(value), "Nonfinite frame position");
     double norm = 0;
-    for (double val : q) norm += val * val;
+    for (double val : q)
+        norm += val * val;
     require(std::abs(norm - 1) < 1e-6, "Quaternion must be normalized (wxyz)");
     return {Eigen::Quaterniond(q[0], q[1], q[2], q[3]).normalized(),
             Eigen::Vector3d(p[0], p[1], p[2])};
@@ -55,20 +57,21 @@ pinocchio::SE3 parseFrame(const YAML::Node &node) {
 class Aviator::Impl {
   public:
     Impl(std::unique_ptr<DataLink> datalink, std::unique_ptr<Kinematics> kinematics,
-         std::unique_ptr<CollisionChecker> collision_checker, const std::string &config_file)
+         std::unique_ptr<CollisionChecker> collision_checker, const std::string& config_file)
         : datalink_(std::move(datalink)), kinematics_(std::move(kinematics)),
           collision_checker_(std::move(collision_checker)), config_file_(config_file) {}
 
     // 后端由配置选择时使用这个构造：Init() 里再调工厂。
     // sim 句柄仅在 backend: mujoco 时被用到。
-    Impl(BackendContext context, const std::string &config_file)
+    Impl(BackendContext context, const std::string& config_file)
         : backend_context_(context), config_file_(config_file) {}
 
     ~Impl() {
         cancel_ = true;
         shutdown_ = true;
         servo_cv_.notify_all();
-        if (servo_thread_.joinable()) servo_thread_.join();
+        if (servo_thread_.joinable())
+            servo_thread_.join();
     }
 
     void Init() {
@@ -131,21 +134,22 @@ class Aviator::Impl {
 
         require(std::isfinite(planning_period_) && planning_period_ > 0 && planning_period_ <= 0.05,
                 "planning_period must be in (0, 0.05]");
-        require(std::isfinite(home_speed_) && home_speed_ > 0 &&
-                std::isfinite(approach_speed_) && approach_speed_ > 0 &&
-                std::isfinite(joint_acceleration_) && joint_acceleration_ > 0 &&
-                std::isfinite(joint_jerk_) && joint_jerk_ > 0 &&
-                std::isfinite(final_approach_duration_) && final_approach_duration_ >= 1 &&
-                std::isfinite(joint_speed_) && joint_speed_ > 0 &&
-                std::isfinite(stop_acceleration_) && stop_acceleration_ > 0 &&
-                std::isfinite(settle_duration_) && settle_duration_ >= 0,
+        require(std::isfinite(home_speed_) && home_speed_ > 0 && std::isfinite(approach_speed_) &&
+                    approach_speed_ > 0 && std::isfinite(joint_acceleration_) &&
+                    joint_acceleration_ > 0 && std::isfinite(joint_jerk_) && joint_jerk_ > 0 &&
+                    std::isfinite(final_approach_duration_) && final_approach_duration_ >= 1 &&
+                    std::isfinite(joint_speed_) && joint_speed_ > 0 &&
+                    std::isfinite(stop_acceleration_) && stop_acceleration_ > 0 &&
+                    std::isfinite(settle_duration_) && settle_duration_ >= 0,
                 "Invalid duration, joint speed, acceleration or jerk");
         require(std::isfinite(joint2_margin_) && joint2_margin_ >= 0 &&
-                joint2_min_ + joint2_margin_ < joint2_max_ - joint2_margin_, "Invalid J2 limits/margin");
+                    joint2_min_ + joint2_margin_ < joint2_max_ - joint2_margin_,
+                "Invalid J2 limits/margin");
         require(std::isfinite(wheel_angular_speed_) && wheel_angular_speed_ > 0 &&
-                std::isfinite(wheel_linear_speed_) && wheel_linear_speed_ > 0 &&
-                std::isfinite(servo_period_) && servo_period_ >= 0.01 && servo_period_ <= 0.05 &&
-                std::isfinite(servo_timeout_) && servo_timeout_ >= 2 * servo_period_,
+                    std::isfinite(wheel_linear_speed_) && wheel_linear_speed_ > 0 &&
+                    std::isfinite(servo_period_) && servo_period_ >= 0.01 &&
+                    servo_period_ <= 0.05 && std::isfinite(servo_timeout_) &&
+                    servo_timeout_ >= 2 * servo_period_,
                 "Invalid wheel speed or servo period/timeout");
         checkElbows(home_);
         checkElbows(approach_seed_);
@@ -201,7 +205,8 @@ class Aviator::Impl {
     void Enable() {
         std::unique_lock<std::mutex> lock(mutex_, std::try_to_lock);
         require(lock.owns_lock() && !servo_active_, "Another control operation is running");
-        require(GetState() == "INITIALIZED" || GetState() == "DISABLED", "Invalid state for enable");
+        require(GetState() == "INITIALIZED" || GetState() == "DISABLED",
+                "Invalid state for enable");
 
         cancel_ = false;
         backend_stop_requested_ = false;
@@ -212,8 +217,14 @@ class Aviator::Impl {
             datalink_->enable(Side::Right);
         } catch (...) {
             auto error = std::current_exception();
-            try { datalink_->disable(Side::Right); } catch (...) {}
-            try { datalink_->disable(Side::Left); } catch (...) {}
+            try {
+                datalink_->disable(Side::Right);
+            } catch (...) {
+            }
+            try {
+                datalink_->disable(Side::Left);
+            } catch (...) {
+            }
             std::rethrow_exception(error);
         }
 
@@ -250,7 +261,7 @@ class Aviator::Impl {
         cancel_ = false;
         setState("APPROACHING");
 
-        const char *phase = "home trajectory";
+        const char* phase = "home trajectory";
         try {
             // 第一阶段：当前位置 → home，指令轨迹完成、双臂停稳后继续，不要求实际角度到位。
             moveJoints(home_, home_speed_);
@@ -269,27 +280,31 @@ class Aviator::Impl {
                 bool settled = true;
                 for (int i = 0; i < 14; ++i) {
                     require(std::isfinite(actual[i]), "Nonfinite joint feedback while homing");
-                    const double velocity = datalink_->getJointVelocity(static_cast<Side>(i / 7), i % 7);
+                    const double velocity =
+                        datalink_->getJointVelocity(static_cast<Side>(i / 7), i % 7);
                     require(std::isfinite(velocity), "Nonfinite joint velocity while homing");
                     settled = settled && std::abs(velocity) < 0.02;
                 }
                 const double now = datalink_->time();
-                if (!settled) stable_since = -1;
-                else if (stable_since < 0) stable_since = now;
+                if (!settled)
+                    stable_since = -1;
+                else if (stable_since < 0)
+                    stable_since = now;
                 if (stable_since >= 0 && now - stable_since >= 0.15) {
                     stopped = true;
                     break;
                 }
             }
-            requireBackend(stopped, "Home settling timeout (joint speed must stay below 0.02 rad/s)");
+            requireBackend(stopped,
+                           "Home settling timeout (joint speed must stay below 0.02 rad/s)");
 
             // 第二阶段：确认 home 指令完成且双臂停稳，从上一段指令末点规划到预接近位置。
             phase = "pre-approach";
             auto wheel0 = grasp();
             Joints seed = approach_seed_;
             auto goal = solve({target(0, wheel0.angle, wheel0.displacement, approach_distance_),
-                              target(1, wheel0.angle, wheel0.displacement, approach_distance_)},
-                             seed);
+                               target(1, wheel0.angle, wheel0.displacement, approach_distance_)},
+                              seed);
 
             moveJoints(goal, approach_speed_);
 
@@ -332,7 +347,7 @@ class Aviator::Impl {
             wheel_displacement_ = w.displacement;
 
             setState("APPROACHED");
-        } catch (const std::exception &e) {
+        } catch (const std::exception& e) {
             const std::string error = std::string("ApproachHandles [") + phase + "]: " + e.what();
             setMotionError(error);
             stopSafely();
@@ -379,8 +394,9 @@ class Aviator::Impl {
         try {
             const double a0 = wheel_angle_, d0 = wheel_displacement_;
             // Sample by geometry at full speed; reducing v must not multiply memory/IK work.
-            const double nominal = std::max({0.5, 1.875 * std::abs(angle - a0) / wheel_angular_speed_,
-                1.875 * std::abs(displacement - d0) / wheel_linear_speed_});
+            const double nominal =
+                std::max({0.5, 1.875 * std::abs(angle - a0) / wheel_angular_speed_,
+                          1.875 * std::abs(displacement - d0) / wheel_linear_speed_});
             const size_t steps = static_cast<size_t>(std::ceil(nominal / planning_period_));
             Path path{{planningStart(), a0, d0}};
             for (size_t k = 1; k <= steps; ++k) {
@@ -397,7 +413,7 @@ class Aviator::Impl {
             execute(path, duration, true);
             dwell(settle_duration_);
             setState("LOCKED");
-        } catch (const std::exception &error) {
+        } catch (const std::exception& error) {
             setMotionError(error.what());
             stopSafely();
             setState("FAULT");
@@ -452,14 +468,12 @@ class Aviator::Impl {
         datalink_->setRealTime(enabled);
     }
 
-    std::mutex *PhysicsMutex() {
+    std::mutex* PhysicsMutex() {
         require(datalink_ != nullptr, "Call Init first");
         return datalink_->physicsMutex();
     }
 
-    void Stop() noexcept {
-        cancel_ = true;
-    }
+    void Stop() noexcept { cancel_ = true; }
 
     Status GetStatus() {
         auto gs = grasp();
@@ -483,8 +497,14 @@ class Aviator::Impl {
         return status;
     }
 
-    std::string GetState() const { std::lock_guard<std::mutex> lock(status_mutex_); return state_; }
-    void setState(const std::string &value) { std::lock_guard<std::mutex> lock(status_mutex_); state_ = value; }
+    std::string GetState() const {
+        std::lock_guard<std::mutex> lock(status_mutex_);
+        return state_;
+    }
+    void setState(const std::string& value) {
+        std::lock_guard<std::mutex> lock(status_mutex_);
+        state_ = value;
+    }
 
   private:
     struct Sample {
@@ -499,27 +519,29 @@ class Aviator::Impl {
 
     static void validateWheelInput(double angle, double displacement, double v) {
         require(std::isfinite(angle) && angle >= -0.87266 && angle <= 0.87266 &&
-                std::isfinite(displacement) && displacement >= -0.170 && displacement <= 0 &&
-                std::isfinite(v) && v > 0 && v <= 1,
+                    std::isfinite(displacement) && displacement >= -0.170 && displacement <= 0 &&
+                    std::isfinite(v) && v > 0 && v <= 1,
                 "Wheel target out of range or speed ratio v not in (0, 1]");
     }
 
     void requireWheelReady() {
         const auto g = grasp();
         requireBackend(g.locked == 3 && !g.fault && datalink_->isEnabled(Side::Left) &&
-                datalink_->isEnabled(Side::Right), "Enable and lock both handles before wheel motion");
+                           datalink_->isEnabled(Side::Right),
+                       "Enable and lock both handles before wheel motion");
     }
 
-    void setMotionError(const std::string &error) {
+    void setMotionError(const std::string& error) {
         std::lock_guard<std::mutex> lock(status_mutex_);
         motion_error_ = error;
     }
 
-    double jointTravelTime(const Joints &from, const Joints &to, double v) const {
+    double jointTravelTime(const Joints& from, const Joints& to, double v) const {
         double duration = 0;
         for (int i = 0; i < 14; ++i) {
-            const double limit = v * std::min(joint_speed_,
-                datalink_->jointVelLimit(static_cast<Side>(i / 7), i % 7));
+            const double limit =
+                v *
+                std::min(joint_speed_, datalink_->jointVelLimit(static_cast<Side>(i / 7), i % 7));
             duration = std::max(duration, std::abs(to[i] - from[i]) / limit);
         }
         return duration;
@@ -528,22 +550,31 @@ class Aviator::Impl {
     bool servoExpired() {
         std::lock_guard<std::mutex> lock(servo_mutex_);
         return std::chrono::duration<double>(std::chrono::steady_clock::now() -
-                                            servo_target_.received).count() > servo_timeout_;
+                                             servo_target_.received)
+                   .count() > servo_timeout_;
     }
 
     // Each short segment has zero endpoint velocity/acceleration (quintic easing).
     // Candidate distance is reduced until both arm joint speed limits also fit the segment.
-    Path planServoSegment(const ServoTarget &command) {
+    Path planServoSegment(const ServoTarget& command) {
         const Sample start{last_target_, wheel_angle_, wheel_displacement_};
-        const double da = command.angle - start.angle, dd = command.displacement - start.translation;
+        const double da = command.angle - start.angle,
+                     dd = command.displacement - start.translation;
         double fraction = 1;
-        if (da != 0) fraction = std::min(fraction, command.v * wheel_angular_speed_ * servo_period_ / (1.875 * std::abs(da)));
-        if (dd != 0) fraction = std::min(fraction, command.v * wheel_linear_speed_ * servo_period_ / (1.875 * std::abs(dd)));
+        if (da != 0)
+            fraction = std::min(fraction, command.v * wheel_angular_speed_ * servo_period_ /
+                                              (1.875 * std::abs(da)));
+        if (dd != 0)
+            fraction = std::min(fraction, command.v * wheel_linear_speed_ * servo_period_ /
+                                              (1.875 * std::abs(dd)));
         for (int attempt = 0; attempt < 10; ++attempt) {
             const double angle = start.angle + fraction * da;
             const double displacement = start.translation + fraction * dd;
-            const auto q = (da == 0 && dd == 0) ? start.q :
-                solve({target(0, angle, displacement), target(1, angle, displacement)}, start.q);
+            const auto q =
+                (da == 0 && dd == 0)
+                    ? start.q
+                    : solve({target(0, angle, displacement), target(1, angle, displacement)},
+                            start.q);
             const double time = 1.875 * jointTravelTime(start.q, q, command.v);
             if (time <= servo_period_) {
                 Path segment{start, {q, angle, displacement}};
@@ -551,7 +582,8 @@ class Aviator::Impl {
                 for (int k = 0; k <= 4; ++k) {
                     const double u = k / 4.0;
                     Joints intermediate{};
-                    for (int i = 0; i < 14; ++i) intermediate[i] = start.q[i] + u * (q[i] - start.q[i]);
+                    for (int i = 0; i < 14; ++i)
+                        intermediate[i] = start.q[i] + u * (q[i] - start.q[i]);
                     check(intermediate, start.angle + u * (angle - start.angle),
                           start.translation + u * (displacement - start.translation));
                 }
@@ -567,27 +599,34 @@ class Aviator::Impl {
             {
                 std::unique_lock<std::mutex> mailbox(servo_mutex_);
                 servo_cv_.wait(mailbox, [this] { return shutdown_ || servo_active_; });
-                if (shutdown_) return;
+                if (shutdown_)
+                    return;
             }
             std::unique_lock<std::mutex> control(mutex_);
             std::string next_state = "LOCKED";
             try {
                 while (!cancel_ && !shutdown_) {
-                    if (servoExpired()) throw ServoTimeout();
+                    if (servoExpired())
+                        throw ServoTimeout();
                     ServoTarget command;
-                    { std::lock_guard<std::mutex> lock(servo_mutex_); command = servo_target_; }
+                    {
+                        std::lock_guard<std::mutex> lock(servo_mutex_);
+                        command = servo_target_;
+                    }
                     // requireWheelReady();
                     auto segment = planServoSegment(command);
                     execute(segment, servo_period_, true, true);
                 }
-            } catch (const ServoTimeout &error) {
+            } catch (const ServoTimeout& error) {
                 setMotionError(error.what());
-            } catch (const std::exception &error) {
+            } catch (const std::exception& error) {
                 setMotionError(error.what());
-                // Stop and stale commands hold in the current impedance mode. Other failures latch FAULT.
+                // Stop and stale commands hold in the current impedance mode. Other failures latch
+                // FAULT.
                 next_state = cancel_ ? "LOCKED" : "FAULT";
             }
-            if (!stopSafely()) next_state = "FAULT";
+            if (!stopSafely())
+                next_state = "FAULT";
             std::lock_guard<std::mutex> mailbox(servo_mutex_);
             std::lock_guard<std::mutex> status(status_mutex_);
             servo_active_ = false;
@@ -597,8 +636,8 @@ class Aviator::Impl {
     }
 
     // 配置里的相对路径按 YAML 所在目录解析（与原项目一致）。
-    static std::string resolvePath(const YAML::Node &config, const char *key,
-                                   const std::string &base_dir) {
+    static std::string resolvePath(const YAML::Node& config, const char* key,
+                                   const std::string& base_dir) {
         const std::string value = config[key].as<std::string>();
         if (!value.empty() && value[0] == '/')
             return value;
@@ -606,7 +645,7 @@ class Aviator::Impl {
     }
 
     // backend: rokae 时读取 IP 等参数。
-    void applyRokaeOverrides(const YAML::Node &config) {
+    void applyRokaeOverrides(const YAML::Node& config) {
         const YAML::Node rk = config["rokae"];
         if (!rk)
             return;
@@ -622,13 +661,13 @@ class Aviator::Impl {
         }
     }
 
-    void checkElbows(const Joints &q) const {
+    void checkElbows(const Joints& q) const {
         for (int side = 0; side < 2; ++side) {
             const double value = q[7 * side + 1];
             if (!(std::isfinite(value) && value >= joint2_min_ && value <= joint2_max_))
-                fail(std::string(side == 0 ? "Left" : "Right") + " joint 2 outside elbow-down range: " +
-                     std::to_string(value * 180 / M_PI) + " deg, expected [" +
-                     std::to_string(joint2_min_ * 180 / M_PI) + ", " +
+                fail(std::string(side == 0 ? "Left" : "Right") +
+                     " joint 2 outside elbow-down range: " + std::to_string(value * 180 / M_PI) +
+                     " deg, expected [" + std::to_string(joint2_min_ * 180 / M_PI) + ", " +
                      std::to_string(joint2_max_ * 180 / M_PI) + "] deg");
         }
     }
@@ -636,17 +675,24 @@ class Aviator::Impl {
     GraspState grasp() {
         require(datalink_ != nullptr, "Call Init first");
         auto state = datalink_->graspState();
-        const bool fresh = std::isfinite(state.heartbeat) && datalink_->time() - state.heartbeat < 0.5;
-        if (!fresh || state.fault) backend_stop_requested_ = true;
+        const bool fresh =
+            std::isfinite(state.heartbeat) && datalink_->time() - state.heartbeat < 0.5;
+        if (!fresh || state.fault)
+            backend_stop_requested_ = true;
         requireBackend(fresh, "Backend feedback timeout (>500 ms)");
         return state;
     }
 
-    void requireBackend(bool ok, const char *message) {
-        if (ok) return;
+    void requireBackend(bool ok, const char* message) {
+        if (ok)
+            return;
         std::string details;
-        try { if (datalink_) details = datalink_->diagnostics(); }
-        catch (const std::exception &e) { details = std::string("Diagnostics unavailable: ") + e.what(); }
+        try {
+            if (datalink_)
+                details = datalink_->diagnostics();
+        } catch (const std::exception& e) {
+            details = std::string("Diagnostics unavailable: ") + e.what();
+        }
         fail(std::string(message) + (details.empty() ? "" : "\n" + details));
     }
 
@@ -667,7 +713,8 @@ class Aviator::Impl {
             const auto actual = measured();
             checkElbows(actual);
             for (int i = 0; i < 14; ++i)
-                if (!std::isfinite(actual[i])) fail("Nonfinite joint feedback on axis " + std::to_string(i));
+                if (!std::isfinite(actual[i]))
+                    fail("Nonfinite joint feedback on axis " + std::to_string(i));
         } catch (...) {
             backend_stop_requested_ = true;
             throw;
@@ -679,12 +726,14 @@ class Aviator::Impl {
         return last_target_;
     }
 
-    void publish(const Joints &next, double angle, double displacement) {
+    void publish(const Joints& next, double angle, double displacement) {
         Joints speed{};
         for (int i = 0; i < 14; ++i)
-            speed[i] = std::min(joint_speed_, datalink_->jointVelLimit(static_cast<Side>(i / 7), i % 7));
+            speed[i] =
+                std::min(joint_speed_, datalink_->jointVelLimit(static_cast<Side>(i / 7), i % 7));
         const int bad = excessiveJointStep(last_target_, next, speed);
-        if (bad >= 0) fail("Discontinuous joint command on axis " + std::to_string(bad));
+        if (bad >= 0)
+            fail("Discontinuous joint command on axis " + std::to_string(bad));
         datalink_->setJointPositions(next);
         datalink_->setWheelReference(angle, displacement);
         for (int i = 0; i < 14; ++i)
@@ -699,10 +748,15 @@ class Aviator::Impl {
     void stopDrives() {
         std::exception_ptr error;
         for (Side side : {Side::Left, Side::Right}) {
-            try { datalink_->disable(side); }
-            catch (...) { if (!error) error = std::current_exception(); }
+            try {
+                datalink_->disable(side);
+            } catch (...) {
+                if (!error)
+                    error = std::current_exception();
+            }
         }
-        if (error) std::rethrow_exception(error);
+        if (error)
+            std::rethrow_exception(error);
     }
 
     // 按共同的速度比例制动双臂，保持最终指令；绝不跳回实测位置。
@@ -713,19 +767,23 @@ class Aviator::Impl {
             const auto velocity = last_velocity_;
             const double angular = last_angle_velocity_, linear = last_displacement_velocity_;
             double duration = 0;
-            for (double v : velocity) duration = std::max(duration, std::abs(v) / stop_acceleration_);
-            const size_t steps = std::max<size_t>(1, static_cast<size_t>(std::ceil(duration / command_period)));
+            for (double v : velocity)
+                duration = std::max(duration, std::abs(v) / stop_acceleration_);
+            const size_t steps =
+                std::max<size_t>(1, static_cast<size_t>(std::ceil(duration / command_period)));
             for (size_t k = 1; k <= steps; ++k) {
                 datalink_->waitTick();
                 checkMotionState();
                 const double scale = 1.0 - double(k) / steps;
                 auto next = last_target_;
-                for (int i = 0; i < 14; ++i) next[i] += velocity[i] * scale * command_period;
+                for (int i = 0; i < 14; ++i)
+                    next[i] += velocity[i] * scale * command_period;
                 const double angle = wheel_angle_ + angular * scale * command_period;
                 const double displacement = wheel_displacement_ + linear * scale * command_period;
                 // 没有剩余速度时只保持原指令；不因规划目标的错误而重新规划保持位置。
                 if (duration > 0) {
-                    require(angle >= -0.87266 && angle <= 0.87266 && displacement >= -0.170 && displacement <= 0,
+                    require(angle >= -0.87266 && angle <= 0.87266 && displacement >= -0.170 &&
+                                displacement <= 0,
                             "Braking would exceed wheel limits");
                     check(next, angle, displacement);
                 }
@@ -735,8 +793,9 @@ class Aviator::Impl {
             checkMotionState();
         } catch (...) {
             const auto error = std::current_exception();
-            try { stopDrives(); }
-            catch (const std::exception &e) {
+            try {
+                stopDrives();
+            } catch (const std::exception& e) {
                 std::lock_guard<std::mutex> lock(status_mutex_);
                 motion_error_ += std::string("; drive stop failed: ") + e.what();
             }
@@ -747,8 +806,10 @@ class Aviator::Impl {
     }
 
     bool stopSafely() {
-        try { hold(); return true; }
-        catch (const std::exception &e) {
+        try {
+            hold();
+            return true;
+        } catch (const std::exception& e) {
             std::lock_guard<std::mutex> lock(status_mutex_);
             motion_error_ += std::string("; smooth stop unavailable: ") + e.what();
             return false;
@@ -781,7 +842,7 @@ class Aviator::Impl {
         return flange;
     }
 
-    Joints solve(const std::array<pinocchio::SE3, 2> &targets, const Joints &seed) {
+    Joints solve(const std::array<pinocchio::SE3, 2>& targets, const Joints& seed) {
         Joints result{};
         for (int side = 0; side < 2; ++side) {
             require(!cancel_, "Motion cancelled while solving IK");
@@ -796,7 +857,7 @@ class Aviator::Impl {
         return result;
     }
 
-    void check(const Joints &q, double angle, double translation) {
+    void check(const Joints& q, double angle, double translation) {
         checkElbows(q);
         for (int i = 0; i < 14; ++i)
             require(std::isfinite(q[i]) &&
@@ -806,7 +867,7 @@ class Aviator::Impl {
         collision_checker_->check(q, angle, translation);
     }
 
-    void validate(const Path &path, double duration, double v = 1.0) {
+    void validate(const Path& path, double duration, double v = 1.0) {
         require(path.size() >= 2, "Empty trajectory");
         double dt = duration / (path.size() - 1);
         for (size_t k = 0; k < path.size(); ++k) {
@@ -815,11 +876,10 @@ class Aviator::Impl {
             if (k == 0)
                 continue;
             for (int axis = 0; axis < 14; ++axis)
-                require(
-                    std::abs(path[k].q[axis] - path[k - 1].q[axis]) / dt <=
-                        v * std::min(joint_speed_,
-                                 datalink_->jointVelLimit(static_cast<Side>(axis / 7), axis % 7)),
-                    "Planned joint speed exceeds limit on axis " + std::to_string(axis));
+                require(std::abs(path[k].q[axis] - path[k - 1].q[axis]) / dt <=
+                            v * std::min(joint_speed_, datalink_->jointVelLimit(
+                                                           static_cast<Side>(axis / 7), axis % 7)),
+                        "Planned joint speed exceeds limit on axis " + std::to_string(axis));
 
             Joints mid{};
             for (int axis = 0; axis < 14; ++axis)
@@ -830,7 +890,7 @@ class Aviator::Impl {
     }
 
     // 两臂共用一条 Ruckig 轨迹。先完整规划/检查，运行时只按 1 ms 取样。
-    void moveJoints(const Joints &goal, double speed) {
+    void moveJoints(const Joints& goal, double speed) {
         ruckig::Ruckig<14> planner{command_period};
         ruckig::InputParameter<14> input;
         input.current_position = planningStart();
@@ -844,8 +904,8 @@ class Aviator::Impl {
         input.synchronization = ruckig::Synchronization::Time;
         input.duration_discretization = ruckig::DurationDiscretization::Discrete;
         for (int i = 0; i < 14; ++i)
-            input.max_velocity[i] = std::min({speed, joint_speed_,
-                datalink_->jointVelLimit(static_cast<Side>(i / 7), i % 7)});
+            input.max_velocity[i] = std::min(
+                {speed, joint_speed_, datalink_->jointVelLimit(static_cast<Side>(i / 7), i % 7)});
 
         ruckig::Trajectory<14> trajectory;
         const auto result = planner.calculate(input, trajectory);
@@ -875,7 +935,7 @@ class Aviator::Impl {
         last_velocity_ = {};
     }
 
-    void execute(const Path &path, double duration, bool locked, bool servo_segment = false) {
+    void execute(const Path& path, double duration, bool locked, bool servo_segment = false) {
         for (int i = 0; i < 14; ++i)
             require(std::abs(path.front().q[i] - last_target_[i]) < 1e-10,
                     "Trajectory start differs from last command on axis " + std::to_string(i));
@@ -883,17 +943,20 @@ class Aviator::Impl {
         while (elapsed < duration) {
             datalink_->waitTick();
             require(!cancel_, "Motion stopped");
-            if (servo_segment && servoExpired()) throw ServoTimeout();
+            if (servo_segment && servoExpired())
+                throw ServoTimeout();
             // auto g = grasp();
             // requireBackend(!g.fault, "Backend grasp fault");
             // require(!locked || g.locked == 3, "Both handles must remain locked");
             // checkMotionState();
             const double now = datalink_->time();
             // 一个控制周期最多前进 1 ms；线程延迟只延长运动，不跨点追赶。
-            elapsed = std::min(duration, elapsed + std::clamp(now - previous_time, 0.0, command_period));
+            elapsed =
+                std::min(duration, elapsed + std::clamp(now - previous_time, 0.0, command_period));
             previous_time = now;
             double u = elapsed / duration;
-            if (servo_segment) u = smooth(u);
+            if (servo_segment)
+                u = smooth(u);
             double coordinate = u * (path.size() - 1);
             auto k = std::min(static_cast<size_t>(coordinate), path.size() - 2);
             double fraction = coordinate - k;
@@ -903,8 +966,8 @@ class Aviator::Impl {
                 next[i] = path[k].q[i] + fraction * (path[k + 1].q[i] - path[k].q[i]);
 
             const double angle = path[k].angle + fraction * (path[k + 1].angle - path[k].angle);
-            const double displacement = path[k].translation +
-                fraction * (path[k + 1].translation - path[k].translation);
+            const double displacement =
+                path[k].translation + fraction * (path[k + 1].translation - path[k].translation);
             publish(next, angle, displacement);
         }
         datalink_->waitTick();
@@ -932,7 +995,8 @@ class Aviator::Impl {
             } else
                 stable = 0;
         }
-        requireBackend(false, "Grasp did not become ready (TCP position <3 mm, rotation <0.035 rad, joint speed <0.02 rad/s)");
+        requireBackend(false, "Grasp did not become ready (TCP position <3 mm, rotation <0.035 "
+                              "rad, joint speed <0.02 rad/s)");
     }
 
     void dwell(double seconds) {
@@ -996,13 +1060,13 @@ class Aviator::Impl {
 // Aviator 外部接口实现
 Aviator::Aviator(std::unique_ptr<DataLink> datalink, std::unique_ptr<Kinematics> kinematics,
                  std::unique_ptr<CollisionChecker> collision_checker,
-                 const std::string &config_file)
+                 const std::string& config_file)
     : impl_(std::make_unique<Impl>(std::move(datalink), std::move(kinematics),
                                    std::move(collision_checker), config_file)) {}
 
 // 配置驱动：后端、运动学、碰撞检测都在 Init() 里按 config 创建。
 // model/data 仅在 backend: mujoco 时被使用，真机传 nullptr。
-Aviator::Aviator(mjModel *model, mjData *data, const std::string &config_file)
+Aviator::Aviator(mjModel* model, mjData* data, const std::string& config_file)
     : impl_(std::make_unique<Impl>(BackendContext{model, data}, config_file)) {}
 
 Aviator::~Aviator() = default;
@@ -1021,7 +1085,7 @@ void Aviator::ServoWheel(double angle_rad, double displacement_m, double v) {
 void Aviator::UnlockHandles() { impl_->UnlockHandles(); }
 void Aviator::ResetFault() { impl_->ResetFault(); }
 void Aviator::SetRealTime(bool enabled) { impl_->SetRealTime(enabled); }
-std::mutex *Aviator::PhysicsMutex() { return impl_->PhysicsMutex(); }
+std::mutex* Aviator::PhysicsMutex() { return impl_->PhysicsMutex(); }
 void Aviator::Stop() noexcept { impl_->Stop(); }
 Status Aviator::GetStatus() { return impl_->GetStatus(); }
 std::string Aviator::GetState() const { return impl_->GetState(); }

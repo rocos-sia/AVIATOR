@@ -743,15 +743,19 @@ ACK 的原命令时间不再要求持续刷新，但每帧反馈仍必须新鲜�
 完整行为及诊断字段见 [SDK 手节点](../xCoreSDK_hand/README.md)。
 
 
-### CONTROL 下 RS422 通信故障回程
+### 全状态 RS422 通信故障回程
 
-`flight_source: FLIGHT` 且正在接收 CONTROL 控制目标时，有效输入丢失达到现有输入超时门限，Core 关闭控制目标入口并锁存通信故障，进入 `RELEASING`。复用现有单任务回程：伺服减速停稳 → 恢复默认阻抗 → 松手并撤离方向盘 → 回 home 并验证到位，完成后直接进入 `ERROR`，不经过 `STANDBY`。沿用现有 release 任务超时；不依赖失效的 RS422 输入规划回程。
+启用 Managed Gateway 且 `flight_source: FLIGHT` 时，所有状态均监测有效 RS422 输入。Core 从首次监测起提供 5 秒首帧等待期；收到有效输入后结束等待期，后续连续输入失效使用现有 100 ms 恢复窗口，CONTROL 的控制输入租约到期仍可提前触发。计时不因业务状态切换而重置，不使用光电的 500 ms 参数。
 
-回程期间 `system.returning_on_fault=true`，Web 概览提示“RS422 通信故障，正在松手回 home；完成后进入 ERROR”，`task_phase` 显示执行器阶段。重复失联不重新派发任务，六个普通操作返回 BUSY；通信恢复也不会取消回程或自动恢复 CONTROL。到达 home 后保留原始故障，需按原流程显式 `RESET_ERROR` 才能恢复。
+故障触发后关闭控制入口并锁存通信故障：中止当前任务并等待停稳 → 恢复默认阻抗 → 确认松手 → 必要时撤离方向盘 → 回 home 并验证到位 → `ERROR`。READY、STANDBY、HOMING、GRASPING、FOLLOWING、CONTROL 均转入 `RELEASING`；正在 HOMING 时先停止原轨迹，再松手重新回位。已在 home 时确认位置及停稳，不重复规划回位轨迹。
 
-启动回程必须有可用设备反馈和释放授权。回程中设备故障、反馈失效、释放授权丢失、动作失败或超时会停止运动进入 ERROR，保留通信故障及后续失败原因；急停优先进入 EMERGENCY_STOP。手柄输入超时及其他状态的故障行为不变。单路 RS422 异常而网关仍提供有效输入时，不触发该回程。
+INIT／INITIALIZING 中先完成回程必需的初始化、使能及张手确认，再执行故障回程，不进入正常待机。初始化保留原有超时。已经 RELEASING 的任务仅改为故障回程，保留原任务、代次和截止时间，完成后转 ERROR；接触不足回程与显式错误恢复也遵守此规则。
 
-离线验证：`robot_state_machine` / `core_sml_cli` 覆盖状态、超时、恢复、失败及急停；`managed_flight_process` 使用本地模拟器验证运动中丢失输入后，在持续断线条件下松手并回 home 后进入 ERROR。
+故障回程及其初始化准备期间 `system.returning_on_fault=true`，`task_phase` 显示执行器阶段。重复失联不重新派发任务，六个普通操作返回 BUSY；通信恢复也不会取消回程或自动恢复 CONTROL。到达 home 后保留原始故障，只有通信恢复、设备条件满足且显式 `RESET_ERROR` 后才能恢复；持续失联时复位被拒绝。
+
+启动回程必须有可用设备反馈和释放授权。回程中设备故障、反馈失效、释放授权丢失、动作失败或超时会停止运动进入 ERROR，保留通信故障及后续失败原因；急停优先进入 EMERGENCY_STOP。已有 ERROR／EMERGENCY_STOP 时新增通信故障只记录诊断，不自动清错、使能或启动运动。完成或失败后的通信故障保持锁存，直到成功受理显式复位。手柄输入超时行为不变。单路 RS422 异常而网关仍提供有效输入时，不触发该回程。
+
+离线验证：`robot_state_machine` / `core_sml_cli` 覆盖各状态、启动无输入、超时、复位、失败及急停；`managed_flight_process` 和 `managed_rs422_loss_*` 使用隔离模拟器验证 CONTROL 运动中及其他业务状态失联后的松手回位、故障锁存与通信恢复不取消回程。
 
 ### 光电急停诊断编码
 

@@ -1,4 +1,5 @@
 """Split a binary STL into MuJoCo-compatible chunks without changing facets."""
+
 import argparse
 import struct
 from pathlib import Path
@@ -25,7 +26,9 @@ def split_stl(source, output_dir):
     for index, path in enumerate(outputs):
         start = index * MAX_FACES
         size = min(MAX_FACES, count - start)
-        chunk = data[:80] + struct.pack("<I", size) + data[84 + start * 50:84 + (start + size) * 50]
+        chunk = (
+            data[:80] + struct.pack("<I", size) + data[84 + start * 50 : 84 + (start + size) * 50]
+        )
         with path.open("xb") as output:
             output.write(chunk)
         print(f"{path}: {size} faces, {len(chunk)} bytes")

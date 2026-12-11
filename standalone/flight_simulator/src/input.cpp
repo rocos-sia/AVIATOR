@@ -138,18 +138,20 @@ void KeyboardInput::suppressHeld(unsigned code) {
             suppressed_[i] = true;
 }
 void KeyboardInput::setAxis(unsigned axis, double value) {
-    if (axis == 0) roll_ = std::clamp(value, -config_.roll_limit_deg, config_.roll_limit_deg);
-    else pitch_ = std::clamp(value, config_.pitch_min_mm, config_.pitch_max_mm);
+    if (axis == 0)
+        roll_ = std::clamp(value, -config_.roll_limit_deg, config_.roll_limit_deg);
+    else
+        pitch_ = std::clamp(value, config_.pitch_min_mm, config_.pitch_max_mm);
 }
 void KeyboardInput::advance(std::uint64_t now) {
     if (integrated_us_ && now > integrated_us_) {
         const double dt = (now - integrated_us_) / 1000000.0;
         const int rd = (int(held_[0]) - int(held_[1])) * (sample_.roll.inverted ? -1 : 1);
         const int pd = (int(held_[2]) - int(held_[3])) * (sample_.pitch.inverted ? -1 : 1);
-        roll_ = std::clamp(roll_ + rd * config_.roll_speed_deg_s * dt,
-                           -config_.roll_limit_deg, config_.roll_limit_deg);
-        pitch_ = std::clamp(pitch_ + pd * config_.pitch_speed_mm_s * dt,
-                            config_.pitch_min_mm, config_.pitch_max_mm);
+        roll_ = std::clamp(roll_ + rd * config_.roll_speed_deg_s * dt, -config_.roll_limit_deg,
+                           config_.roll_limit_deg);
+        pitch_ = std::clamp(pitch_ + pd * config_.pitch_speed_mm_s * dt, config_.pitch_min_mm,
+                            config_.pitch_max_mm);
     }
     integrated_us_ = std::max(integrated_us_, now);
 }

@@ -1,0 +1,60 @@
+{
+  "upstream_archive": "https://codeload.github.com/stevengj/nlopt/tar.gz/refs/tags/v2.10.0",
+  "archive_sha256": "506f83a9e778ad4f204446e99509cb2bdf5539de8beccc260a014bd560237be1",
+  "version": "2.10.0",
+  "files": [
+    {
+      "path": "AUTHORS",
+      "sha256": "4a946463bfa57e018f908a4e20cdc03f073d0403ae8ea3592ecb5fafb6608e99"
+    },
+    {
+      "path": "COPYING",
+      "sha256": "44039a06cc56e0e29e5c8563502ba143bd12bcd9163c00ffa2e1f15a7462cd07"
+    },
+    {
+      "path": "COPYRIGHT",
+      "sha256": "613d6203d16d81a7e0cef29fb83189e667f896ba8239f8cebfd120104c1484c6"
+    },
+    {
+      "path": "README.md",
+      "sha256": "8b95e8a625de5cd2cd2f7e610aef80a8c43d330cc459659c2bdab96cca99e628"
+    },
+    {
+      "path": "src/algs/ags/COPYRIGHT",
+      "sha256": "af4307d3bff907fec1fb88870ee980b7152f67e8b5e711e1a77a1c877aeaba8a"
+    },
+    {
+      "path": "src/algs/bobyqa/COPYRIGHT",
+      "sha256": "480d0603df369854ae8355f57c637c5bb875cef3339e29e1d41bfaeaaaf00ee9"
+    },
+    {
+      "path": "src/algs/cobyla/COPYRIGHT",
+      "sha256": "ccd27c78f0938624832ccf8fe95dc12c6b8a82e607cbd08c9b6cb54bbf1599be"
+    },
+    {
+      "path": "src/algs/direct/COPYING",
+      "sha256": "a7669da81aac1b0539f161cf93d6a94956d24ff476537e0b0579925997eec3f0"
+    },
+    {
+      "path": "src/algs/esch/COPYRIGHT",
+      "sha256": "e8bb47ca430b518c4349b87057ad3bb4310af0066fafe56dfff8281d45a89662"
+    },
+    {
+      "path": "src/algs/luksan/COPYRIGHT",
+      "sha256": "2fb07d0119e2bbd572559137a0acb5d824217707c36d4044518c8a43fdd279fc"
+    },
+    {
+      "path": "src/algs/newuoa/COPYRIGHT",
+      "sha256": "b0ba58de4b0762009b4064268e6675450c56f113d680980cfde15c1f301ca351"
+    },
+    {
+      "path": "src/algs/slsqp/COPYRIGHT",
+      "sha256": "f649b38c5067a3c1792f8d0e677bbf8c909d78dbe297238a6f4c4cc3225584ba"
+    },
+    {
+      "path": "src/algs/stogo/COPYRIGHT",
+      "sha256": "d49e3331fbd5d66b342a26b58825be10c4daba92398535763ceaabaf1ade5477"
+    }
+  ],
+  "scope": "Upstream license materials; does not establish provenance or build options of an arbitrary local binary."
+}

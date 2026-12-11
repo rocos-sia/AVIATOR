@@ -26,6 +26,21 @@ find_package(Eigen3 3.4 REQUIRED NO_MODULE)
 find_package(Boost 1.74 REQUIRED COMPONENTS filesystem system thread date_time serialization)
 find_package(yaml-cpp REQUIRED)
 find_package(NLopt REQUIRED)
+# NLopt can resolve outside AVIATOR_DEPS_DIR (for example /usr/local).
+# Install the exact imported shared artifact, including its SONAME link.
+foreach(_nlopt_library IN LISTS NLOPT_LIBRARIES)
+  if(TARGET "${_nlopt_library}")
+    get_target_property(_nlopt_type "${_nlopt_library}" TYPE)
+    if(_nlopt_type STREQUAL "SHARED_LIBRARY")
+      install(IMPORTED_RUNTIME_ARTIFACTS "${_nlopt_library}"
+        LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+    endif()
+  else()
+    message(FATAL_ERROR "NLopt must expose an imported target for reproducible runtime installation: ${_nlopt_library}")
+  endif()
+endforeach()
+
 find_package(assimp REQUIRED)
 find_package(octomap REQUIRED)
 find_package(urdfdom REQUIRED)

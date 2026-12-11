@@ -36,10 +36,6 @@ function badge(element, state, custom) {
   element.className = `badge ${state}`;
   element.textContent = custom ?? labels[state] ?? state;
 }
-function sourceKey(g) {
-  const s = g?.source;
-  return s ? `${s.topic}/${s.publisher_id}/${s.session_id}` : '';
-}
 function setTab(next) {
   tab = next;
   setLogsVisible(next === 'logs');

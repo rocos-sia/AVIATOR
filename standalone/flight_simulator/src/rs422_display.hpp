@@ -16,7 +16,8 @@ struct ReceptionSnapshot {
 struct UplinkField {
     std::string offset, name, hex, value;
 };
-std::string hexBytes(const rs422::Bytes& bytes, size_t start = 0, size_t count = rs422::uplink_size);
+std::string hexBytes(const rs422::Bytes& bytes, size_t start = 0,
+                     size_t count = rs422::uplink_size);
 std::vector<UplinkField> describeUplink(const rs422::Bytes& frame);
 const char* receptionStatus(const ReceptionSnapshot&, uint64_t now, uint64_t timeout);
 } // namespace flight_simulator

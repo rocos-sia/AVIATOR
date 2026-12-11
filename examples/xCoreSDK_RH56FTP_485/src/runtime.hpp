@@ -1,8 +1,8 @@
 #pragma once
-#include <QDir>
 #include <QCoreApplication>
-#include <QFileInfo>
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <stdexcept>
@@ -20,8 +20,10 @@ inline QString prepareSdkRuntime() {
     auto root = qEnvironmentVariable("AVIATOR_LOG_ROOT");
     const auto installed = QCoreApplication::applicationDirPath() + "/../share/aviator/logs";
     if (root.isEmpty())
-        root = QFileInfo::exists(installed) ? installed :
-            QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/aviator/logs";
+        root = QFileInfo::exists(installed)
+                   ? installed
+                   : QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) +
+                         "/aviator/logs";
     if (!QDir::isAbsolutePath(root))
         throw std::runtime_error("AVIATOR_LOG_ROOT 必须为绝对目录");
     const auto sessions = root + "/xCoreSDK_RH56FTP_485";
@@ -36,7 +38,8 @@ inline QString prepareSdkRuntime() {
         throw std::runtime_error("无法创建 SDK 日志目录：" + logs.toStdString());
     QFile probe(logs + "/.write-check");
     if (!probe.open(QIODevice::WriteOnly) || probe.write("ok") != 2 || !probe.flush())
-        throw std::runtime_error("SDK 日志目录无法写入：" + logs.toStdString() + "：" + probe.errorString().toStdString());
+        throw std::runtime_error("SDK 日志目录无法写入：" + logs.toStdString() + "：" +
+                                 probe.errorString().toStdString());
     probe.close();
     probe.remove();
     if (!QDir::setCurrent(path))

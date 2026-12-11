@@ -21,6 +21,9 @@ def main():
     bus, manipulator, core, root = sys.argv[1:5]
     monitor = sys.argv[5] if len(sys.argv) > 5 else None
     flight_source = os.environ.get("AVIATOR_TEST_FLIGHT_SOURCE", "JOYSTICK")
+    loss_phase = os.environ.get("AVIATOR_TEST_RS422_LOSS_PHASE")
+    if loss_phase:
+        assert flight_source == "FLIGHT"
     root = Path(root)
     directory = Path(tempfile.mkdtemp(prefix="aviator-managed-gateway-"))
     print(f"Gateway process logs: {directory}", flush=True)
@@ -202,6 +205,33 @@ def main():
                 assert fresh >= len(samples) * .9, (group, side, "see", directory / "monitor-control.json")
         print("PASS: Monitor arm/hand feedback remains fresh during sustained CONTROL", flush=True)
 
+    def check_fault_return(expected_code=7101):
+        returning = wait_for(lambda m: m["system"].get("returning_on_fault"), 10)
+        generation = returning["system"]["generation"]
+        # Resume input during HOMING's replacement to prove it cannot cancel the return.
+        if loss_phase == "HOMING":
+            checking.set()
+
+        def returned(m):
+            system = m["system"]
+            assert system["state"] in ("RELEASING", "ERROR"), system
+            assert system["current_error_code"] == system["last_error_code"] == expected_code, system
+            if system["state"] == "RELEASING":
+                assert system["generation"] == generation and system["returning_on_fault"], system
+                return False
+            actual = m["arms"]["left"]["joint_position"] + m["arms"]["right"]["joint_position"]
+            assert max(abs(a-b) for a, b in zip(actual, home)) <= robot.get("home_position_tolerance", .02), m
+            assert not m["software_lock"], m
+            return True
+
+        result = wait_for(returned, 120, allow_error=True)
+        deadline = time.monotonic() + .4
+        while time.monotonic() < deadline:
+            message = wait_for(lambda m: True, 1, allow_error=True)
+            assert message["system"]["state"] == "ERROR", message
+            assert message["system"]["generation"] == result["system"]["generation"], message
+        print(f"PASS: RS422 loss in {loss_phase} opens and returns home once, then latches ERROR", flush=True)
+
     try:
         start("bus", [bus, "--input", endpoints[0], "--output", endpoints[1],
                       "--lock-file", str(directory / "bus.lock")])
@@ -229,10 +259,40 @@ def main():
         assert initial_state["wheel_joint_measurement"]["valid"] is False, initial_state
         assert abs(initial_state["wheel_reference"]["displacement"] + .080) < 1e-9, initial_state
         assert call(request("enter_standby"), "REJECTED")["result"]["reason"] == "GATEWAY_NOT_BOUND"
+        if loss_phase in ("startup", "startup-silent"):
+            checking.clear()
+            if loss_phase == "startup":
+                transmitting.set()  # Invalid diagnostic frames, but never a valid first input.
+            check_fault_return(7101 if loss_phase == "startup" else 28673)
+            return
         transmitting.set()
         # Gateway enables button submission only after fresh Core binding confirmation.
         wait_for(lambda m: m["valid"] and m["system"].get("source_authorized") and
                  m["system"].get("input_ready"))
+        if loss_phase:
+            if loss_phase != "READY":
+                call(request("enter_standby"), "ACCEPTED")
+                if loss_phase == "HOMING":
+                    state("HOMING", 3)
+                    wait_for(lambda m: m["system"]["state"] == "HOMING" and
+                             max(abs(v) for side in ("left", "right")
+                                 for v in m["arms"][side]["joint_velocity"]) > .02, 10)
+                else:
+                    state("STANDBY", 120)
+                    if loss_phase != "STANDBY":
+                        call(request("grasp_wheel"), "ACCEPTED")
+                        if loss_phase == "GRASPING":
+                            wait_for(lambda m: m["system"]["state"] == "GRASPING" and
+                                     max(abs(v) for side in ("left", "right")
+                                         for v in m["arms"][side]["joint_velocity"]) > .02, 30)
+                        else:
+                            state("FOLLOWING", 120)
+                            if loss_phase == "RELEASING":
+                                call(request("leave_wheel"), "ACCEPTED")
+                                state("RELEASING", 3)
+            checking.clear()
+            check_fault_return()
+            return
         call(request("grasp_wheel"), "REJECTED")
         call(request("enter_standby"), "ACCEPTED")
         state("HOMING", 3)

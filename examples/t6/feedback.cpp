@@ -12,10 +12,17 @@ constexpr double phase_rate = 1.5;
 constexpr double tol = 1e-9;
 
 bool finite(const Feedback& f) {
-    if (!std::isfinite(f.time)) return false;
-    for (double v : f.x) if (!std::isfinite(v)) return false;
-    for (double v : f.xdot) if (!std::isfinite(v)) return false;
-    for (double v : f.q) if (!std::isfinite(v)) return false;
+    if (!std::isfinite(f.time))
+        return false;
+    for (double v : f.x)
+        if (!std::isfinite(v))
+            return false;
+    for (double v : f.xdot)
+        if (!std::isfinite(v))
+            return false;
+    for (double v : f.q)
+        if (!std::isfinite(v))
+            return false;
     return true;
 }
 
@@ -24,19 +31,32 @@ bool finite_positive(double v) { return std::isfinite(v) && v > 0; }
 
 const char* status_name(Status status) {
     switch (status) {
-    case Status::ok: return "ok";
-    case Status::grid_exit: return "grid_exit";
-    case Status::branch: return "branch";
-    case Status::clearance: return "clearance";
-    case Status::joint_limit: return "joint_limit";
-    case Status::speed: return "speed";
-    case Status::unsafe_phase: return "unsafe_phase";
-    case Status::reconstruction_error: return "reconstruction_error";
-    case Status::phase_jump: return "phase_jump";
-    case Status::timing: return "timing";
-    case Status::invalid_feedback: return "invalid_feedback";
-    case Status::invalid_target: return "invalid_target";
-    case Status::actor_error: return "actor_error";
+    case Status::ok:
+        return "ok";
+    case Status::grid_exit:
+        return "grid_exit";
+    case Status::branch:
+        return "branch";
+    case Status::clearance:
+        return "clearance";
+    case Status::joint_limit:
+        return "joint_limit";
+    case Status::speed:
+        return "speed";
+    case Status::unsafe_phase:
+        return "unsafe_phase";
+    case Status::reconstruction_error:
+        return "reconstruction_error";
+    case Status::phase_jump:
+        return "phase_jump";
+    case Status::timing:
+        return "timing";
+    case Status::invalid_feedback:
+        return "invalid_feedback";
+    case Status::invalid_target:
+        return "invalid_target";
+    case Status::actor_error:
+        return "actor_error";
     }
     return "unknown";
 }
@@ -45,19 +65,17 @@ FeedbackController::FeedbackController(const Lookup& lookup, const Actor& actor,
                                        FeedbackLimits limits)
     : lookup_(lookup), actor_(actor), limits_(limits) {
     if (!finite_positive(limits_.max_rms_joint_error) ||
-        !finite_positive(limits_.max_joint_error) ||
-        !finite_positive(limits_.max_phase_change) ||
-        !finite_positive(limits_.max_joint_speed) ||
-        !finite_positive(limits_.min_clearance) ||
+        !finite_positive(limits_.max_joint_error) || !finite_positive(limits_.max_phase_change) ||
+        !finite_positive(limits_.max_joint_speed) || !finite_positive(limits_.min_clearance) ||
         !finite_positive(limits_.time_tolerance) || limits_.time_tolerance >= dt ||
         !std::isfinite(limits_.continuity_weight) || limits_.continuity_weight < 0)
         throw std::invalid_argument("Feedback limits must be finite and explicitly configured");
-    const char *raw_env = std::getenv("AVIATOR_T6_RAW");
+    const char* raw_env = std::getenv("AVIATOR_T6_RAW");
     raw_ = raw_env && raw_env[0] != '\0' && raw_env[0] != '0';
 }
 
 Status FeedbackController::check_state(const LookupResult& sample,
-                                        const PhaseEstimate& phase) const {
+                                       const PhaseEstimate& phase) const {
     if (!raw_) {
         for (int arm = 0; arm < 2; ++arm) {
             if (!std::isfinite(phase.rms_joint_error[arm]) ||
@@ -68,31 +86,39 @@ Status FeedbackController::check_state(const LookupResult& sample,
             if (sample.margin_minus[arm] < -tol || sample.margin_plus[arm] < -tol)
                 return Status::unsafe_phase;
         }
-        if (sample.branch >= 2) return Status::branch;
+        if (sample.branch >= 2)
+            return Status::branch;
         if (!std::isfinite(sample.clearance) || sample.clearance < limits_.min_clearance)
             return Status::clearance;
     }
     // Kept in raw mode: out-of-bounds / non-finite guard (joint_margin < 0 means
     // the LUT output crosses a joint limit; non-finite q would crash dispatch).
     if (!std::isfinite(sample.joint_margin) || sample.joint_margin < 0 ||
-        !std::all_of(sample.q.begin(), sample.q.end(),
-                     [](double q) { return std::isfinite(q); }))
+        !std::all_of(sample.q.begin(), sample.q.end(), [](double q) { return std::isfinite(q); }))
         return Status::joint_limit;
     return Status::ok;
 }
 
-std::array<float, 40> FeedbackController::make_observation(
-    const Feedback& measured, const PhaseEstimate& phase) const {
+std::array<float, 40> FeedbackController::make_observation(const Feedback& measured,
+                                                           const PhaseEstimate& phase) const {
     const auto sample = lookup_.query(measured.x, phase.phi);
     std::array<float, 40> o{};
-    o[0] = measured.x[0]; o[1] = measured.x[1];
-    o[2] = measured.xdot[0]; o[3] = measured.xdot[1];
-    o[4] = std::sin(phase.phi[0]); o[5] = std::cos(phase.phi[0]);
-    o[6] = std::sin(phase.phi[1]); o[7] = std::cos(phase.phi[1]);
-    o[8] = sample.margin_minus[0]; o[9] = sample.margin_minus[1];
-    o[10] = sample.margin_plus[0]; o[11] = sample.margin_plus[1];
-    o[12] = sample.clearance; o[13] = sample.joint_margin;
-    o[14] = prev_action_[0]; o[15] = prev_action_[1];
+    o[0] = measured.x[0];
+    o[1] = measured.x[1];
+    o[2] = measured.xdot[0];
+    o[3] = measured.xdot[1];
+    o[4] = std::sin(phase.phi[0]);
+    o[5] = std::cos(phase.phi[0]);
+    o[6] = std::sin(phase.phi[1]);
+    o[7] = std::cos(phase.phi[1]);
+    o[8] = sample.margin_minus[0];
+    o[9] = sample.margin_minus[1];
+    o[10] = sample.margin_plus[0];
+    o[11] = sample.margin_plus[1];
+    o[12] = sample.clearance;
+    o[13] = sample.joint_margin;
+    o[14] = prev_action_[0];
+    o[15] = prev_action_[1];
     constexpr int lags[4] = {2, 5, 10, 20};
     for (int i = 0; i < 4; ++i) {
         const int h = 20 - lags[i];
@@ -120,20 +146,25 @@ StepResult FeedbackController::reset(const Feedback& measured) {
     ready_ = false;
     StepResult out;
     out.stage = CheckStage::reset;
-    if (!finite(measured)) { out.status = Status::invalid_feedback; return out; }
+    if (!finite(measured)) {
+        out.status = Status::invalid_feedback;
+        return out;
+    }
     LookupResult sample;
     try {
         out.estimate = lookup_.estimate_phase(measured.x, measured.q);
         sample = lookup_.query(measured.x, out.estimate.phi);
     } catch (const std::out_of_range&) {
-        out.status = Status::grid_exit; return out;
+        out.status = Status::grid_exit;
+        return out;
     }
     out.phi = out.estimate.phi;
     out.clearance = sample.clearance;
     out.evaluated_sample = sample;
     out.has_evaluated_sample = true;
     out.status = check_state(sample, out.estimate);
-    if (out.status != Status::ok) return out;
+    if (out.status != Status::ok)
+        return out;
     last_ = measured;
     last_phase_ = out.estimate;
     prev_action_ = {};
@@ -146,12 +177,14 @@ StepResult FeedbackController::reset(const Feedback& measured) {
 }
 
 std::array<float, 40> FeedbackController::observation() const {
-    if (!ready_) throw std::logic_error("Feedback controller is not ready");
+    if (!ready_)
+        throw std::logic_error("Feedback controller is not ready");
     return last_observation_;
 }
 
 StepResult FeedbackController::step(const Feedback& measured, Vec2 x_target_next) {
-    if (!ready_) throw std::logic_error("Feedback controller requires reset");
+    if (!ready_)
+        throw std::logic_error("Feedback controller requires reset");
     StepResult out;
     out.stage = CheckStage::feedback;
     auto fail = [&](Status status) {
@@ -159,7 +192,8 @@ StepResult FeedbackController::step(const Feedback& measured, Vec2 x_target_next
         ready_ = false;
         return out;
     };
-    if (!finite(measured)) return fail(Status::invalid_feedback);
+    if (!finite(measured))
+        return fail(Status::invalid_feedback);
     if (std::abs(measured.time - last_.time - dt) > limits_.time_tolerance)
         return fail(Status::timing);
     try {
@@ -182,7 +216,8 @@ StepResult FeedbackController::step(const Feedback& measured, Vec2 x_target_next
     out.evaluated_sample = actual;
     out.has_evaluated_sample = true;
     const Status actual_status = check_state(actual, out.estimate);
-    if (actual_status != Status::ok) return fail(actual_status);
+    if (actual_status != Status::ok)
+        return fail(actual_status);
     if (!std::isfinite(x_target_next[0]) || !std::isfinite(x_target_next[1])) {
         out.stage = CheckStage::target;
         out.candidate_x = x_target_next;
@@ -198,9 +233,8 @@ StepResult FeedbackController::step(const Feedback& measured, Vec2 x_target_next
         return fail(Status::actor_error);
     }
     out.has_action = true;
-    const Vec2 target_phi = {
-        out.estimate.phi[0] + out.action[0] * phase_rate * dt,
-        out.estimate.phi[1] + out.action[1] * phase_rate * dt};
+    const Vec2 target_phi = {out.estimate.phi[0] + out.action[0] * phase_rate * dt,
+                             out.estimate.phi[1] + out.action[1] * phase_rate * dt};
     out.candidate_phi = target_phi;
     if (raw_) {
         // Raw path: dispatch the RL action unchanged (scale=1), no intervention
@@ -218,7 +252,8 @@ StepResult FeedbackController::step(const Feedback& measured, Vec2 x_target_next
         trial.has_evaluated_sample = true;
         trial.clearance = next.clearance;
         trial.status = check_state(next, PhaseEstimate{});
-        if (trial.status != Status::ok) return fail(trial.status);
+        if (trial.status != Status::ok)
+            return fail(trial.status);
         trial.q = next.q;
         trial.has_command = true;
         last_ = measured;
@@ -240,7 +275,8 @@ StepResult FeedbackController::step(const Feedback& measured, Vec2 x_target_next
             next = lookup_.query(x_target_next, trial.phi);
         } catch (const std::out_of_range&) {
             trial.status = Status::grid_exit;
-            if (scale == 1) nominal_failure = trial;
+            if (scale == 1)
+                nominal_failure = trial;
             continue;
         }
         trial.evaluated_sample = next;
@@ -258,8 +294,10 @@ StepResult FeedbackController::step(const Feedback& measured, Vec2 x_target_next
             if (trial.max_joint_speed > limits_.max_joint_speed)
                 trial.status = Status::speed;
         }
-        if (scale == 1) nominal_failure = trial;
-        if (trial.status != Status::ok) continue;
+        if (scale == 1)
+            nominal_failure = trial;
+        if (trial.status != Status::ok)
+            continue;
         trial.q = next.q;
         trial.has_command = true;
         last_ = measured;
@@ -271,8 +309,7 @@ StepResult FeedbackController::step(const Feedback& measured, Vec2 x_target_next
     return fail(out.status);
 }
 
-T6::T6(const std::string& onnx_path, const std::string& lut_directory,
-       FeedbackLimits limits)
+T6::T6(const std::string& onnx_path, const std::string& lut_directory, FeedbackLimits limits)
     : lookup_(lut_directory), actor_(onnx_path), controller_(lookup_, actor_, limits) {}
 
 StepResult T6::operator()(const Feedback& measured, Vec2 x_target_next, bool rearm) {
@@ -281,7 +318,8 @@ StepResult T6::operator()(const Feedback& measured, Vec2 x_target_next, bool rea
         initialized_ = result.status == Status::ok;
         faulted_ = !initialized_;
         result.new_failure = faulted_;
-        if (faulted_) last_failure_ = result;
+        if (faulted_)
+            last_failure_ = result;
         return result;
     }
     if (faulted_) {

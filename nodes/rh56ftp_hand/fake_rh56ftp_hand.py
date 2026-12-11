@@ -7,8 +7,13 @@ import threading
 import time
 
 from rh56ftp_node import (
-    DEFAULT_SAFE_POSE, DEFAULT_SPEED, Logger, WholeHandPauseNode,
-    canonical_to_rh, main as node_main, normalized_to_raw,
+    DEFAULT_SAFE_POSE,
+    DEFAULT_SPEED,
+    Logger,
+    WholeHandPauseNode,
+    canonical_to_rh,
+    main as node_main,
+    normalized_to_raw,
 )
 
 
@@ -20,8 +25,9 @@ class FakeHandLink:
     write_pause stops the whole hand; -1 remains a low-level compatibility input.
     """
 
-    def __init__(self, host="simulated", port=6000, timeout=0.2, *,
-                 motion_rate=2.0, clock=time.monotonic):
+    def __init__(
+        self, host="simulated", port=6000, timeout=0.2, *, motion_rate=2.0, clock=time.monotonic
+    ):
         if not math.isfinite(motion_rate) or motion_rate <= 0:
             raise ValueError("motion_rate must be finite and positive")
         self.host, self.port = host, port
@@ -59,8 +65,8 @@ class FakeHandLink:
     @staticmethod
     def _validate(values, maximum, *, stop=False):
         if len(values) != 6 or any(
-            value is not None and (type(value) is not int or
-                                   not (-1 if stop else 0) <= value <= maximum)
+            value is not None
+            and (type(value) is not int or not (-1 if stop else 0) <= value <= maximum)
             for value in values
         ):
             raise ValueError("expected six valid register settings (or None)")
@@ -103,9 +109,14 @@ class FakeHandLink:
     def read_state(self):
         with self._lock:
             self._advance()
-            return {"angle": [int(math.floor(v + 0.5)) for v in self._position],
-                    "force": [0] * 6, "current": [0] * 6, "err": [0] * 6,
-                    "status": [0] * 6, "temp": [30] * 6}
+            return {
+                "angle": [int(math.floor(v + 0.5)) for v in self._position],
+                "force": [0] * 6,
+                "current": [0] * 6,
+                "err": [0] * 6,
+                "status": [0] * 6,
+                "temp": [30] * 6,
+            }
 
 
 class FakeRh56FtpNode(WholeHandPauseNode):

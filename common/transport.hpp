@@ -23,15 +23,20 @@ struct SocketOptions {
 void configure(zmq::socket_t& socket, const SocketOptions& options = {});
 void subscribe(zmq::socket_t& socket, std::string_view prefix);
 
-struct WireMessage { std::string topic; std::string payload; };
-struct ReceiveState { bool discarding = false; }; // One per socket.
+struct WireMessage {
+    std::string topic;
+    std::string payload;
+};
+struct ReceiveState {
+    bool discarding = false;
+}; // One per socket.
 enum class ReceiveResult { empty, received, rejected };
 
 // Nonblocking, at most 32 frames per call. Invalid multipart tails are drained
 // across calls without ever interpreting a tail as a new message. Only received
 // changes output; exact Topic and JSON validation is performed by decode().
-ReceiveResult receive(zmq::socket_t& socket, ReceiveState& state,
-                      WireMessage& output, std::string& error);
+ReceiveResult receive(zmq::socket_t& socket, ReceiveState& state, WireMessage& output,
+                      std::string& error);
 // true means queued, not delivered/executed. A partial send exception requires
 // closing/recreating the socket; do not continue on an uncertain multipart state.
 bool send(zmq::socket_t& socket, std::string_view topic, std::string_view payload);
@@ -40,8 +45,7 @@ bool send(zmq::socket_t& socket, std::string_view topic, std::string_view payloa
 // context.shutdown() from its control thread to stop this blocking function.
 // Sockets are created/used/closed entirely in the calling thread.
 // on_ready runs in that thread only after both binds succeed.
-void run_bus(zmq::context_t& context,
-             const std::string& input = publish_endpoint,
+void run_bus(zmq::context_t& context, const std::string& input = publish_endpoint,
              const std::string& output = subscribe_endpoint,
              const std::function<void()>& on_ready = {});
 

@@ -57,14 +57,15 @@ struct Command {
     std::array<Values, 2> targets{};
 };
 class CommandExpired : public std::runtime_error {
-public:
+  public:
     CommandExpired(const Command& c, uint64_t now, unsigned limit)
-        : std::runtime_error("Hand command expired during write: sequence=" +
-            std::to_string(c.message.header.sequence) + " received_age_us=" +
-            std::to_string(int64_t(now) - int64_t(c.received)) + " command_age_us=" +
-            std::to_string(int64_t(now) - int64_t(c.message.header.sample_mono_us)) +
-            " origin_age_us=" + std::to_string(int64_t(now) - int64_t(c.origin.sample_mono_us)) +
-            " limit_us=" + std::to_string(limit)) {}
+        : std::runtime_error(
+              "Hand command expired during write: sequence=" +
+              std::to_string(c.message.header.sequence) + " received_age_us=" +
+              std::to_string(int64_t(now) - int64_t(c.received)) + " command_age_us=" +
+              std::to_string(int64_t(now) - int64_t(c.message.header.sample_mono_us)) +
+              " origin_age_us=" + std::to_string(int64_t(now) - int64_t(c.origin.sample_mono_us)) +
+              " limit_us=" + std::to_string(limit)) {}
 };
 bool live(const Command& c, uint64_t now, unsigned timeout) {
     return fresh(c.received, now, timeout) &&
@@ -74,9 +75,8 @@ bool live(const Command& c, uint64_t now, unsigned timeout) {
 bool successor(const Command& c, const Command& next, unsigned timeout) {
     const auto& a = c.message.header;
     const auto& b = next.message.header;
-    return a.valid && b.valid && a.publisher_id == b.publisher_id &&
-           a.session_id == b.session_id && b.sequence > a.sequence &&
-           b.sample_mono_us >= a.sample_mono_us &&
+    return a.valid && b.valid && a.publisher_id == b.publisher_id && a.session_id == b.session_id &&
+           b.sequence > a.sequence && b.sample_mono_us >= a.sample_mono_us &&
            c.message.body.at("control_epoch") == next.message.body.at("control_epoch") &&
            c.message.body.at("mode") == next.message.body.at("mode") &&
            c.origin.publisher_id == next.origin.publisher_id &&
@@ -233,7 +233,8 @@ class Runtime::Impl {
                 require(bool(devices[s]), "Missing hand device");
                 devices[s]->setLabel(sides[s]);
             }
-        Logger::info("Hand scheduling: position_write_hz={} position_read_hz={} telemetry_read_hz={} state_hz={}",
+        Logger::info("Hand scheduling: position_write_hz={} position_read_hz={} "
+                     "telemetry_read_hz={} state_hz={}",
                      1000000. / cfg.write_period_us, 1000000. / cfg.position_period_us,
                      1000000. / cfg.telemetry_period_us, 1000000. / cfg.period_us);
         publishControl();
@@ -310,7 +311,8 @@ class Runtime::Impl {
                 ++errors;
             }
             const char* name = kind ? "telemetry" : "position";
-            if (!error.empty() && (error != previous_error[kind] || start - last_report[kind] >= 10000000)) {
+            if (!error.empty() &&
+                (error != previous_error[kind] || start - last_report[kind] >= 10000000)) {
                 Logger::error("Hand {} {} read: {} (errors={})", sides[s], name, error, errors);
                 last_report[kind] = start;
             } else if (error.empty() && !previous_error[kind].empty()) {
@@ -389,7 +391,8 @@ class Runtime::Impl {
     }
     void refreshEquivalent(Command& c) {
         std::lock_guard<std::mutex> lock(mutex);
-        if (!pending) return;
+        if (!pending)
+            return;
         const auto& next = *pending;
         // Consume an actual newer command, never alter timestamps to renew an
         // old one. Only identical authorized targets can share in-flight work.
@@ -406,19 +409,32 @@ class Runtime::Impl {
                 std::lock_guard<std::mutex> lock(command_mutex);
                 refreshEquivalent(*c);
                 const auto now = monotonic_us();
-                if (stop || !live(*c, now, cfg.command_us)) throw CommandExpired(*c, now, cfg.command_us);
+                if (stop || !live(*c, now, cfg.command_us))
+                    throw CommandExpired(*c, now, cfg.command_us);
             }
         };
         const auto both = [&](const auto& operation) {
             std::future<void> right;
-            if (cfg.sides[1]) right = std::async(std::launch::async, [&] { operation(1); });
+            if (cfg.sides[1])
+                right = std::async(std::launch::async, [&] { operation(1); });
             std::exception_ptr error;
-            try { if (cfg.sides[0]) operation(0); }
-            catch (...) { error = std::current_exception(); }
-            try { if (right.valid()) right.get(); }
-            catch (const CommandExpired&) { if (!error) error = std::current_exception(); }
-            catch (...) { error = std::current_exception(); } // Device errors outrank expiry.
-            if (error) std::rethrow_exception(error);
+            try {
+                if (cfg.sides[0])
+                    operation(0);
+            } catch (...) {
+                error = std::current_exception();
+            }
+            try {
+                if (right.valid())
+                    right.get();
+            } catch (const CommandExpired&) {
+                if (!error)
+                    error = std::current_exception();
+            } catch (...) {
+                error = std::current_exception();
+            } // Device errors outrank expiry.
+            if (error)
+                std::rethrow_exception(error);
         };
         auto configureSide = [&](int s) {
             Values speed, force;
@@ -687,7 +703,8 @@ class Runtime::Impl {
                         bool retry = !stop && !failed && fault.empty();
                         const auto latest_data = snapshots();
                         for (int s = 0; s < 2; ++s)
-                            if (cfg.sides[s] && !latest_data[s].recent(monotonic_us(), cfg.feedback_us))
+                            if (cfg.sides[s] &&
+                                !latest_data[s].recent(monotonic_us(), cfg.feedback_us))
                                 retry = false;
                         {
                             std::lock_guard<std::mutex> lock(mutex);
@@ -722,10 +739,13 @@ class Runtime::Impl {
                 bool pending_live = false;
                 {
                     std::lock_guard<std::mutex> lock(mutex);
-                    pending_live = accepted && pending && successor(*accepted, *pending, cfg.command_us);
+                    pending_live =
+                        accepted && pending && successor(*accepted, *pending, cfg.command_us);
                 }
-                if (((!command_valid && !pending_live) || !fault.empty() || !write_error.empty() || unavailable ||
-                     (accepted && !live(*accepted, monotonic_us(), cfg.command_us) && !pending_live)) &&
+                if (((!command_valid && !pending_live) || !fault.empty() || !write_error.empty() ||
+                     unavailable ||
+                     (accepted && !live(*accepted, monotonic_us(), cfg.command_us) &&
+                      !pending_live)) &&
                     !safe_applied)
                     safe(data, monotonic_us());
             } catch (const std::exception& e) {
@@ -733,8 +753,10 @@ class Runtime::Impl {
             }
             publishControl();
             std::unique_lock<std::mutex> lock(mutex);
-            wake.wait_for(lock, std::chrono::milliseconds(2),
-                          [&] { return stop.load() || (pending && (!pending->message.header.valid || monotonic_us() >= next_command)); });
+            wake.wait_for(lock, std::chrono::milliseconds(2), [&] {
+                return stop.load() || (pending && (!pending->message.header.valid ||
+                                                   monotonic_us() >= next_command));
+            });
         }
         try {
             auto data = snapshots();
@@ -781,18 +803,19 @@ Message Runtime::state() {
         bool available = p.cfg.sides[s] && fresh(d.stamp, now, p.cfg.feedback_us);
         bool positions = std::all_of(d.data.position.begin(), d.data.position.end(),
                                      [](int x) { return x >= 0 && x <= 1000; });
-        const bool telemetry_available = p.cfg.sides[s] && fresh(d.telemetry_stamp, now, p.cfg.feedback_us);
+        const bool telemetry_available =
+            p.cfg.sides[s] && fresh(d.telemetry_stamp, now, p.cfg.feedback_us);
         bool good = available && d.good(now, p.cfg.feedback_us) && positions;
         if (p.cfg.sides[s])
             valid &= good;
         int code = *std::max_element(d.data.errors.begin(), d.data.errors.end());
         h["valid"] = good;
-        h["status"] = !p.cfg.sides[s] || !d.stamp ? "OFFLINE"
-                      : !available || !telemetry_available ? "STALE"
+        h["status"] = !p.cfg.sides[s] || !d.stamp                      ? "OFFLINE"
+                      : !available || !telemetry_available             ? "STALE"
                       : !d.error.empty() || !d.telemetry_error.empty() ? "ERROR"
-                      : code                      ? "ERROR"
-                      : command_valid             ? "ACTIVE"
-                                                  : "READY";
+                      : code                                           ? "ERROR"
+                      : command_valid                                  ? "ACTIVE"
+                                                                       : "READY";
         h["feedback_available"] = available;
         h["position_source"] = p.cfg.fake ? "simulated" : "angle_act_register";
         h["sample_time_basis"] = p.cfg.fake ? "host_simulation" : "host_rs485_read";
@@ -804,7 +827,8 @@ Message Runtime::state() {
         h["feedback_last_error"] = d.error.empty() ? d.telemetry_error : d.error;
         h["telemetry_sample_mono_us"] = d.telemetry_stamp ? Json(d.telemetry_stamp) : Json(nullptr);
         h["telemetry_age_ms"] = d.telemetry_stamp && now >= d.telemetry_stamp
-                                     ? Json((now - d.telemetry_stamp) / 1000.) : Json(nullptr);
+                                    ? Json((now - d.telemetry_stamp) / 1000.)
+                                    : Json(nullptr);
         h["telemetry_samples"] = d.telemetry_reads;
         h["telemetry_available"] = telemetry_available && d.telemetry_error.empty();
         h["grasp_verified"] = false;

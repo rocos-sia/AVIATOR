@@ -14,8 +14,10 @@ struct Config {
     std::array<ArmConfig, 2> arms{{{"192.168.1.160", 1}, {"192.168.2.160", 1}}};
     int pollMs = 500;
     bool offline = false;
-    bool init485 = false; // Configuration-only session; AR requires a subsequent controller restart.
-    std::string csvDirectory = "."; // Application supplies a separate directory for each process run.
+    bool init485 =
+        false; // Configuration-only session; AR requires a subsequent controller restart.
+    std::string csvDirectory =
+        "."; // Application supplies a separate directory for each process run.
 };
 enum class Phase { Idle, Starting, Connected, Recovering, Stopping, Failed };
 struct ArmState {
@@ -34,11 +36,12 @@ struct Snapshot {
 enum class Action { Apply, Read };
 struct Command {
     Action action = Action::Apply;
-    rh56::Values angles{}, speeds{200,200,200,200,200,200}, limits{300,300,300,300,300,300};
+    rh56::Values angles{}, speeds{200, 200, 200, 200, 200, 200},
+        limits{300, 300, 300, 300, 300, 300};
 };
 long long nowMs();
 class Backend {
-public:
+  public:
     Backend();
     ~Backend();
     Backend(const Backend&) = delete;
@@ -49,7 +52,8 @@ public:
     bool submitBoth(const std::array<Command, 2>& commands);
     Snapshot snapshot() const;
     std::vector<std::string> takeLogs();
-private:
+
+  private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

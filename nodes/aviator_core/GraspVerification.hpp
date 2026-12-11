@@ -5,7 +5,7 @@
 namespace aviator {
 // Physical grasp admission only. ACK completion and device health keep their own clocks.
 class GraspVerification {
-public:
+  public:
     void configure(const YAML::Node&);
     void begin(uint64_t now, const std::string& action);
     void reset();
@@ -18,7 +18,8 @@ public:
     std::string failure() const;
     bool contactNotConfirmed() const { return phase_ == "failed" && contact_failure_; }
     Json status() const;
-private:
+
+  private:
     uint64_t timeout_ = 3000000, stable_ = 600000, freshness_ = 500000;
     int palm_points_ = 20, palm_sum_ = 10000, palm_peak_ = 500;
     int finger_count_ = 2, finger_points_ = 8, finger_sum_ = 2000;

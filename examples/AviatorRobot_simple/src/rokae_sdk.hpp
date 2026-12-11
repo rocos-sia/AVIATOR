@@ -10,19 +10,20 @@ struct RokaeSample {
     std::array<double, 16> tcp{};
 };
 class RokaeArm {
-public:
-    RokaeArm(const std::string &ip, const std::string &local_ip,
-             const std::array<double, 16> &tool, const std::array<double, 7> &stiffness);
+  public:
+    RokaeArm(const std::string& ip, const std::string& local_ip, const std::array<double, 16>& tool,
+             const std::array<double, 7>& stiffness);
     ~RokaeArm();
     std::array<double, 7> position() const;
     std::string diagnostics() const;
     bool motionFailed() const;
     void prepare(); // 上电、订阅、设置参数；不启动周期运动。
-    void start(std::function<std::array<double, 7>(const RokaeSample &)> callback,
-               std::function<void(const std::array<double, 7> &)> initialize_target);
+    void start(std::function<std::array<double, 7>(const RokaeSample&)> callback,
+               std::function<void(const std::array<double, 7>&)> initialize_target);
     void stop();
-private:
+
+  private:
     class Impl;
     std::unique_ptr<Impl> impl_;
 };
-}
+} // namespace aviator

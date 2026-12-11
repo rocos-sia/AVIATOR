@@ -15,7 +15,7 @@ struct DeviceSettings {
     std::filesystem::path path(const char* key) const;
 };
 class DeviceServo {
-public:
+  public:
     virtual ~DeviceServo() = default;
     virtual JointFrame step(const ServoGoal&) = 0;
     virtual bool stopped() const = 0;

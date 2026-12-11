@@ -25,7 +25,7 @@ endforeach()
 set(_dependencies)
 foreach(directory "${PROJECT_SOURCE_DIR}" "${PROJECT_SOURCE_DIR}/common"
     "${PROJECT_SOURCE_DIR}/nodes/flight_gateway")
-  foreach(name Eigen3_VERSION Boost_VERSION_STRING yaml-cpp_VERSION spdlog_VERSION
+  foreach(name NLOPT_VERSION Eigen3_VERSION Boost_VERSION_STRING yaml-cpp_VERSION spdlog_VERSION
       nlohmann_json_VERSION Protobuf_VERSION urdfdom_VERSION FREETYPE_VERSION_STRING SDL2_VERSION
       AVIATOR_VIDEO_libavcodec_VERSION AVIATOR_VIDEO_libavutil_VERSION
       AVIATOR_VIDEO_libswscale_VERSION AVIATOR_VIDEO_libzstd_VERSION)

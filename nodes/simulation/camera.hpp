@@ -5,7 +5,7 @@
 namespace simulation {
 // Independent fixed sensor; resolution comes from MJCF. Viewer interactions never alter it.
 class Camera {
-public:
+  public:
     explicit Camera(Simulation& simulation);
     ~Camera();
     Camera(const Camera&) = delete;
@@ -14,7 +14,8 @@ public:
     const std::vector<unsigned char>& rgb() const { return rgb_; }
     aviator::Message detection(bool in_roi) const;
     const Json& calibration() const { return calibration_; }
-private:
+
+  private:
     void cleanup();
     std::unique_ptr<mjData, decltype(&mj_deleteData)> snapshot_{nullptr, mj_deleteData};
     EGLDisplay display_ = EGL_NO_DISPLAY;
@@ -30,4 +31,4 @@ private:
     aviator::Message detection_;
     std::vector<unsigned char> rgb_;
 };
-}
+} // namespace simulation

@@ -2,7 +2,7 @@
 # CSP kp=10000/kd=80 baseline: sweep wheel-damping and weld-stiffness levers
 # to see if either can push wheel settle toward 10 ms.
 set -uo pipefail
-cd /home/rocos/sia/AVIATOR
+cd /home/rocos/sia/AVIATOR || exit 1
 SIM=reference/rocos-mujoco/build/aviator-visual/bin/rocos_mujoco_sim
 PROBE=AviatorRobot/build/bin/aviator_joint_step_probe
 CONFIG=AviatorRobot/config/aviator.yaml

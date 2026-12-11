@@ -2,7 +2,7 @@
 # Break the 21 ms floor: reduce CSP damping kd BELOW 80 (untested) and try
 # kp scaling, on top of the best inertia+weld config (izz=0.0001, weld=0.001).
 set -uo pipefail
-cd /home/rocos/sia/AVIATOR
+cd /home/rocos/sia/AVIATOR || exit 1
 SIM=reference/rocos-mujoco/build/aviator-visual/bin/rocos_mujoco_sim
 PROBE=AviatorRobot/build/bin/aviator_joint_step_probe
 CONFIG=AviatorRobot/config/aviator.yaml

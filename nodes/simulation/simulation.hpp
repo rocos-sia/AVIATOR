@@ -1,10 +1,10 @@
 #pragma once
 #include "runtime.hpp"
-#include <mujoco/mujoco.h>
 #include <array>
-#include <memory>
-#include <vector>
 #include <deque>
+#include <memory>
+#include <mujoco/mujoco.h>
+#include <vector>
 
 namespace simulation {
 using Json = nlohmann::json;
@@ -14,8 +14,9 @@ struct Authorization {
     std::uint64_t camera_timeout_us = 200000;
 };
 class Simulation {
-public:
-    explicit Simulation(const std::string& path, const Authorization& authorization = {}, bool managed = false);
+  public:
+    explicit Simulation(const std::string& path, const Authorization& authorization = {},
+                        bool managed = false);
     bool command(const aviator::Message& message, std::uint64_t now, std::string& error);
     void step(std::uint64_t now);
     // Managed mode shares model/data with the arm physics thread. Caller holds its mutex.
@@ -34,7 +35,8 @@ public:
     mjData* data() const { return data_.get(); }
     const std::string& session() const { return session_; }
     const std::string& clock() const { return clock_; }
-private:
+
+  private:
     std::unique_ptr<aviator::InputGuard> hand_guard_;
     Json hand_ack_ = nullptr;
     bool hand_valid_ = false;
@@ -47,7 +49,10 @@ private:
         std::deque<std::pair<std::uint64_t, int>> samples;
     };
     std::array<std::array<ClosingHold, 6>, 2> closing_holds_{};
-    struct Joint { int q, v; double low, high, target; };
+    struct Joint {
+        int q, v;
+        double low, high, target;
+    };
     std::unique_ptr<mjModel, decltype(&mj_deleteModel)> model_{nullptr, mj_deleteModel};
     std::unique_ptr<mjData, decltype(&mj_deleteData)> data_{nullptr, mj_deleteData};
     std::array<std::vector<Joint>, 2> arms_, hands_;
@@ -64,4 +69,4 @@ private:
     std::uint64_t frame_ = 0;
     aviator::Message envelope(aviator::Topic topic, int slot, std::uint64_t now, bool valid);
 };
-}
+} // namespace simulation

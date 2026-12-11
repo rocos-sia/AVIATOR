@@ -4,19 +4,24 @@
 #include <fcntl.h>
 #include <filesystem>
 #include <linux/input.h>
-#include <sys/stat.h>
-#include <sys/sysmacros.h>
 #include <linux/joystick.h>
 #include <sys/ioctl.h>
+#include <sys/stat.h>
+#include <sys/sysmacros.h>
 #include <unistd.h>
 #include <utility>
 
 namespace joystick {
 Device::Device(std::string path) : path_(std::move(path)) {}
-Device::~Device() { closeRumble(); if (fd_ >= 0) ::close(fd_); }
+Device::~Device() {
+    closeRumble();
+    if (fd_ >= 0)
+        ::close(fd_);
+}
 void Device::disconnect(const std::string& error) {
     closeRumble();
-    if (fd_ >= 0) ::close(fd_);
+    if (fd_ >= 0)
+        ::close(fd_);
     fd_ = -1;
     state_ = {};
     state_.error = error;
@@ -35,21 +40,26 @@ void Device::closeRumble() {
 void Device::openRumble() {
     retry_rumble_ = std::chrono::steady_clock::now() + std::chrono::seconds(2);
     state_.rumble_error = "未找到手柄对应的 event 节点";
-    struct stat info{};
-    if (::fstat(fd_, &info) < 0) { state_.rumble_error = std::strerror(errno); return; }
+    struct stat info {};
+    if (::fstat(fd_, &info) < 0) {
+        state_.rumble_error = std::strerror(errno);
+        return;
+    }
     // 按设备号查找同一个 input 设备的 event 节点，兼容 js 路径的符号链接。
-    const auto directory = "/sys/dev/char/" + std::to_string(major(info.st_rdev)) +
-        ":" + std::to_string(minor(info.st_rdev)) + "/device";
+    const auto directory = "/sys/dev/char/" + std::to_string(major(info.st_rdev)) + ":" +
+                           std::to_string(minor(info.st_rdev)) + "/device";
     std::error_code error;
     std::filesystem::directory_iterator it(directory, error), end;
     for (; !error && it != end; it.increment(error)) {
         const auto name = it->path().filename().string();
-        if (name.rfind("event", 0) != 0) continue;
+        if (name.rfind("event", 0) != 0)
+            continue;
         const auto path = "/dev/input/" + name;
         const int fd = ::open(path.c_str(), O_RDWR | O_NONBLOCK | O_CLOEXEC);
         if (fd < 0) {
             state_.rumble_error = path + ": " + std::strerror(errno);
-            if (errno == EACCES) state_.rumble_error += "（震动需要此节点的读写权限）";
+            if (errno == EACCES)
+                state_.rumble_error += "（震动需要此节点的读写权限）";
             continue;
         }
         unsigned char bits[(FF_CNT + 7) / 8]{};
@@ -62,7 +72,8 @@ void Device::openRumble() {
             // 部分飞行摇杆只暴露周期力反馈；RUMBLE 上传失败也尝试周期效果。
             for (const int type : {FF_RUMBLE, FF_PERIODIC}) {
                 const int wave = supports(FF_SINE) ? FF_SINE : FF_TRIANGLE;
-                if (!supports(type) || (type == FF_PERIODIC && !supports(wave))) continue;
+                if (!supports(type) || (type == FF_PERIODIC && !supports(wave)))
+                    continue;
                 ff_effect effect{};
                 effect.type = type;
                 effect.id = -1;
@@ -88,11 +99,13 @@ void Device::openRumble() {
         }
         ::close(fd);
     }
-    if (error) state_.rumble_error = "查找力反馈设备失败：" + error.message();
+    if (error)
+        state_.rumble_error = "查找力反馈设备失败：" + error.message();
 }
 bool Device::rumble(bool enabled) {
     if (rumble_fd_ < 0 || effect_id_ < 0) {
-        if (enabled && state_.rumble_error.empty()) state_.rumble_error = "手柄未连接或震动不可用";
+        if (enabled && state_.rumble_error.empty())
+            state_.rumble_error = "手柄未连接或震动不可用";
         return !enabled;
     }
     input_event event{};
@@ -100,7 +113,9 @@ bool Device::rumble(bool enabled) {
     event.code = effect_id_;
     event.value = enabled ? 1 : 0;
     ssize_t n;
-    do { n = ::write(rumble_fd_, &event, sizeof(event)); } while (n < 0 && errno == EINTR);
+    do {
+        n = ::write(rumble_fd_, &event, sizeof(event));
+    } while (n < 0 && errno == EINTR);
     if (n != sizeof(event)) {
         state_.rumble_error = n < 0 ? std::strerror(errno) : "震动指令写入失败";
         return false;
@@ -117,18 +132,23 @@ const State& Device::poll() {
         }
         unsigned char axes = 0, buttons = 0;
         char name[256] = {};
-        if (::ioctl(fd_, JSIOCGAXES, &axes) < 0 ||
-            ::ioctl(fd_, JSIOCGBUTTONS, &buttons) < 0) {
+        if (::ioctl(fd_, JSIOCGAXES, &axes) < 0 || ::ioctl(fd_, JSIOCGBUTTONS, &buttons) < 0) {
             disconnect(std::strerror(errno));
             return state_;
         }
         ::ioctl(fd_, JSIOCGNAME(sizeof(name)), name);
         name[sizeof(name) - 1] = '\0';
-        state_ = {true, name[0] ? name : "USB Joystick", "",
-                  std::vector<int>(axes), std::vector<int>(buttons), false, ""};
+        state_ = {true,
+                  name[0] ? name : "USB Joystick",
+                  "",
+                  std::vector<int>(axes),
+                  std::vector<int>(buttons),
+                  false,
+                  ""};
         openRumble();
     }
-    if (rumble_fd_ < 0 && std::chrono::steady_clock::now() >= retry_rumble_) openRumble();
+    if (rumble_fd_ < 0 && std::chrono::steady_clock::now() >= retry_rumble_)
+        openRumble();
     js_event event{};
     // 有界批量读取，避免持续输入独占调用线程。
     for (int i = 0; i < 1024; ++i) {

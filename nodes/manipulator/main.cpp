@@ -32,7 +32,8 @@ int main(int argc, char** argv) try {
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--help") {
-            aviator::Logger::info("manipulator [--config system.yaml]\nRokae arms start disabled; hands run in xCoreSDK_hand.");
+            aviator::Logger::info("manipulator [--config system.yaml]\nRokae arms start disabled; "
+                                  "hands run in xCoreSDK_hand.");
             return 0;
         }
         if (arg == "--config" && i + 1 < argc)

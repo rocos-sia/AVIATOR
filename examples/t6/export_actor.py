@@ -4,6 +4,7 @@ Run with the serl_clean Python environment, then run actor_to_onnx.py.
 Only the deterministic mean head is exported; the critic, optimizer and
 variance head stay in Flax. The C++ runtime loads the resulting ONNX file.
 """
+
 import argparse
 import struct
 from pathlib import Path
@@ -12,8 +13,11 @@ import numpy as np
 from flax.training import checkpoints
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_CHECKPOINT = (ROOT / "hil-serl/examples/experiments/aviator_manifold"
-                      / "route_a_lut_native_rlpd_800x64/checkpoint_60000")
+DEFAULT_CHECKPOINT = (
+    ROOT
+    / "hil-serl/examples/experiments/aviator_manifold"
+    / "route_a_lut_native_rlpd_800x64/checkpoint_60000"
+)
 
 
 def export(checkpoint: Path, output: Path):

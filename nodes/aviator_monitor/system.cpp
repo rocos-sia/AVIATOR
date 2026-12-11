@@ -1,7 +1,7 @@
 #include "system.hpp"
 #include <algorithm>
-#include <cmath>
 #include <charconv>
+#include <cmath>
 #include <ctime>
 #include <dlfcn.h>
 #include <fstream>
@@ -65,16 +65,19 @@ GpuFields gpuFields(const std::filesystem::path& path) {
     GpuFields fields;
     std::string line;
     while (std::getline(file, line)) {
-        if (line.compare(0, 4, "drm-") != 0) continue;
+        if (line.compare(0, 4, "drm-") != 0)
+            continue;
         const auto colon = line.find(':');
-        if (colon == std::string::npos) continue;
+        if (colon == std::string::npos)
+            continue;
         const auto key = line.substr(0, colon);
         if (key != "drm-driver" && key != "drm-pdev" && key != "drm-client-id" &&
-            key.compare(0, 11, "drm-engine-") != 0 &&
-            key.compare(0, 11, "drm-cycles-") != 0 &&
-            key.compare(0, 17, "drm-total-cycles-") != 0) continue;
+            key.compare(0, 11, "drm-engine-") != 0 && key.compare(0, 11, "drm-cycles-") != 0 &&
+            key.compare(0, 17, "drm-total-cycles-") != 0)
+            continue;
         const auto begin = line.find_first_not_of(" \t", colon + 1);
-        if (begin == std::string::npos) continue;
+        if (begin == std::string::npos)
+            continue;
         const auto end = line.find_first_of(" \t\r", begin);
         fields[key] = line.substr(begin, end == std::string::npos ? end : end - begin);
     }
@@ -83,31 +86,41 @@ GpuFields gpuFields(const std::filesystem::path& path) {
 std::optional<std::uint64_t> processStart(const std::filesystem::path& process) {
     std::ifstream file(process / "stat");
     std::string line, field;
-    if (!std::getline(file, line)) return std::nullopt;
+    if (!std::getline(file, line))
+        return std::nullopt;
     // comm may contain spaces and ')'; the final ')' precedes field 3.
     const auto end = line.rfind(')');
-    if (end == std::string::npos) return std::nullopt;
+    if (end == std::string::npos)
+        return std::nullopt;
     std::istringstream row(line.substr(end + 1));
-    for (int n = 3; n < 22; ++n) if (!(row >> field)) return std::nullopt;
+    for (int n = 3; n < 22; ++n)
+        if (!(row >> field))
+            return std::nullopt;
     std::uint64_t start;
-    if (!(row >> field)) return std::nullopt;
+    if (!(row >> field))
+        return std::nullopt;
     const auto parsed = std::from_chars(field.data(), field.data() + field.size(), start);
-    if (parsed.ec != std::errc{} || parsed.ptr != field.data() + field.size()) return std::nullopt;
+    if (parsed.ec != std::errc{} || parsed.ptr != field.data() + field.size())
+        return std::nullopt;
     return start;
 }
 std::uint64_t threadCpuUs() {
     timespec time{};
-    if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &time) != 0) return 0;
+    if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &time) != 0)
+        return 0;
     return std::uint64_t(time.tv_sec) * 1000000 + time.tv_nsec / 1000;
 }
 } // namespace
 
 Json SystemStats::intelGpuSample(const std::set<std::string>& devices, std::uint64_t now,
-                                double seconds, double& total, unsigned& samples) {
+                                 double seconds, double& total, unsigned& samples) {
     const auto started = aviator::monotonic_us(), cpu_started = threadCpuUs();
-    const bool discover = !gpu_discovered_ || devices != gpu_devices_ ||
-        now < gpu_discovered_at_ || now - gpu_discovered_at_ >= gpu_discovery_us_;
-    struct ClientSample { GpuFields fields; bool continuous = false; };
+    const bool discover = !gpu_discovered_ || devices != gpu_devices_ || now < gpu_discovered_at_ ||
+                          now - gpu_discovered_at_ >= gpu_discovery_us_;
+    struct ClientSample {
+        GpuFields fields;
+        bool continuous = false;
+    };
     std::map<std::string, ClientSample> readings;
     std::map<std::filesystem::path, GpuClient> candidates;
     std::map<std::filesystem::path, std::optional<std::uint64_t>> starts;
@@ -115,26 +128,32 @@ Json SystemStats::intelGpuSample(const std::set<std::string>& devices, std::uint
     auto read = [&](const std::filesystem::path& path) {
         const auto process = path.parent_path().parent_path();
         auto [it, inserted] = starts.try_emplace(process);
-        if (inserted) it->second = processStart(process);
-        if (!it->second) return;
+        if (inserted)
+            it->second = processStart(process);
+        if (!it->second)
+            return;
         const auto previous = gpu_clients_.find(path);
-        if (!discover && (previous == gpu_clients_.end() ||
-                          previous->second.starttime != *it->second)) return;
+        if (!discover &&
+            (previous == gpu_clients_.end() || previous->second.starttime != *it->second))
+            return;
         ++files_read;
         auto fields = gpuFields(path);
         const auto driver = fields.find("drm-driver"), device = fields.find("drm-pdev"),
                    client = fields.find("drm-client-id");
         if (driver == fields.end() || (driver->second != "i915" && driver->second != "xe") ||
             client == fields.end() || client->second.empty() || device == fields.end() ||
-            !devices.count(device->second)) return;
+            !devices.count(device->second))
+            return;
         GpuClient candidate{*it->second, device->second, client->second};
         const bool continuous = previous != gpu_clients_.end() &&
-            previous->second.starttime == candidate.starttime &&
-            previous->second.device == candidate.device && previous->second.client == candidate.client;
+                                previous->second.starttime == candidate.starttime &&
+                                previous->second.device == candidate.device &&
+                                previous->second.client == candidate.client;
         const auto id = candidate.device + "/" + candidate.client;
         candidates.emplace(path, std::move(candidate));
         auto [sample, fresh] = readings.try_emplace(id);
-        if (fresh) sample->second.fields = std::move(fields);
+        if (fresh)
+            sample->second.fields = std::move(fields);
         // dup/fork aliases share counters, but any surviving alias establishes continuity.
         sample->second.continuous |= continuous;
     };
@@ -143,16 +162,19 @@ Json SystemStats::intelGpuSample(const std::set<std::string>& devices, std::uint
         std::filesystem::directory_iterator processes(proc_, error), end;
         for (; !error && processes != end; processes.increment(error)) {
             const auto pid = processes->path().filename().string();
-            if (pid.empty() || pid.find_first_not_of("0123456789") != std::string::npos) continue;
+            if (pid.empty() || pid.find_first_not_of("0123456789") != std::string::npos)
+                continue;
             std::error_code fd_error;
             std::filesystem::directory_iterator files(processes->path() / "fdinfo", fd_error);
-            for (; !fd_error && files != end; files.increment(fd_error)) read(files->path());
+            for (; !fd_error && files != end; files.increment(fd_error))
+                read(files->path());
         }
         gpu_discovered_ = true;
         gpu_discovered_at_ = now;
         gpu_devices_ = devices;
     } else {
-        for (const auto& [path, unused] : gpu_clients_) read(path);
+        for (const auto& [path, unused] : gpu_clients_)
+            read(path);
     }
     gpu_clients_ = std::move(candidates);
     Counters current;
@@ -171,16 +193,15 @@ Json SystemStats::intelGpuSample(const std::set<std::string>& devices, std::uint
         };
         for (const auto& [field, unused] : fields) {
             const bool cycles = field.rfind("drm-cycles-", 0) == 0;
-            if (!cycles && (field.rfind("drm-engine-", 0) != 0 ||
-                            field.rfind("drm-engine-capacity-", 0) == 0))
+            if (!cycles &&
+                (field.rfind("drm-engine-", 0) != 0 || field.rfind("drm-engine-capacity-", 0) == 0))
                 continue;
             const auto engine = field.substr(11);
             // Prefer time counters when a driver exports both representations.
             if (cycles && fields.count("drm-engine-" + engine))
                 continue;
             std::uint64_t busy = 0, ticks = 0, capacity = 1;
-            if (!number(field, busy) ||
-                (cycles && !number("drm-total-cycles-" + engine, ticks)))
+            if (!number(field, busy) || (cycles && !number("drm-total-cycles-" + engine, ticks)))
                 continue;
             if (fields.count("drm-engine-capacity-" + engine) &&
                 (!number("drm-engine-capacity-" + engine, capacity) || !capacity))
@@ -209,10 +230,13 @@ Json SystemStats::intelGpuSample(const std::set<std::string>& devices, std::uint
         total += std::clamp(busiest, 0.0, 100.0);
         ++samples;
     }
-    return {{"sample_mono_us", now}, {"discovery_mono_us", gpu_discovered_at_},
+    return {{"sample_mono_us", now},
+            {"discovery_mono_us", gpu_discovered_at_},
             {"discovery_interval_ms", gpu_discovery_us_ / 1000},
             {"discovery_age_ms", (now - gpu_discovered_at_) / 1000},
-            {"full_scan", discover}, {"fdinfo_reads", files_read}, {"clients", readings.size()},
+            {"full_scan", discover},
+            {"fdinfo_reads", files_read},
+            {"clients", readings.size()},
             {"scan_duration_us", aviator::monotonic_us() - started},
             {"scan_cpu_us", threadCpuUs() - cpu_started}};
 }

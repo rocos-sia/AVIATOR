@@ -12,6 +12,7 @@ Example:
   render_t0_video.py --model reference/rocos-mujoco/model/aviator.xml \
       --dir build/out_g051 --out build/out_g051/videos
 """
+
 import argparse
 import subprocess
 import sys
@@ -23,20 +24,22 @@ import cv2
 
 D_SAFE = 0.005  # m
 PROFILES = ["sine", "roll_pull", "random"]
-TITLE = {"sine": "T0 pure TRAC-IK  —  sine roll",
-         "roll_pull": "T0 pure TRAC-IK  —  roll + pull",
-         "random": "T0 pure TRAC-IK  —  irregular band-limited"}
+TITLE = {
+    "sine": "T0 pure TRAC-IK  —  sine roll",
+    "roll_pull": "T0 pure TRAC-IK  —  roll + pull",
+    "random": "T0 pure TRAC-IK  —  irregular band-limited",
+}
 
 # Named camera presets: (azimuth, elevation, distance, lookat). Wheel + hands sit at
 # world x≈-0.44, y≈±0.13 (left/right handle), z≈0. Use --views to render a subset,
 # or --views all for every preset below.
 VIEWS = {
-    "front": (180.0, 15.0, 1.8, "-0.8,0,-0.05"),     # original wide context
-    "wheel": (0.0,   20.0, 1.1, "-0.44,0,-0.01"),    # driver view, both hands
-    "left":  (25.0,  25.0, 0.5, "-0.44,0.13,-0.01"), # left-hand close-up
-    "right": (25.0,  25.0, 0.5, "-0.44,-0.13,-0.01"),# right-hand close-up
-    "top":   (0.0,   85.0, 0.9, "-0.44,0,-0.01"),    # top-down, see finger wrap
-    "side":  (90.0,  15.0, 1.2, "-0.44,0,-0.01"),    # side profile
+    "front": (180.0, 15.0, 1.8, "-0.8,0,-0.05"),  # original wide context
+    "wheel": (0.0, 20.0, 1.1, "-0.44,0,-0.01"),  # driver view, both hands
+    "left": (25.0, 25.0, 0.5, "-0.44,0.13,-0.01"),  # left-hand close-up
+    "right": (25.0, 25.0, 0.5, "-0.44,-0.13,-0.01"),  # right-hand close-up
+    "top": (0.0, 85.0, 0.9, "-0.44,0,-0.01"),  # top-down, see finger wrap
+    "side": (90.0, 15.0, 1.2, "-0.44,0,-0.01"),  # side profile
 }
 
 
@@ -50,6 +53,7 @@ def load_model(path):
 def joint_ids(m):
     def jid(name):
         return mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, name)
+
     ids = {
         "roll": jid("roll_input_joint"),
         "pitch": jid("pitch_input_joint"),
@@ -71,19 +75,27 @@ def joint_ids(m):
 # across the rim. The mimic joints (thumb_3/4, *_2) are set explicitly to their
 # equality multipliers; mj_forward computes constraints but does not project qpos.
 GRIP = {
-    "flex": 1.2,       # index/middle/ring/little _1
-    "thumb_1": 0.0,    # upright thumb; 1.3 rad turns it sideways on this mounting
-    "thumb_2": 0.55,   # thumb flexion
+    "flex": 1.2,  # index/middle/ring/little _1
+    "thumb_1": 0.0,  # upright thumb; 1.3 rad turns it sideways on this mounting
+    "thumb_2": 0.55,  # thumb flexion
 }
 MIMIC = {
-    "thumb_3": 0.8392, "thumb_4": 0.891,
-    "index_2": 1.0843, "middle_2": 1.0843, "ring_2": 1.0843, "little_2": 1.0843,
+    "thumb_3": 0.8392,
+    "thumb_4": 0.891,
+    "index_2": 1.0843,
+    "middle_2": 1.0843,
+    "ring_2": 1.0843,
+    "little_2": 1.0843,
 }
 
 
 def wall_geoms(m):
-    return [g for g in range(m.ngeom)
-            if "aviator_wall" in (mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, m.geom_bodyid[g]) or "")]
+    return [
+        g
+        for g in range(m.ngeom)
+        if "aviator_wall"
+        in (mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, m.geom_bodyid[g]) or "")
+    ]
 
 
 def read_keyframes(path):
@@ -112,7 +124,9 @@ def set_config(m, d, ids, kf):
         d.qpos[m.jnt_qposadr[ids[f"{side}_thumb_1"]]] = GRIP["thumb_1"]
         d.qpos[m.jnt_qposadr[ids[f"{side}_thumb_2"]]] = GRIP["thumb_2"]
         d.qpos[m.jnt_qposadr[ids[f"{side}_thumb_3"]]] = MIMIC["thumb_3"] * GRIP["thumb_2"]
-        d.qpos[m.jnt_qposadr[ids[f"{side}_thumb_4"]]] = MIMIC["thumb_4"] * MIMIC["thumb_3"] * GRIP["thumb_2"]
+        d.qpos[m.jnt_qposadr[ids[f"{side}_thumb_4"]]] = (
+            MIMIC["thumb_4"] * MIMIC["thumb_3"] * GRIP["thumb_2"]
+        )
     mujoco.mj_forward(m, d)
 
 
@@ -127,21 +141,21 @@ def overlay(frame, title, d_mm):
     else:
         color = (60, 220, 60)
         text = f"d = {d_mm:+.1f} mm  safe"
-    cv2.putText(bgr, title, (24, 48), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (255, 255, 255), 3, cv2.LINE_AA)
+    cv2.putText(
+        bgr, title, (24, 48), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (255, 255, 255), 3, cv2.LINE_AA
+    )
     cv2.putText(bgr, title, (24, 48), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (0, 0, 0), 1, cv2.LINE_AA)
     cv2.putText(bgr, text, (24, 92), cv2.FONT_HERSHEY_SIMPLEX, 1.1, color, 3, cv2.LINE_AA)
     cv2.putText(bgr, text, (24, 92), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (0, 0, 0), 1, cv2.LINE_AA)
     return cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
 
 
-def render_frames(m, d, ids, cam, renderer, kf, dvals, walls, wall_rgba, title,
-                  plain=False):
+def render_frames(m, d, ids, cam, renderer, kf, dvals, walls, wall_rgba, title, plain=False):
     frames = []
     for k in range(len(kf)):
         set_config(m, d, ids, kf[k])
         d_mm = float(dvals[k]) * 1e3
-        rgba = (0, 0, 0, 0) if plain else ((0.9, 0.1, 0.1, 0.7)
-                                          if dvals[k] < 0.0 else wall_rgba)
+        rgba = (0, 0, 0, 0) if plain else ((0.9, 0.1, 0.1, 0.7) if dvals[k] < 0.0 else wall_rgba)
         for g in walls:
             m.geom_rgba[g] = rgba
         renderer.update_scene(d, camera=cam)
@@ -153,10 +167,31 @@ def render_frames(m, d, ids, cam, renderer, kf, dvals, walls, wall_rgba, title,
 def encode(frames, out_path, fps, w, h):
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
-           "-s", f"{w}x{h}", "-r", str(fps), "-i", "-",
-           "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
-           str(out_path)]
+    cmd = [
+        "ffmpeg",
+        "-y",
+        "-loglevel",
+        "error",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "rgb24",
+        "-s",
+        f"{w}x{h}",
+        "-r",
+        str(fps),
+        "-i",
+        "-",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "medium",
+        "-crf",
+        "18",
+        "-pix_fmt",
+        "yuv420p",
+        str(out_path),
+    ]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     for f in frames:
         proc.stdin.write(np.ascontiguousarray(f).tobytes())
@@ -169,17 +204,26 @@ def encode(frames, out_path, fps, w, h):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True, help="walled aviator.xml")
-    ap.add_argument("--dir", required=True, help="dir holding keyframes_t0_*.csv / trajectory_t0_*.csv")
+    ap.add_argument(
+        "--dir", required=True, help="dir holding keyframes_t0_*.csv / trajectory_t0_*.csv"
+    )
     ap.add_argument("--out", required=True, help="output dir for the MP4s")
     ap.add_argument("--fps", type=int, default=25)
     ap.add_argument("--width", type=int, default=1280)
     ap.add_argument("--height", type=int, default=720)
-    ap.add_argument("--views", default="front",
-                    help="comma-separated view names (or 'all'); see VIEWS dict")
-    ap.add_argument("--profiles", default=",".join(PROFILES),
-                    help="comma-separated trajectory profiles to render")
-    ap.add_argument("--plain", action="store_true",
-                    help="hide wall and old clearance overlay for a clean hand/wheel view")
+    ap.add_argument(
+        "--views", default="front", help="comma-separated view names (or 'all'); see VIEWS dict"
+    )
+    ap.add_argument(
+        "--profiles",
+        default=",".join(PROFILES),
+        help="comma-separated trajectory profiles to render",
+    )
+    ap.add_argument(
+        "--plain",
+        action="store_true",
+        help="hide wall and old clearance overlay for a clean hand/wheel view",
+    )
     ap.add_argument("--suffix", default="", help="appended to each output filename before .mp4")
     args = ap.parse_args()
 
@@ -223,10 +267,26 @@ def main():
             cam.distance = dist
             cam.azimuth = az
             cam.elevation = el
-            frames = render_frames(m, d, ids, cam, renderer, kf, dvals, walls, wall_rgba,
-                                   TITLE[profile], plain=args.plain)
-            encode(frames, outdir / f"t0_{profile}_collision_{vname}{args.suffix}.mp4",
-                   args.fps, args.width, args.height)
+            frames = render_frames(
+                m,
+                d,
+                ids,
+                cam,
+                renderer,
+                kf,
+                dvals,
+                walls,
+                wall_rgba,
+                TITLE[profile],
+                plain=args.plain,
+            )
+            encode(
+                frames,
+                outdir / f"t0_{profile}_collision_{vname}{args.suffix}.mp4",
+                args.fps,
+                args.width,
+                args.height,
+            )
 
 
 if __name__ == "__main__":

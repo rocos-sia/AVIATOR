@@ -35,16 +35,18 @@ struct PhaseSearch {
 
 // Immutable after construction; all files are checked for the expected size.
 class Lookup {
-public:
+  public:
     explicit Lookup(const std::string& directory);
     LookupResult query(Vec2 x, Vec2 phi) const;
-    PhaseEstimate estimate_phase(Vec2 x, const Joints& measured_q,
-                                 PhaseSearch search = {}) const;
+    PhaseEstimate estimate_phase(Vec2 x, const Joints& measured_q, PhaseSearch search = {}) const;
     std::array<double, 4> safe_interval(Vec2 x) const; // Llo,Lhi,Rlo,Rhi
     Vec2 initial_phase(Vec2 x) const;
 
-private:
-    struct Grid { int index; double weight; };
+  private:
+    struct Grid {
+        int index;
+        double weight;
+    };
     Grid theta(double v) const;
     Grid slide(double v) const;
     Grid phase(double v) const;
@@ -58,21 +60,33 @@ private:
 };
 
 class Actor {
-public:
+  public:
     explicit Actor(const std::string& onnx_path);
     ~Actor();
     Actor(const Actor&) = delete;
     Actor& operator=(const Actor&) = delete;
     Vec2 predict(const std::array<float, 40>& observation) const;
 
-private:
+  private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
 
-enum class Status { ok, grid_exit, branch, clearance, joint_limit, speed,
-                    unsafe_phase, reconstruction_error, phase_jump, timing,
-                    invalid_feedback, invalid_target, actor_error };
+enum class Status {
+    ok,
+    grid_exit,
+    branch,
+    clearance,
+    joint_limit,
+    speed,
+    unsafe_phase,
+    reconstruction_error,
+    phase_jump,
+    timing,
+    invalid_feedback,
+    invalid_target,
+    actor_error
+};
 
 // Where a rejection occurred. Only policy_command means the RL proposal was
 // evaluated and rejected; feedback and reset failures are different events.
@@ -99,7 +113,7 @@ struct StepResult {
 struct Feedback {
     Vec2 x{}, xdot{}; // synchronized actual task state and velocity
     Joints q{};       // synchronized measured robot joint angles
-    double time = 0; // monotonic seconds
+    double time = 0;  // monotonic seconds
 };
 
 struct FeedbackLimits {
@@ -116,13 +130,13 @@ struct FeedbackLimits {
 // each step() uses measured feedback and a bounded inverse-LUT re-acquisition.
 // A non-ok result contains no command to send; reset() is then required.
 class FeedbackController {
-public:
+  public:
     FeedbackController(const Lookup& lookup, const Actor& actor, FeedbackLimits limits);
     StepResult reset(const Feedback& measured);
     StepResult step(const Feedback& measured, Vec2 x_target_next);
     std::array<float, 40> observation() const;
 
-private:
+  private:
     std::array<float, 40> make_observation(const Feedback& measured,
                                            const PhaseEstimate& phase) const;
     void shift_history(const Feedback& measured);
@@ -142,13 +156,11 @@ private:
 // Public one-call interface. The first call acquires phase and returns no
 // command. A failure latches until the caller explicitly passes rearm=true.
 class T6 {
-public:
-    T6(const std::string& onnx_path, const std::string& lut_directory,
-       FeedbackLimits limits);
-    StepResult operator()(const Feedback& measured, Vec2 x_target_next,
-                          bool rearm = false);
+  public:
+    T6(const std::string& onnx_path, const std::string& lut_directory, FeedbackLimits limits);
+    StepResult operator()(const Feedback& measured, Vec2 x_target_next, bool rearm = false);
 
-private:
+  private:
     Lookup lookup_;
     Actor actor_;
     FeedbackController controller_;
@@ -160,14 +172,14 @@ private:
 // One instance per trajectory/control stream. The caller supplies measured
 // task state x=(theta,s) and xdot each 10 ms, in the same units as training.
 class Controller {
-public:
+  public:
     Controller(const Lookup& lookup, const Actor& actor);
     StepResult reset(Vec2 x, Vec2 xdot);
     StepResult reset(Vec2 x, Vec2 xdot, Vec2 registered_phase);
     StepResult step(Vec2 x_next, Vec2 xdot_next);
     std::array<float, 40> observation() const;
 
-private:
+  private:
     const Lookup& lookup_;
     const Actor& actor_;
     bool ready_ = false;

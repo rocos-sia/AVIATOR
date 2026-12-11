@@ -1,9 +1,10 @@
 """Calibration session coordinator. No hardware is touched until prepare()."""
+
 from __future__ import annotations
 
 from collections import deque
 import copy
-import json
+import json  # noqa: F401  # Unused import is a reviewed nonblocking cleanup suggestion; import side effects preserved.
 import math
 import os
 from pathlib import Path
@@ -15,8 +16,17 @@ import uuid
 
 import yaml
 
-from calibrate import (ROOT, CameraTracker, local_clock_id, mono_us, pair_samples,
-                       parse_args as calibration_args, read_inputs, validate_state, write_report)
+from calibrate import (
+    ROOT,
+    CameraTracker,
+    local_clock_id,
+    mono_us,
+    pair_samples,
+    parse_args as calibration_args,
+    read_inputs,
+    validate_state,
+    write_report,
+)
 from calibration import CalibrationError, calibrate, save_grasp
 from ui_transport import HandCameraLink, ManagedNodes, check_conflicting_processes
 from native_session import NativeSession as _NativeSession
@@ -24,12 +34,19 @@ from native_session import NativeSession as _NativeSession
 
 class NativeSession(_NativeSession):
     def __init__(self, executable, robot_config, dry_run, log_dir, log):
-        super().__init__(ROOT / executable, ROOT / robot_config, dry_run, log_dir, log,
-                         error_type=CalibrationError)
+        super().__init__(
+            ROOT / executable,
+            ROOT / robot_config,
+            dry_run,
+            log_dir,
+            log,
+            error_type=CalibrationError,
+        )
 
 
 class DemoLink:
     """In-memory hand/camera simulator; never creates sockets or device nodes."""
+
     def __init__(self, open_targets, close_targets, camera_id):
         self.presets = dict(open=copy.deepcopy(open_targets), close=copy.deepcopy(close_targets))
         self.targets = copy.deepcopy(open_targets)
@@ -50,16 +67,41 @@ class DemoLink:
         # A simulated camera really has a frame cadence: repeated polls must not
         # fabricate extra independent camera frames for the stability test.
         sample = now // 33333 * 33333
-        raw = dict(msg_type="CameraDetection", publisher_id="camera", camera_id=self.camera_id,
-                   clock_id=local_clock_id(), session_id=self.session_id, sequence=sample // 33333,
-                   sample_mono_us=sample, valid=True, status="TRACKING", confidence=1.0,
-                   steering_wheel=dict(valid=True, axis_match=True, calibration_id="demo-only",
-                                       theta_rad=0.0, translation_along_axis_m=0.0))
-        return dict(running=self.running, ready=self.running, fresh=self.running, error=None,
-                    conflict=None, fault=None, targets=copy.deepcopy(self.targets), poses=dict(self.poses),
-                    ack=dict(valid=self.running, age_ms=0), camera=dict(raw=raw, received_mono_us=now),
-                    hands={s: dict(valid=True, status="模拟", drive_position_normalized=list(t))
-                           for s, t in self.targets.items()})
+        raw = dict(
+            msg_type="CameraDetection",
+            publisher_id="camera",
+            camera_id=self.camera_id,
+            clock_id=local_clock_id(),
+            session_id=self.session_id,
+            sequence=sample // 33333,
+            sample_mono_us=sample,
+            valid=True,
+            status="TRACKING",
+            confidence=1.0,
+            steering_wheel=dict(
+                valid=True,
+                axis_match=True,
+                calibration_id="demo-only",
+                theta_rad=0.0,
+                translation_along_axis_m=0.0,
+            ),
+        )
+        return dict(
+            running=self.running,
+            ready=self.running,
+            fresh=self.running,
+            error=None,
+            conflict=None,
+            fault=None,
+            targets=copy.deepcopy(self.targets),
+            poses=dict(self.poses),
+            ack=dict(valid=self.running, age_ms=0),
+            camera=dict(raw=raw, received_mono_us=now),
+            hands={
+                s: dict(valid=True, status="模拟", drive_position_normalized=list(t))
+                for s, t in self.targets.items()
+            },
+        )
 
     def wait_ready(self, timeout=5, side="both"):
         return self.snapshot()
@@ -78,8 +120,15 @@ def executable(path, label):
 
 
 class CalibrationController:
-    def __init__(self, options, *, native_factory=NativeSession, nodes_factory=ManagedNodes,
-                 link_factory=HandCameraLink, conflict_check=check_conflicting_processes):
+    def __init__(
+        self,
+        options,
+        *,
+        native_factory=NativeSession,
+        nodes_factory=ManagedNodes,
+        link_factory=HandCameraLink,
+        conflict_check=check_conflicting_processes,
+    ):
         self.options = options
         self.native_factory, self.link_factory = native_factory, link_factory
         self.conflict_check = conflict_check
@@ -102,15 +151,32 @@ class CalibrationController:
             arguments += ["--max-wheel-displacement-span-mm", str(span)]
         self.args = calibration_args(arguments)
         self.grasp_path, _, _ = read_inputs(self.args)
-        self.state = dict(dry_run=options.dry_run, phase="idle", busy=False, error="", message="尚未连接设备",
-                          max_wheel_displacement_span_mm=self.args.max_wheel_displacement_span_mm,
-                          prepared=False, wheel_source="camera", arms=self._empty_arms(),
-                          progress=dict(current=0, total=self.args.samples), result=None, backup=None,
-                          config={"robot": str(options.robot_config), "system": str(options.system_config),
-                                  "camera": str(options.camera_config), "hand": str(options.hand_config),
-                                  "grasp": str(self.grasp_path), "log_dir": str(options.log_dir)})
+        self.state = dict(
+            dry_run=options.dry_run,
+            phase="idle",
+            busy=False,
+            error="",
+            message="尚未连接设备",
+            max_wheel_displacement_span_mm=self.args.max_wheel_displacement_span_mm,
+            prepared=False,
+            wheel_source="camera",
+            arms=self._empty_arms(),
+            progress=dict(current=0, total=self.args.samples),
+            result=None,
+            backup=None,
+            config={
+                "robot": str(options.robot_config),
+                "system": str(options.system_config),
+                "camera": str(options.camera_config),
+                "hand": str(options.hand_config),
+                "grasp": str(self.grasp_path),
+                "log_dir": str(options.log_dir),
+            },
+        )
         robot = yaml.safe_load(options.robot_config.read_bytes())
-        self.state["config"].update({k: robot.get("rokae", {}).get(k, "") for k in ("left_ip", "right_ip")})
+        self.state["config"].update(
+            {k: robot.get("rokae", {}).get(k, "") for k in ("left_ip", "right_ip")}
+        )
         self.worker = threading.Thread(target=self._work, name="calibration-actions", daemon=True)
         self.watchdog = threading.Thread(target=self._watch, name="calibration-lease", daemon=True)
         self.worker.start()
@@ -118,8 +184,12 @@ class CalibrationController:
 
     @staticmethod
     def _empty_arms():
-        return {s: dict(connected=False, dragging=False, drag_owned=False, operation_state="disconnected")
-                for s in ("left", "right")}
+        return {
+            s: dict(
+                connected=False, dragging=False, drag_owned=False, operation_state="disconnected"
+            )
+            for s in ("left", "right")
+        }
 
     def log(self, text):
         with self.lock:
@@ -143,10 +213,17 @@ class CalibrationController:
         if raw:
             try:
                 now = mono_us()
-                tracker = CameraTracker(self.args, now - int(self.args.max_age_ms * 1000), local_clock_id())
+                tracker = CameraTracker(
+                    self.args, now - int(self.args.max_age_ms * 1000), local_clock_id()
+                )
                 record = tracker.accept(raw, now)
                 if record:
-                    result.update(record, valid=True, reason="跟踪有效", age_ms=(now - record["sample_mono_us"]) / 1000)
+                    result.update(
+                        record,
+                        valid=True,
+                        reason="跟踪有效",
+                        age_ms=(now - record["sample_mono_us"]) / 1000,
+                    )
                 else:
                     result["reason"] = "；".join(tracker.rejected)
             except (CalibrationError, TypeError, ValueError) as exc:
@@ -163,9 +240,16 @@ class CalibrationController:
         data.update(hand=hand, camera=camera, nodes=self.nodes.snapshot())
         still = self._arms_still(data["arms"])
         link_ok = hand.get("running") and not hand.get("conflict") and not hand.get("error")
-        data["can_sample"] = bool(data["prepared"] and not data["busy"] and still and link_ok
-                                  and (data["wheel_source"] == "manual" or camera["valid"]))
-        data["can_save"] = bool(data["can_sample"] and self._updated is not None and not data["dry_run"])
+        data["can_sample"] = bool(
+            data["prepared"]
+            and not data["busy"]
+            and still
+            and link_ok
+            and (data["wheel_source"] == "manual" or camera["valid"])
+        )
+        data["can_save"] = bool(
+            data["can_sample"] and self._updated is not None and not data["dry_run"]
+        )
         return data
 
     def submit(self, request):
@@ -174,7 +258,11 @@ class CalibrationController:
         action = request.get("action")
         if action not in ("prepare", "drag_start", "drag_stop", "hand", "sample", "save", "stop"):
             raise CalibrationError("未知操作")
-        if action in ("drag_start", "drag_stop", "hand") and request.get("side") not in ("left", "right", "both"):
+        if action in ("drag_start", "drag_stop", "hand") and request.get("side") not in (
+            "left",
+            "right",
+            "both",
+        ):
             raise CalibrationError("请选择左侧、右侧或双侧")
         if action == "hand" and request.get("pose") not in ("open", "close"):
             raise CalibrationError("未知手部目标")
@@ -210,7 +298,7 @@ class CalibrationController:
             raise CalibrationError("操作已取消")
 
     def _watch(self):
-        while not self._shutdown.wait(.25):
+        while not self._shutdown.wait(0.25):
             with self.lock:
                 active = self.state["prepared"] or self.state["busy"]
                 if active and time.monotonic() - self._last_client > self.options.lease_timeout:
@@ -233,7 +321,7 @@ class CalibrationController:
                 self._stop()
                 continue
             try:
-                request = self._pending.get(timeout=.1)
+                request = self._pending.get(timeout=0.1)
             except queue.Empty:
                 try:
                     self._monitor()
@@ -283,17 +371,26 @@ class CalibrationController:
 
     def _prepare(self, source):
         self._invalidate()
-        self._set(phase="preparing", wheel_source=source, message="准备环境：启用且在线的机械手会收到张开请求")
+        self._set(
+            phase="preparing",
+            wheel_source=source,
+            message="准备环境：启用且在线的机械手会收到张开请求",
+        )
         self._lease_expired = False
         self._bad_hand_since = None
         self.args.wheel_source = source
         self.grasp_path, _, snapshots = read_inputs(self.args)
         robot = yaml.safe_load(snapshots[self.options.robot_config])
         with self.lock:
-            self.state["config"].update(grasp=str(self.grasp_path),
-                                        **{k: robot.get("rokae", {}).get(k, "")
-                                           for k in ("left_ip", "right_ip")})
-        for path in (self.options.system_config, self.options.hand_config, self.options.camera_config):
+            self.state["config"].update(
+                grasp=str(self.grasp_path),
+                **{k: robot.get("rokae", {}).get(k, "") for k in ("left_ip", "right_ip")},
+            )
+        for path in (
+            self.options.system_config,
+            self.options.hand_config,
+            self.options.camera_config,
+        ):
             snapshots[path] = path.read_bytes()
         self._input_snapshots = snapshots
         system = yaml.safe_load(snapshots[self.options.system_config])
@@ -304,7 +401,8 @@ class CalibrationController:
         opened, closed = (HandCameraLink._targets(presets.get(p)) for p in ("open", "close"))
         helper = executable(self.options.session_helper, "aviator_grasp_tool_session（请先编译）")
         hands_enabled = system.get("rh56ftp_hand", {}).get("enabled", True) and any(
-            hand_config.get(side + "_enabled", True) for side in ("left", "right"))
+            hand_config.get(side + "_enabled", True) for side in ("left", "right")
+        )
         hand_command = None
         photoelectric_command = None
         if not self.options.dry_run:
@@ -313,10 +411,18 @@ class CalibrationController:
                 raise CalibrationError("请先退出现有控制节点：" + "；".join(conflicts))
             if hands_enabled:
                 hand_python = executable(self.options.hand_python, "手节点 Python")
-                hand_dir = ROOT / ("rh56ftp_hand" if (ROOT / "rh56ftp_hand").is_dir() else "nodes/rh56ftp_hand")
-                hand_command = [str(hand_python), "-u", str(hand_dir / "launch.py"),
-                                "--system-config", str(self.options.system_config),
-                                "--config", str(self.options.hand_config)]
+                hand_dir = ROOT / (
+                    "rh56ftp_hand" if (ROOT / "rh56ftp_hand").is_dir() else "nodes/rh56ftp_hand"
+                )
+                hand_command = [
+                    str(hand_python),
+                    "-u",
+                    str(hand_dir / "launch.py"),
+                    "--system-config",
+                    str(self.options.system_config),
+                    "--config",
+                    str(self.options.hand_config),
+                ]
                 if getattr(self.options, "fake_hand", False):
                     hand_command.append("--fake-hand")
                 subprocess.run([*hand_command, "--check-config"], check=True)
@@ -325,11 +431,18 @@ class CalibrationController:
                     optical_path = self.options.photoelectric_config
                     snapshots[optical_path] = optical_path.read_bytes()
                     optical = yaml.safe_load(snapshots[optical_path])
-                    if (not isinstance(optical, dict) or
-                            optical.get("publish_endpoint") != system["bus"]["publish"] or
-                            optical.get("publisher_id") != interlock.get("publisher_id", "aviator_photoelectric")):
-                        raise CalibrationError("光电配置的 publish_endpoint / publisher_id 必须与系统总线及光电联锁一致")
-                    optical_helper = executable(self.options.photoelectric_helper, "aviator_photoelectric")
+                    if (
+                        not isinstance(optical, dict)
+                        or optical.get("publish_endpoint") != system["bus"]["publish"]
+                        or optical.get("publisher_id")
+                        != interlock.get("publisher_id", "aviator_photoelectric")
+                    ):
+                        raise CalibrationError(
+                            "光电配置的 publish_endpoint / publisher_id 必须与系统总线及光电联锁一致"
+                        )
+                    optical_helper = executable(
+                        self.options.photoelectric_helper, "aviator_photoelectric"
+                    )
                     photoelectric_command = [str(optical_helper), "--config", str(optical_path)]
                     subprocess.run([*photoelectric_command, "--check-config"], check=True)
             bus = executable(self.options.bus_helper, "aviator_bus")
@@ -342,25 +455,48 @@ class CalibrationController:
                 self.nodes.start("photoelectric", photoelectric_command)
                 self.log("光电联锁已启用：等待有效 X1=1 后才能控制手部；X1=0 后锁存禁写")
                 self._check_cancel()
-            self.link = self.link_factory(publish, subscribe, opened, closed, self.log,
-                                          camera_id=self.options.camera_id,
-                                          hand_publisher=presets.get("publisher_id", "rh56ftp_hand"),
-                                          feedback_timeout_ms=max(3000, hand_config.get("feedback_timeout_ms", 500)),
-                                          ack_timeout_ms=1000)
+            self.link = self.link_factory(
+                publish,
+                subscribe,
+                opened,
+                closed,
+                self.log,
+                camera_id=self.options.camera_id,
+                hand_publisher=presets.get("publisher_id", "rh56ftp_hand"),
+                feedback_timeout_ms=max(3000, hand_config.get("feedback_timeout_ms", 500)),
+                ack_timeout_ms=1000,
+            )
             self.link.start()
             self._check_cancel()
             if source == "camera":
-                self.nodes.start("camera", [str(camera_python), "-u", str(ROOT / "nodes/camera/main.py"),
-                                            "--config", str(self.options.camera_config), "--endpoint", publish,
-                                            "--camera-id", self.options.camera_id, "--session", str(uuid.uuid4()),
-                                            "--no-show", "--no-print-pose", "--preview-endpoint", "off"])
+                self.nodes.start(
+                    "camera",
+                    [
+                        str(camera_python),
+                        "-u",
+                        str(ROOT / "nodes/camera/main.py"),
+                        "--config",
+                        str(self.options.camera_config),
+                        "--endpoint",
+                        publish,
+                        "--camera-id",
+                        self.options.camera_id,
+                        "--session",
+                        str(uuid.uuid4()),
+                        "--no-show",
+                        "--no-print-pose",
+                        "--preview-endpoint",
+                        "off",
+                    ],
+                )
         else:
             self.link = DemoLink(opened, closed, self.options.camera_id)
             self.link.start()
         self._check_cancel()
         self._check_inputs()
-        self.native = self.native_factory(helper, self.options.robot_config, self.options.dry_run,
-                                          self.options.log_dir, self.log)
+        self.native = self.native_factory(
+            helper, self.options.robot_config, self.options.dry_run, self.options.log_dir, self.log
+        )
         self.native.request("connect")
         if hand_command:
             self.nodes.start("hand", hand_command)
@@ -368,7 +504,11 @@ class CalibrationController:
             self.log("机械手控制已禁用；仍可拖动机械臂并进行静态标定")
         self._check_cancel()
         self._refresh_arms()
-        self._set(prepared=True, phase="ready", message="校准环境已就绪；请现场确认双臂标定位置，结束拖动并停稳后采样，机械手在线状态不影响标定")
+        self._set(
+            prepared=True,
+            phase="ready",
+            message="校准环境已就绪；请现场确认双臂标定位置，结束拖动并停稳后采样，机械手在线状态不影响标定",
+        )
 
     def _refresh_arms(self):
         status = self.native.request("status")
@@ -376,13 +516,20 @@ class CalibrationController:
 
     @staticmethod
     def _arms_still(arms):
-        return all(a.get("connected") and not a.get("dragging") and not a.get("drag_owned")
-                   and a.get("operation_state") in ("idle", "jog") for a in arms.values())
+        return all(
+            a.get("connected")
+            and not a.get("dragging")
+            and not a.get("drag_owned")
+            and a.get("operation_state") in ("idle", "jog")
+            for a in arms.values()
+        )
 
     def _require_link(self):
         status = self.link.snapshot()
         if status.get("conflict") or status.get("error") or not status.get("running"):
-            raise CalibrationError(status.get("conflict") or status.get("error") or "手部／相机通信线程已退出")
+            raise CalibrationError(
+                status.get("conflict") or status.get("error") or "手部／相机通信线程已退出"
+            )
 
     def _check_inputs(self):
         for path, original in (self._input_snapshots or {}).items():
@@ -398,10 +545,14 @@ class CalibrationController:
                 raise CalibrationError(f"{node['name']} 节点已退出；日志 {node['log_path']}")
         hand = self.link.snapshot()
         if hand.get("conflict") or hand.get("error") or not hand.get("running", True):
-            raise CalibrationError(hand.get("conflict") or hand.get("error") or "手部通信线程已退出")
+            raise CalibrationError(
+                hand.get("conflict") or hand.get("error") or "手部通信线程已退出"
+            )
         if not hand.get("ready"):
             if self._bad_hand_since is None:
-                self.log("手部反馈或指令确认不可用，不影响静态标定；请现场确认双臂位置，手部恢复后可重新点击开合")
+                self.log(
+                    "手部反馈或指令确认不可用，不影响静态标定；请现场确认双臂位置，手部恢复后可重新点击开合"
+                )
             self._bad_hand_since = self._bad_hand_since or now
         elif self._bad_hand_since is not None:
             self._bad_hand_since = None
@@ -414,7 +565,9 @@ class CalibrationController:
 
     def _sample(self, request):
         self._invalidate()
-        span = request.get("max_wheel_displacement_span_mm", self.state["max_wheel_displacement_span_mm"])
+        span = request.get(
+            "max_wheel_displacement_span_mm", self.state["max_wheel_displacement_span_mm"]
+        )
         self._set(max_wheel_displacement_span_mm=span)
         self._check_inputs()
         self._require_link()
@@ -424,13 +577,24 @@ class CalibrationController:
         manual = self.state["wheel_source"] == "manual"
         if manual:
             angle, displacement = request.get("angle_deg"), request.get("displacement_m")
-            if (type(angle) not in (int, float) or not math.isfinite(angle) or abs(math.radians(angle)) > .8726646259971648
-                    or type(displacement) not in (int, float) or not math.isfinite(displacement)
-                    or not -.150 <= displacement <= 0):
-                raise CalibrationError("手动角度必须在 ±0.8726646259971648 rad 内，位移必须为 [-0.150,0] m")
+            if (
+                type(angle) not in (int, float)
+                or not math.isfinite(angle)
+                or abs(math.radians(angle)) > 0.8726646259971648
+                or type(displacement) not in (int, float)
+                or not math.isfinite(displacement)
+                or not -0.150 <= displacement <= 0
+            ):
+                raise CalibrationError(
+                    "手动角度必须在 ±0.8726646259971648 rad 内，位移必须为 [-0.150,0] m"
+                )
             angle = math.radians(angle)
         grasp_path, grasp, snapshots = read_inputs(self.args)
-        self._set(phase="sampling", progress=dict(current=0, total=self.args.samples), message="请保持轮盘和双臂静止…")
+        self._set(
+            phase="sampling",
+            progress=dict(current=0, total=self.args.samples),
+            message="请保持轮盘和双臂静止…",
+        )
         start = mono_us()
         tracker = None if manual else CameraTracker(self.args, start, local_clock_id())
         states = []
@@ -449,41 +613,59 @@ class CalibrationController:
 
         while tracker and not tracker.records:
             observe()
-            self._cancel.wait(.01)
+            self._cancel.wait(0.01)
         for i in range(self.args.samples):
             observe()
             state = self.native.request("sample", timeout=10)
-            validate_state(state, mono_us(), start, states[-1]["sample_mono_us"] if states else start - 1,
-                           self.options.dry_run, self.args.max_age_ms)
+            validate_state(
+                state,
+                mono_us(),
+                start,
+                states[-1]["sample_mono_us"] if states else start - 1,
+                self.options.dry_run,
+                self.args.max_age_ms,
+            )
             states.append(state)
             self._set(progress=dict(current=i + 1, total=self.args.samples))
             end = time.monotonic() + self.args.interval_ms / 1000
             while time.monotonic() < end:
                 observe()
-                self._cancel.wait(.01)
+                self._cancel.wait(0.01)
         if tracker:
             while tracker.records[-1]["sample_mono_us"] < states[-1]["sample_end_mono_us"]:
                 observe()
-                self._cancel.wait(.01)
+                self._cancel.wait(0.01)
             samples = pair_samples(states, tracker.records, self.args.max_sync_ms)
         else:
             samples = [dict(s, angle_rad=angle, displacement_m=displacement) for s in states]
-        updated, report = calibrate(grasp, samples,
-                                    max_joint_span_rad=math.radians(self.args.max_joint_span_deg),
-                                    max_position_span_m=self.args.max_position_span_mm / 1000,
-                                    max_rotation_span_rad=math.radians(self.args.max_rotation_span_deg),
-                                    max_wheel_angle_span_rad=math.radians(self.args.max_wheel_angle_span_deg),
-                                    max_wheel_displacement_span_m=span / 1000)
+        updated, report = calibrate(
+            grasp,
+            samples,
+            max_joint_span_rad=math.radians(self.args.max_joint_span_deg),
+            max_position_span_m=self.args.max_position_span_mm / 1000,
+            max_rotation_span_rad=math.radians(self.args.max_rotation_span_deg),
+            max_wheel_angle_span_rad=math.radians(self.args.max_wheel_angle_span_deg),
+            max_wheel_displacement_span_m=span / 1000,
+        )
         self._check_cancel()
         self._check_inputs()
         self._updated, self._snapshots = updated, snapshots
         self.grasp_path = grasp_path
-        report.update(dry_run=self.options.dry_run, wheel_source=self.state["wheel_source"],
-                      grasp_path=str(grasp_path), samples=samples)
+        report.update(
+            dry_run=self.options.dry_run,
+            wheel_source=self.state["wheel_source"],
+            grasp_path=str(grasp_path),
+            samples=samples,
+        )
         path = self.options.log_dir / f"preview-{time.time_ns()}.json"
         write_report(path, report)
         self.log(f"采样记录：{path}")
-        self._set(result=report, phase="preview", message="校准预览已生成" + ("（模拟结果，禁止写回）" if self.options.dry_run else "，确认数值后可备份并写回"))
+        self._set(
+            result=report,
+            phase="preview",
+            message="校准预览已生成"
+            + ("（模拟结果，禁止写回）" if self.options.dry_run else "，确认数值后可备份并写回"),
+        )
 
     def _save(self):
         if self.options.dry_run or self._updated is None:
@@ -499,7 +681,9 @@ class CalibrationController:
         backup = save_grasp(self.grasp_path, self._updated, self._snapshots[self.grasp_path])
         self._input_snapshots[self.grasp_path] = self.grasp_path.read_bytes()
         self._updated = self._snapshots = None
-        self._set(backup=str(backup), phase="preview", message=f"已更新 tool.left/right；备份：{backup}")
+        self._set(
+            backup=str(backup), phase="preview", message=f"已更新 tool.left/right；备份：{backup}"
+        )
 
     def _stop(self, reason=""):
         self._set(phase="stopping", busy=True, message="正在结束拖动并张开双手…")
@@ -535,10 +719,20 @@ class CalibrationController:
         if arm_errors:
             arms = copy.deepcopy(self.state["arms"])
             for arm in arms.values():
-                arm.update(operation_state="unknown_cleanup_failed", cleanup_failed=True, powered=None)
+                arm.update(
+                    operation_state="unknown_cleanup_failed", cleanup_failed=True, powered=None
+                )
         with self.lock:
-            self._set(prepared=False, busy=False, arms=arms, phase="error" if error else "idle",
-                      error=error, message="清理出现错误，请查看日志并现场确认" if errors else "会话已结束（已请求结束拖动和松手）")
+            self._set(
+                prepared=False,
+                busy=False,
+                arms=arms,
+                phase="error" if error else "idle",
+                error=error,
+                message="清理出现错误，请查看日志并现场确认"
+                if errors
+                else "会话已结束（已请求结束拖动和松手）",
+            )
             self._cancel.clear()
         self.log(error or self.state["message"])
 

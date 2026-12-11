@@ -3,6 +3,7 @@
 The inherited -1 target is an internal stop marker only. It never reaches the
 angle registers: all six ready channels produce one acknowledged pause write.
 """
+
 from rh56ftp_node import WholeHandPauseNode, monotonic_us
 
 
@@ -15,10 +16,13 @@ class EventHandNode(WholeHandPauseNode):
         return now < previous
 
     def _apply_command(self, command, now):
-        action = command.get('action_id')
-        if (command['valid'] and action is not None and
-                (command['session_id'], action) == self.retired_action):
-            raise ValueError('Action was revoked/protected; send a new action_id to resume')
+        action = command.get("action_id")
+        if (
+            command["valid"]
+            and action is not None
+            and (command["session_id"], action) == self.retired_action
+        ):
+            raise ValueError("Action was revoked/protected; send a new action_id to resume")
         super()._apply_command(command, now)
 
     def _motion_write_failed(self, new_action, motion_changed):
@@ -32,7 +36,7 @@ class EventHandNode(WholeHandPauseNode):
 
     def supervise(self, now=None):
         now = monotonic_us() if now is None else now
-        if not self.photoelectric.status()['write_allowed']:
+        if not self.photoelectric.status()["write_allowed"]:
             self.command_valid = False
             return
         if self.feedback_only:
@@ -48,7 +52,8 @@ class EventHandNode(WholeHandPauseNode):
         # require immediate protection.
         unavailable = self.command_valid and any(
             link is not None and not self.snapshots[side].fresh(now, self.feedback_timeout_us)
-            for side, link in self.links.items())
+            for side, link in self.links.items()
+        )
         if unavailable:
             self._safe_required = True
         if self._safe_required:
@@ -56,18 +61,18 @@ class EventHandNode(WholeHandPauseNode):
                 try:
                     self._safe_pose(now=now)
                 except Exception as exc:
-                    self.diag.emit('safe_pose_failed', reason=str(exc))
+                    self.diag.emit("safe_pose_failed", reason=str(exc))
             return
         if self.command_valid and self.last_command:
             try:
                 self._apply_motion(self.last_command, now)
             except Exception as exc:
                 # Failed pause writes remain pending; no fake successful hold/ACK.
-                self.diag.emit('hold_write_failed', reason=str(exc))
+                self.diag.emit("hold_write_failed", reason=str(exc))
 
     def make_state(self, now=None):
         state = super().make_state(now)
-        state['command_delivery'] = 'event'
-        for side, hand in state['hands'].items():
-            hand['sample_time_basis'] = 'host_rs485_read'
+        state["command_delivery"] = "event"
+        for side, hand in state["hands"].items():
+            hand["sample_time_basis"] = "host_rs485_read"
         return state

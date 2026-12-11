@@ -35,8 +35,7 @@ class Vector {
     Vector(double x, double y, double z) : v(x, y, z) {}
     // Accept any 3-vector Eigen expression (Vector3d, and the lazy expression
     // templates produced by +,-,*,/), so `return v + o.v;` converts in one step.
-    template <typename Derived>
-    Vector(const Eigen::MatrixBase<Derived> &e) : v(e) {}
+    template <typename Derived> Vector(const Eigen::MatrixBase<Derived>& e) : v(e) {}
 
     double x() const { return v.x(); }
     double y() const { return v.y(); }
@@ -44,12 +43,12 @@ class Vector {
 
     void Normalize() { v.normalize(); }
 
-    Vector operator+(const Vector &o) const { return v + o.v; }
-    Vector operator-(const Vector &o) const { return v - o.v; }
+    Vector operator+(const Vector& o) const { return v + o.v; }
+    Vector operator-(const Vector& o) const { return v - o.v; }
     Vector operator-() const { return -v; }
     Vector operator*(double s) const { return v * s; }
     Vector operator/(double s) const { return v / s; }
-    friend Vector operator*(double s, const Vector &a) { return a.v * s; }
+    friend Vector operator*(double s, const Vector& a) { return a.v * s; }
 };
 
 // --- Rotation ---------------------------------------------------------------
@@ -61,16 +60,13 @@ class Rotation {
     Eigen::Matrix3d m{Eigen::Matrix3d::Identity()};
 
     Rotation() = default;
-    Rotation(const Eigen::Matrix3d &M) : m(M) {}
-    Rotation(double r00, double r01, double r02,
-             double r10, double r11, double r12,
-             double r20, double r21, double r22) {
-        m << r00, r01, r02,
-             r10, r11, r12,
-             r20, r21, r22;
+    Rotation(const Eigen::Matrix3d& M) : m(M) {}
+    Rotation(double r00, double r01, double r02, double r10, double r11, double r12, double r20,
+             double r21, double r22) {
+        m << r00, r01, r02, r10, r11, r12, r20, r21, r22;
     }
 
-    static Rotation Rot(const Vector &axis, double angle) {
+    static Rotation Rot(const Vector& axis, double angle) {
         return Rotation(Eigen::AngleAxisd(angle, axis.v.normalized()).toRotationMatrix());
     }
     static Rotation RotZ(double angle) {
@@ -82,8 +78,8 @@ class Rotation {
     }
 
     Rotation Inverse() const { return Rotation(m.transpose()); }
-    Rotation operator*(const Rotation &o) const { return Rotation(m * o.m); }
-    Vector operator*(const Vector &o) const { return Vector(m * o.v); }
+    Rotation operator*(const Rotation& o) const { return Rotation(m * o.m); }
+    Vector operator*(const Vector& o) const { return Vector(m * o.v); }
 
     // KDL::Rotation::GetRot() returns the axis-angle vector (angle * axis).
     Vector GetRot() const {
@@ -100,15 +96,15 @@ class Rotation {
 // PIN_IK::CartToJnt.
 class Frame {
   public:
-    Rotation M;   // rotation part (default identity)
-    Vector p;     // translation part (default zero)
+    Rotation M; // rotation part (default identity)
+    Vector p;   // translation part (default zero)
 
     Frame() = default;
-    Frame(const Rotation &R, const Vector &P) : M(R), p(P) {}
-    Frame(const pinocchio::SE3 &s) : M(s.rotation()), p(s.translation()) {}
+    Frame(const Rotation& R, const Vector& P) : M(R), p(P) {}
+    Frame(const pinocchio::SE3& s) : M(s.rotation()), p(s.translation()) {}
 
     Frame Inverse() const { return Frame(M.Inverse(), -(M.Inverse() * p)); }
-    Frame operator*(const Frame &o) const { return Frame(M * o.M, M * o.p + p); }
+    Frame operator*(const Frame& o) const { return Frame(M * o.M, M * o.p + p); }
 
     operator pinocchio::SE3() const { return pinocchio::SE3(M.m, p.v); }
 };

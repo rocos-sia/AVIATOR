@@ -1,4 +1,5 @@
 """Sampling and owned Bus/Camera session for the native calibration window."""
+
 from __future__ import annotations
 
 import fcntl
@@ -17,9 +18,16 @@ import zmq
 from scripts.log_paths import new_log_directory
 from tools.grasp_tool_calibration.ui_transport import ManagedNodes
 from tools.steering_wheel_calibration.calibrate import (
-    build_calibration, load_document, valid_detection, write_document)
+    build_calibration,
+    load_document,
+    valid_detection,
+    write_document,
+)
 from tools.steering_wheel_calibration.geometry import (
-    CalibrationError, average_pose_matrices, pose_to_matrix)
+    CalibrationError,
+    average_pose_matrices,
+    pose_to_matrix,
+)
 from nodes.camera.steering_wheel import SteeringWheelObservation
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -45,7 +53,10 @@ class CalibrationSession:
         self.second_text = "未采集"
 
     def fresh(self, now):
-        return self.latest is not None and 0 <= now - self.latest["sample_mono_us"] <= self.args.stale_ms * 1000
+        return (
+            self.latest is not None
+            and 0 <= now - self.latest["sample_mono_us"] <= self.args.stale_ms * 1000
+        )
 
     def begin(self, point, now):
         if self.pending:
@@ -73,9 +84,12 @@ class CalibrationSession:
         if data.get("camera_id") != self.args.camera_id:
             return
         sample = data.get("sample_mono_us")
-        if (isinstance(sample, bool) or not isinstance(sample, int)
-                or not 0 <= now - sample <= self.args.stale_ms * 1000
-                or sample <= self.last_sample):
+        if (
+            isinstance(sample, bool)
+            or not isinstance(sample, int)
+            or not 0 <= now - sample <= self.args.stale_ms * 1000
+            or sample <= self.last_sample
+        ):
             return
         self.last_sample = sample
         if not valid_detection(data, self.args):
@@ -87,8 +101,11 @@ class CalibrationSession:
             self.latest = None
             return
         self.latest = data
-        if (not self.pending or sample < self.started
-                or sample < self.last_record + self.args.sample_interval_ms * 1000):
+        if (
+            not self.pending
+            or sample < self.started
+            or sample < self.last_record + self.args.sample_interval_ms * 1000
+        ):
             return
         self.records.append(data)
         self.matrices.append(matrix)
@@ -124,15 +141,21 @@ class CalibrationSession:
         fresh = self.fresh(now)
         observation = self.observer.observe(self.latest) if fresh else {}
         valid = fresh and observation.get("valid", False)
-        return dict(message=self.message, fresh=fresh, pending=self.pending,
-                    count=len(self.records), first=self.first_text, second=self.second_text,
-                    has_zero=self.zero is not None,
-                    theta_deg=math.degrees(observation["theta_rad"]) if valid else None,
-                    depth_mm=observation["translation_along_axis_m"] * 1000 if valid else None,
-                    axis_match=observation.get("axis_match"),
-                    reason=observation.get("reason", "等待检测 / 数据已过期"),
-                    calibration_id=observation.get("calibration_id"),
-                    confidence=float(self.latest.get("confidence", 0)) if fresh else None)
+        return dict(
+            message=self.message,
+            fresh=fresh,
+            pending=self.pending,
+            count=len(self.records),
+            first=self.first_text,
+            second=self.second_text,
+            has_zero=self.zero is not None,
+            theta_deg=math.degrees(observation["theta_rad"]) if valid else None,
+            depth_mm=observation["translation_along_axis_m"] * 1000 if valid else None,
+            axis_match=observation.get("axis_match"),
+            reason=observation.get("reason", "等待检测 / 数据已过期"),
+            calibration_id=observation.get("calibration_id"),
+            confidence=float(self.latest.get("confidence", 0)) if fresh else None,
+        )
 
 
 def commands(args, session_id):
@@ -140,13 +163,29 @@ def commands(args, session_id):
     bus = config.get("bus", {})
     publish = bus.get("publish", "tcp://127.0.0.1:5555")
     subscribe = bus.get("subscribe", "tcp://127.0.0.1:5556")
-    camera = [str(args.camera_python), "-u", str(ROOT / "nodes/camera/main.py"),
-              "--config", str(args.camera_config), "--recording-config", str(args.recording_config),
-              "--camera-id", args.camera_id, "--session", session_id,
-              "--endpoint", publish, "--steering-wheel-calibration", str(args.output),
-              "--show" if args.show else "--no-show", "--print-pose"]
-    return [("bus", [str(args.bus_bin), "--config", str(args.system_config)]),
-            ("camera", camera)], subscribe
+    camera = [
+        str(args.camera_python),
+        "-u",
+        str(ROOT / "nodes/camera/main.py"),
+        "--config",
+        str(args.camera_config),
+        "--recording-config",
+        str(args.recording_config),
+        "--camera-id",
+        args.camera_id,
+        "--session",
+        session_id,
+        "--endpoint",
+        publish,
+        "--steering-wheel-calibration",
+        str(args.output),
+        "--show" if args.show else "--no-show",
+        "--print-pose",
+    ]
+    return [
+        ("bus", [str(args.bus_bin), "--config", str(args.system_config)]),
+        ("camera", camera),
+    ], subscribe
 
 
 class Worker(threading.Thread):
@@ -176,10 +215,16 @@ class Worker(threading.Thread):
             argv, endpoint = commands(self.args, self.session_id)
             for name, command in argv:
                 if not Path(command[0]).is_file() or not os.access(command[0], os.X_OK):
-                    hint = ("请通过 CAMERA_PYTHON 或 --camera-python 指定已安装相机依赖的 Python。"
-                            if name == "camera" else "请先构建 Bus，或通过 AVIATOR_BIN / --bus-bin 指定路径。")
+                    hint = (
+                        "请通过 CAMERA_PYTHON 或 --camera-python 指定已安装相机依赖的 Python。"
+                        if name == "camera"
+                        else "请先构建 Bus，或通过 AVIATOR_BIN / --bus-bin 指定路径。"
+                    )
                     raise RuntimeError(f"{name} 启动程序不存在或不可执行：{command[0]}\n{hint}")
-            lock_path = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / f"aviator-start-{os.getuid()}.lock"
+            lock_path = (
+                Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp"))
+                / f"aviator-start-{os.getuid()}.lock"
+            )
             launch_lock = lock_path.open("a")
             try:
                 fcntl.flock(launch_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -203,7 +248,10 @@ class Worker(threading.Thread):
             while not self.stop_requested.is_set():
                 for node in nodes.snapshot():
                     if not node["running"]:
-                        raise RuntimeError(f"{node['name']} 已退出 ({node['returncode']})\n" + "\n".join(node["tail"][-8:]))
+                        raise RuntimeError(
+                            f"{node['name']} 已退出 ({node['returncode']})\n"
+                            + "\n".join(node["tail"][-8:])
+                        )
                 try:
                     action = self.actions.get_nowait()
                     if action == "cancel":
@@ -244,5 +292,9 @@ class Worker(threading.Thread):
                     context.term()
                 if launch_lock is not None:
                     launch_lock.close()
-            self.publish(running=False, message=failure or "已停止相机和 Bus，可关闭窗口",
-                         log_dir=str(log_dir or ""), error=bool(failure))
+            self.publish(
+                running=False,
+                message=failure or "已停止相机和 Bus，可关闭窗口",
+                log_dir=str(log_dir or ""),
+                error=bool(failure),
+            )

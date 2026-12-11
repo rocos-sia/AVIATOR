@@ -32,8 +32,9 @@ aviator::InputPolicy photoelectricPolicy(std::string clock, const std::string& p
 PhotoelectricTelemetry::PhotoelectricTelemetry(std::string clock, std::string publisher)
     : publisher_(std::move(publisher)), guard_(photoelectricPolicy(std::move(clock), publisher_)) {}
 bool PhotoelectricTelemetry::accept(const aviator::Message& message, uint64_t now) {
-    if (message.topic != aviator::Topic::photoelectric_state || message.header.publisher_id != publisher_ ||
-        !message.body.is_object() || !message.body.contains("channel") || message.body["channel"] != "X1")
+    if (message.topic != aviator::Topic::photoelectric_state ||
+        message.header.publisher_id != publisher_ || !message.body.is_object() ||
+        !message.body.contains("channel") || message.body["channel"] != "X1")
         return false;
     const auto reject = [&] {
         brake_ = rs422::unknown;
@@ -50,11 +51,14 @@ bool PhotoelectricTelemetry::accept(const aviator::Message& message, uint64_t no
         envelope.header.valid = true;
         envelope.header.sample_mono_us = now;
     }
-    if (!guard_.accept(envelope, now, error)) return reject();
+    if (!guard_.accept(envelope, now, error))
+        return reject();
     if (!message.header.valid) {
         // An invalid receipt cannot resurrect a value already lost to silence.
-        if (previously_expired) brake_ = rs422::unknown;
-        if (!invalid_since_) invalid_since_ = now;
+        if (previously_expired)
+            brake_ = rs422::unknown;
+        if (!invalid_since_)
+            invalid_since_ = now;
         return false;
     }
     if (!message.header.sample_mono_us || message.header.sample_mono_us < sample_)
@@ -73,7 +77,8 @@ bool PhotoelectricTelemetry::accept(const aviator::Message& message, uint64_t no
     return true;
 }
 void PhotoelectricTelemetry::populate(rs422::Uplink& up, uint64_t now) const {
-    const bool invalid_expired = invalid_since_ &&
+    const bool invalid_expired =
+        invalid_since_ &&
         (now < *invalid_since_ || now - *invalid_since_ >= photoelectric_reporting_timeout_us);
     up.brake = guard_.expired(now) || invalid_expired ? rs422::unknown : brake_;
 }
@@ -81,25 +86,31 @@ CameraTelemetry::CameraTelemetry(std::string clock, std::string camera_id, std::
     : camera_id_(std::move(camera_id)), publisher_(std::move(publisher)),
       guard_(cameraPolicy(std::move(clock), publisher_)) {}
 bool CameraTelemetry::accept(const aviator::Message& message, uint64_t now) {
-    if (message.topic != aviator::Topic::camera_detection || message.header.publisher_id != publisher_ ||
-        !message.body.is_object() || !message.body.contains("camera_id") ||
-        message.body["camera_id"] != camera_id_) return false;
+    if (message.topic != aviator::Topic::camera_detection ||
+        message.header.publisher_id != publisher_ || !message.body.is_object() ||
+        !message.body.contains("camera_id") || message.body["camera_id"] != camera_id_)
+        return false;
     // A rejected observation from our source must not keep an older healthy value alive.
     roll_ = pitch_ = rs422::invalid_position;
     try {
         std::string error;
         auto envelope = message;
         envelope.header.valid = true;
-        if (!guard_.accept(envelope, now, error) || message.header.sample_mono_us <= sample_) return false;
+        if (!guard_.accept(envelope, now, error) || message.header.sample_mono_us <= sample_)
+            return false;
         sample_ = message.header.sample_mono_us;
         const auto& wheel = message.body.at("steering_wheel");
-        if (!message.header.valid || wheel.at("valid") != true) return false;
+        if (!message.header.valid || wheel.at("valid") != true)
+            return false;
         const auto& theta = wheel.at("theta_rad");
         const auto& travel = wheel.at("translation_along_axis_m");
-        if (!theta.is_number() || !travel.is_number()) return false;
+        if (!theta.is_number() || !travel.is_number())
+            return false;
         wheelPosition(-theta.get<double>(), -travel.get<double>() - .080, roll_, pitch_);
         return roll_ != rs422::invalid_position || pitch_ != rs422::invalid_position;
-    } catch (const nlohmann::json::exception&) { return false; }
+    } catch (const nlohmann::json::exception&) {
+        return false;
+    }
 }
 void CameraTelemetry::populate(rs422::Uplink& up, uint64_t now) const {
     up.roll = up.pitch = rs422::invalid_position;
@@ -137,10 +148,12 @@ void populateTelemetry(rs422::Uplink& up, const aviator::Message& state, uint64_
         if (state.body.contains("wheel_joint_measurement")) {
             try {
                 const auto& m = state.body.at("wheel_joint_measurement");
-                if (state.body.value("software_lock", false) && m.at("source") == "joint_fk" && fresh(m))
+                if (state.body.value("software_lock", false) && m.at("source") == "joint_fk" &&
+                    fresh(m))
                     wheelPosition(m.at("angle").get<double>(), m.at("displacement").get<double>(),
                                   up.joint_roll, up.joint_pitch);
-            } catch (const nlohmann::json::exception&) { /* Keep unrelated feedback available. */ }
+            } catch (const nlohmann::json::exception&) { /* Keep unrelated feedback available. */
+            }
         }
         // Rear arrival stays at the fixed uplink value 0x00, independent of discrete inputs.
     } catch (const nlohmann::json::exception&) {

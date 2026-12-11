@@ -96,7 +96,7 @@ void configureDeviceServo(DeviceServerOptions& options, const DeviceSettings& se
         return std::make_unique<OnlineServo>(resources, start);
     };
     options.joint_wheel_measurement = [estimator = resources->wheel_feedback](
-        const ArmFeedback& feedback, bool locked, uint64_t now) {
+                                          const ArmFeedback& feedback, bool locked, uint64_t now) {
         return estimator->measure(feedback, locked, now);
     };
 }

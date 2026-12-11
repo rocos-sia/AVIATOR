@@ -29,7 +29,8 @@ const std::array<std::pair<uint8_t, const char*>, 12> states{{{unknown_state, "U
                                                               {0x13, "GRASPING"},
                                                               {0x14, "RELEASING"}}};
 bool envelope(const Bytes& b, size_t n) {
-    return b.size() == n && b[0] == 0xeb && b[1] == 0x90 && b[n - 1] == checksum(b.data() + 2, n - 3);
+    return b.size() == n && b[0] == 0xeb && b[1] == 0x90 &&
+           b[n - 1] == checksum(b.data() + 2, n - 3);
 }
 } // namespace
 uint8_t checksum(const uint8_t* p, size_t n) {
@@ -69,19 +70,27 @@ bool knownFault(uint16_t c) {
            (cat == 5 && (tail == 101 || tail == 102 || tail == 301)) ||
            (cat == 6 && tail >= 301 && tail <= 303) ||
            (cat == 7 && ((tail >= 101 && tail <= 108) || (tail >= 202 && tail <= 206))) ||
-           (cat == 8 &&
-            (tail == 1 || tail == 2 || (tail >= 201 && tail <= 208) || (tail >= 210 && tail <= 212)));
+           (cat == 8 && (tail == 1 || tail == 2 || (tail >= 201 && tail <= 208) ||
+                         (tail >= 210 && tail <= 212)));
 }
 const char* faultName(uint16_t c) {
     switch (c) {
-    case unknown_fault: return "未知 / unknown";
-    case 7202: return "Core 状态反馈超时";
-    case 7203: return "Core 状态数据明确无效";
-    case 7204: return "Core 状态报文格式错误";
-    case 7205: return "Core 运行状态值不支持";
-    case 7206: return "Core 状态时间基准异常";
-    case 8212: return "Core 诊断编码异常";
-    default: return "";
+    case unknown_fault:
+        return "未知 / unknown";
+    case 7202:
+        return "Core 状态反馈超时";
+    case 7203:
+        return "Core 状态数据明确无效";
+    case 7204:
+        return "Core 状态报文格式错误";
+    case 7205:
+        return "Core 运行状态值不支持";
+    case 7206:
+        return "Core 状态时间基准异常";
+    case 8212:
+        return "Core 诊断编码异常";
+    default:
+        return "";
     }
 }
 bool samePayload(const Downlink& a, const Downlink& b) {
@@ -140,7 +149,8 @@ bool decode(const Bytes& b, Uplink& f) {
     if (!envelope(b, uplink_size))
         return false;
     if ((b[3] > 1 && b[3] != unknown) || b[4] > 3 || (b[5] && !*operationName(b[5])) ||
-        std::none_of(states.begin(), states.end(), [&](const auto& state) { return state.first == b[10]; }) ||
+        std::none_of(states.begin(), states.end(),
+                     [&](const auto& state) { return state.first == b[10]; }) ||
         (b[11] > 1 && b[11] != unknown) || (b[12] > 1 && b[12] != unknown) ||
         (b[21] != unknown && (b[21] > 0x40 || b[21] % 16)))
         return false;
@@ -150,8 +160,9 @@ bool decode(const Bytes& b, Uplink& f) {
             return false;
     // Match gateway field validation: unknown state/fault/grade are independent.
     // Do not turn unavailable diagnostics into healthy values or reject fresh telemetry.
-    f = {b[2],  b[3],       b[4],       b[5],       i16(b, 6),  i16(b, 8), b[10],      b[11],
-         b[12], i16(b, 13), i16(b, 15), u16(b, 17), u16(b, 19), b[21],     u16(b, 22), u16(b, 24), i16(b, 26), i16(b, 28)};
+    f = {b[2],       b[3],  b[4],       b[5],       i16(b, 6),  i16(b, 8),
+         b[10],      b[11], b[12],      i16(b, 13), i16(b, 15), u16(b, 17),
+         u16(b, 19), b[21], u16(b, 22), u16(b, 24), i16(b, 26), i16(b, 28)};
     return true;
 }
 std::vector<Bytes> Parser::feed(const uint8_t* data, size_t n) {

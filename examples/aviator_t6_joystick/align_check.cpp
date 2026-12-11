@@ -24,8 +24,8 @@ using aviator::t6::Lookup;
 using aviator::t6::LookupResult;
 using aviator::t6::Vec2;
 
-static constexpr double kPositionTol = 0.003;  // m   (matches MuJoCoDirectDataLink)
-static constexpr double kRotationTol = 0.035;  // rad (matches MuJoCoDirectDataLink)
+static constexpr double kPositionTol = 0.003; // m   (matches MuJoCoDirectDataLink)
+static constexpr double kRotationTol = 0.035; // rad (matches MuJoCoDirectDataLink)
 
 static int jid(mjModel* m, const char* name) { return mj_name2id(m, mjOBJ_JOINT, name); }
 static int sid(mjModel* m, const char* name) { return mj_name2id(m, mjOBJ_SITE, name); }
@@ -38,11 +38,17 @@ int main(int argc, char** argv) {
 
     char err[1024];
     mjModel* m = mj_loadXML(model.c_str(), nullptr, err, sizeof(err));
-    if (!m) { std::fprintf(stderr, "load failed: %s\n", err); return 2; }
+    if (!m) {
+        std::fprintf(stderr, "load failed: %s\n", err);
+        return 2;
+    }
     mjData* d = mj_makeData(m);
 
     const int home = mj_name2id(m, mjOBJ_KEY, "aviator_home");
-    if (home < 0) { std::fprintf(stderr, "missing aviator_home keyframe\n"); return 2; }
+    if (home < 0) {
+        std::fprintf(stderr, "missing aviator_home keyframe\n");
+        return 2;
+    }
     mj_resetDataKeyframe(m, d, home);
     mj_forward(m, d);
 
@@ -54,20 +60,27 @@ int main(int argc, char** argv) {
             char name[64];
             std::snprintf(name, sizeof(name), "AR5-5_07%s-W4C4A2_joint_%d", sides[s], j + 1);
             const int id = jid(m, name);
-            if (id < 0) { std::fprintf(stderr, "missing joint %s\n", name); return 2; }
+            if (id < 0) {
+                std::fprintf(stderr, "missing joint %s\n", name);
+                return 2;
+            }
             arm_qadr[s * 7 + j] = m->jnt_qposadr[id];
         }
 
     // Wheel passive joints.
     const int roll = jid(m, "roll_input_joint");
     const int pitch = jid(m, "pitch_input_joint");
-    if (roll < 0 || pitch < 0) { std::fprintf(stderr, "missing wheel joint\n"); return 2; }
+    if (roll < 0 || pitch < 0) {
+        std::fprintf(stderr, "missing wheel joint\n");
+        return 2;
+    }
 
     // TCP / handle sites.
     const int tcp[2] = {sid(m, "left_tcp"), sid(m, "right_tcp")};
     const int handle[2] = {sid(m, "left_handle"), sid(m, "right_handle")};
     if (tcp[0] < 0 || tcp[1] < 0 || handle[0] < 0 || handle[1] < 0) {
-        std::fprintf(stderr, "missing tcp/handle site\n"); return 2;
+        std::fprintf(stderr, "missing tcp/handle site\n");
+        return 2;
     }
 
     // LUT start point.
@@ -75,13 +88,14 @@ int main(int argc, char** argv) {
     const Vec2 x0{theta0, s0};
     const Vec2 phi0 = lut.initial_phase(x0);
     const LookupResult r = lut.query(x0, phi0);
-    std::printf("LUT start x=(theta %.4f, s %.4f), phi=(%.4f, %.4f), branch=%u, d=%.5f\n",
-                x0[0], x0[1], phi0[0], phi0[1], r.branch, r.clearance);
+    std::printf("LUT start x=(theta %.4f, s %.4f), phi=(%.4f, %.4f), branch=%u, d=%.5f\n", x0[0],
+                x0[1], phi0[0], phi0[1], r.branch, r.clearance);
 
     // Place wheel at the task state and arms at the LUT solution.
     d->qpos[m->jnt_qposadr[roll]] = theta0;
     d->qpos[m->jnt_qposadr[pitch]] = s0;
-    for (int i = 0; i < 14; ++i) d->qpos[arm_qadr[i]] = r.q[i];
+    for (int i = 0; i < 14; ++i)
+        d->qpos[arm_qadr[i]] = r.q[i];
     mj_forward(m, d);
 
     bool ok = true;
@@ -95,8 +109,8 @@ int main(int argc, char** argv) {
         const double rerr = mju_norm3(qdiff);
         const bool good = perr < kPositionTol && rerr < kRotationTol;
         ok = ok && good;
-        std::printf("%s  |pos_err|=%.5f m  |rot_err|=%.5f rad  -> %s\n",
-                    side ? "right" : "left ", perr, rerr, good ? "OK" : "MISALIGNED");
+        std::printf("%s  |pos_err|=%.5f m  |rot_err|=%.5f rad  -> %s\n", side ? "right" : "left ",
+                    perr, rerr, good ? "OK" : "MISALIGNED");
     }
 
     mj_deleteData(d);

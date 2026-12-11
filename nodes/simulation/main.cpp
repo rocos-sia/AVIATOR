@@ -1,5 +1,5 @@
-#include "Logger.hpp"
 #include "DataLink_direct.hpp"
+#include "Logger.hpp"
 #include "Viewer.hpp"
 #include "aviator/GraspTools.hpp"
 #include "camera.hpp"
@@ -19,7 +19,8 @@ namespace {
 volatile std::sig_atomic_t stopping = 0;
 void stop(int) { stopping = 1; }
 void usage() {
-    aviator::Logger::info("simulation [--config system.yaml] [--model path] [--headless] [--no-camera]\n"
+    aviator::Logger::info(
+        "simulation [--config system.yaml] [--model path] [--headless] [--no-camera]\n"
         "  [--camera-config camera.yaml] [--camera-id cockpit] [--no-camera-window]\n"
         "  [--preview-endpoint endpoint|off] [--recording-config recording.yaml]\n"
         "  [--duration seconds] [--pub-endpoint endpoint] [--sub-endpoint endpoint]\n"
@@ -35,7 +36,8 @@ int main(int argc, char** argv) try {
     // must not stall its feedback and trip Core's resource watchdog.
     aviator::Logger::configure(true);
     auto file = aviator::defaultSystemConfig();
-    std::string model, pub_endpoint, sub_endpoint, camera_config, preview_endpoint, recording_config;
+    std::string model, pub_endpoint, sub_endpoint, camera_config, preview_endpoint,
+        recording_config;
     std::string camera_id = "cockpit";
     simulation::Authorization auth;
     bool headless = false, no_camera = false, camera_window = true;
@@ -54,7 +56,10 @@ int main(int argc, char** argv) try {
             no_camera = true;
             continue;
         }
-        if (arg == "--no-camera-window") { camera_window = false; continue; }
+        if (arg == "--no-camera-window") {
+            camera_window = false;
+            continue;
+        }
         if (++i == argc)
             throw std::runtime_error("Missing value for " + arg);
         const std::string value = argv[i];
@@ -147,19 +152,24 @@ int main(int argc, char** argv) try {
     }
     std::unique_ptr<simulation::CameraWindow> camera_view;
     if (viewer && camera && camera_window)
-        camera_view = std::make_unique<simulation::CameraWindow>(sim.cameraWidth(), sim.cameraHeight(), viewer->window());
+        camera_view = std::make_unique<simulation::CameraWindow>(
+            sim.cameraWidth(), sim.cameraHeight(), viewer->window());
     std::unique_ptr<simulation::CameraOutput> camera_output;
     if (camera) {
         if (camera_config.empty()) {
             const auto adjacent = config.system.parent_path() / "camera.yaml";
-            if (std::filesystem::exists(adjacent)) camera_config = adjacent.string();
+            if (std::filesystem::exists(adjacent))
+                camera_config = adjacent.string();
         }
         camera_output = std::make_unique<simulation::CameraOutput>(
-            simulation::previewSettings(camera_config, preview_endpoint), recording_config, camera_id);
+            simulation::previewSettings(camera_config, preview_endpoint), recording_config,
+            camera_id);
     }
-    const auto joint_stiffness = settings.robot["rokae"]["joint_stiffness"].as<std::array<double, 7>>();
+    const auto joint_stiffness =
+        settings.robot["rokae"]["joint_stiffness"].as<std::array<double, 7>>();
     aviator::MuJoCoDirectDataLink device(sim.model(), sim.data(), settings.path("urdf").string(),
-                                         tools, joint_stiffness, [&] { sim.applyHands(aviator::monotonic_us()); });
+                                         tools, joint_stiffness,
+                                         [&] { sim.applyHands(aviator::monotonic_us()); });
     aviator::DeviceServerOptions options;
 #ifdef AVIATOR_HAVE_DEVICE_SERVO
     aviator::configureDeviceServo(options, settings);
@@ -229,13 +239,16 @@ int main(int argc, char** argv) try {
                     glfwMakeContextCurrent(nullptr);
                 const bool in_roi = camera && camera->capture(sim, device.physicsMutex());
                 aviator::Message detection;
-                if (camera) detection = camera->detection(in_roi);
+                if (camera)
+                    detection = camera->detection(in_roi);
                 else {
                     std::lock_guard<std::mutex> lock(*device.physicsMutex());
                     detection = sim.detection(aviator::monotonic_us(), false, false);
                 }
-                if (camera_output) camera_output->submit(*camera, detection);
-                if (camera_view) camera_view->update(camera->rgb());
+                if (camera_output)
+                    camera_output->submit(*camera, detection);
+                if (camera_view)
+                    camera_view->update(camera->rgb());
                 {
                     std::lock_guard<std::mutex> lock(detection_mutex);
                     latest_detection = std::move(detection);
@@ -246,7 +259,8 @@ int main(int argc, char** argv) try {
                 glfwMakeContextCurrent(viewer->window());
                 if (!viewer->draw(sim.data(), *device.physicsMutex()))
                     break;
-                if (camera_view) camera_view->draw();
+                if (camera_view)
+                    camera_view->draw();
                 next_view = aviator::monotonic_us() + 16667;
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(1));

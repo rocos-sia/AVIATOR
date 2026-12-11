@@ -15,14 +15,14 @@ using Vec12 = std::array<double, 12>;
 
 // Snapshot of the sim's observable state for the control loop.
 struct SimState {
-    double theta = 0;       // wheel roll (rad)
-    double s = 0;           // wheel slide (m)
-    double theta_vel = 0;   // rad/s
-    double s_vel = 0;       // m/s
-    Vec14 q{};              // 14 arm joint angles (rad)
-    double time = 0;        // sim time (s)
-    double position_error[2]{};   // |tcp - handle| per side (m)
-    double rotation_error[2]{};   // per side (rad)
+    double theta = 0;           // wheel roll (rad)
+    double s = 0;               // wheel slide (m)
+    double theta_vel = 0;       // rad/s
+    double s_vel = 0;           // m/s
+    Vec14 q{};                  // 14 arm joint angles (rad)
+    double time = 0;            // sim time (s)
+    double position_error[2]{}; // |tcp - handle| per side (m)
+    double rotation_error[2]{}; // per side (rad)
     bool aligned = false;
     bool fault = false;
     bool locked = false;
@@ -41,16 +41,15 @@ class Sim {
     //   [L index_1, L middle_1, L ring_1, L little_1, L thumb_1, L thumb_2,
     //    R index_1, ... ]  (the *_2 / thumb_3 / thumb_4 joints follow via mimic
     //    equality constraints in the MJCF).
-    Sim(const std::string& model_path, const Vec12& hand_grip,
-        const Vec14& initial_arm_q, bool realtime = true,
-        bool start_at_grasp = false);
+    Sim(const std::string& model_path, const Vec12& hand_grip, const Vec14& initial_arm_q,
+        bool realtime = true, bool start_at_grasp = false);
     ~Sim();
 
     void setArmTarget(const Vec14& q);
-    void lock();        // caller checks alignment before activating welds
+    void lock(); // caller checks alignment before activating welds
     void unlock();
     void resetFault();
-    SimState state() const;   // thread-safe snapshot
+    SimState state() const; // thread-safe snapshot
     double time() const;
     std::mutex& mutex() { return mutex_; }
     mjModel* model() { return m_; }
@@ -86,4 +85,4 @@ class Sim {
     bool grasp_probe_ = false;
 };
 
-}  // namespace aviator
+} // namespace aviator

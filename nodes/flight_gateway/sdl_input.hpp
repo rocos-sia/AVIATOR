@@ -8,7 +8,7 @@
 namespace flight_gateway {
 // SDL owns all device IO. Reuse the existing report decoder and keyboard integrator.
 class SdlInput {
-public:
+  public:
     explicit SdlInput(const Config& config,
                       std::function<std::uint64_t()> clock = aviator::monotonic_us);
     ~SdlInput();
@@ -16,7 +16,8 @@ public:
     SdlInput& operator=(const SdlInput&) = delete;
     bool poll(JoystickSample& output, std::vector<unsigned>& pressed);
     void title(const std::string& value) { SDL_SetWindowTitle(window_, value.c_str()); }
-private:
+
+  private:
     void openJoystick();
     void resetKeyboard(std::uint64_t now);
     Config config_;

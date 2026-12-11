@@ -1,12 +1,12 @@
 #pragma once
-#include "motion.hpp"
 #include "GraspVerification.hpp"
+#include "motion.hpp"
 #include <optional>
 
 namespace aviator {
 // Pure command/feedback state, protected by HandLink's dedicated hand mutex.
 class HandControl {
-public:
+  public:
     void configure(const std::filesystem::path&);
     bool enabled() const { return enabled_; }
     void request(bool close, uint64_t now);
@@ -35,7 +35,8 @@ public:
     void beginGraspVerification(uint64_t now);
     GraspVerification& graspVerification() { return grasp_verification_; }
     const GraspVerification& graspVerification() const { return grasp_verification_; }
-private:
+
+  private:
     GraspVerification grasp_verification_;
     bool feedbackFresh(uint64_t now) const;
     bool event_delivery_ = false, delivery_ack_ = false, revoking_ = false;
@@ -49,7 +50,7 @@ private:
     bool opening_ack_ = false;
     bool endpoint_acknowledged_ = false;
     // Normalized targets: thumb rotation 0.5 (register 500), five bends fully open.
-    Pose open_{{{.5,1,1,1,1,1}, {.5,1,1,1,1,1}}}, closing_start_{}, close_{}, target_{};
+    Pose open_{{{.5, 1, 1, 1, 1, 1}, {.5, 1, 1, 1, 1, 1}}}, closing_start_{}, close_{}, target_{};
     std::string publisher_ = "inspire_hand", node_session_, epoch_ = new_session_id(), error_;
     uint64_t timeout_ = 5000000, feedback_timeout_ = 500000;
     uint64_t requested_ = 0, first_sequence_ = 0, command_sequence_ = 0, next_ = 0;

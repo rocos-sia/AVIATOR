@@ -1,4 +1,5 @@
 """Local SSH transport and run lifecycle; no GUI or third-party Python dependencies."""
+
 from dataclasses import asdict, dataclass
 import json
 import os
@@ -51,9 +52,16 @@ class Options:
     destination: str = str(Path.home() / "AVIATOR-recordings")
 
     def flags(self):
-        return [flag for flag, enabled in (("--rs422", self.rs422),
-                ("--fake-hand", self.fake_hand), ("--tts", self.tts),
-                ("--logger", self.logger)) if enabled]
+        return [
+            flag
+            for flag, enabled in (
+                ("--rs422", self.rs422),
+                ("--fake-hand", self.fake_hand),
+                ("--tts", self.tts),
+                ("--logger", self.logger),
+            )
+            if enabled
+        ]
 
     def validate(self):
         if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]*@[a-zA-Z0-9][a-zA-Z0-9.-]*", self.target):
@@ -89,34 +97,75 @@ class Transport:
         self.master = None
         self.master_log = None
         self.forwarded = False
-        self.options = ["-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=5",
-                        "-o", "ServerAliveCountMax=3", "-o", "ControlPath=" + self.control]
+        self.options = [
+            "-o",
+            "ConnectTimeout=10",
+            "-o",
+            "ServerAliveInterval=5",
+            "-o",
+            "ServerAliveCountMax=3",
+            "-o",
+            "ControlPath=" + self.control,
+        ]
 
     def connect(self, password, keyboard=False):
         self.keyboard = keyboard
         if keyboard and (not os.environ.get("DISPLAY") or not shutil.which("xauth")):
-            raise RuntimeError("本机键盘控制需要桌面 DISPLAY 和 xauth；请运行安装包的 install_dependencies.sh。")
+            raise RuntimeError(
+                "本机键盘控制需要桌面 DISPLAY 和 xauth；请运行安装包的 install_dependencies.sh。"
+            )
         helper = Path(self.temp.name) / "askpass"
-        helper.write_text('#!/usr/bin/python3\nimport os\nprint(os.environ.get("AVIATOR_SSH_PASSWORD", ""))\n')
+        helper.write_text(
+            '#!/usr/bin/python3\nimport os\nprint(os.environ.get("AVIATOR_SSH_PASSWORD", ""))\n'
+        )
         helper.chmod(0o700)
-        env = {**os.environ, "SSH_ASKPASS": str(helper), "SSH_ASKPASS_REQUIRE": "force",
-               "DISPLAY": os.environ.get("DISPLAY") or ":0", "AVIATOR_SSH_PASSWORD": password}
-        command = ["ssh", *self.options, *self.x11_options(), "-o", "StrictHostKeyChecking=accept-new",
-                   "-o", "NumberOfPasswordPrompts=1", "-o", "ControlMaster=yes",
-                   "-o", "ControlPersist=no", "-o", "ForkAfterAuthentication=no", "-N", self.target]
+        env = {
+            **os.environ,
+            "SSH_ASKPASS": str(helper),
+            "SSH_ASKPASS_REQUIRE": "force",
+            "DISPLAY": os.environ.get("DISPLAY") or ":0",
+            "AVIATOR_SSH_PASSWORD": password,
+        }
+        command = [
+            "ssh",
+            *self.options,
+            *self.x11_options(),
+            "-o",
+            "StrictHostKeyChecking=accept-new",
+            "-o",
+            "NumberOfPasswordPrompts=1",
+            "-o",
+            "ControlMaster=yes",
+            "-o",
+            "ControlPersist=no",
+            "-o",
+            "ForkAfterAuthentication=no",
+            "-N",
+            self.target,
+        ]
         self.master_log = tempfile.TemporaryFile(dir=self.temp.name)
-        self.master = subprocess.Popen(owned_command(command), env=env, stdin=subprocess.DEVNULL,
-                                       stdout=subprocess.DEVNULL, stderr=self.master_log,
-                                       start_new_session=True)
+        self.master = subprocess.Popen(
+            owned_command(command),
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=self.master_log,
+            start_new_session=True,
+        )
         try:
             deadline = time.monotonic() + 25
             while time.monotonic() < deadline:
                 if self.master.poll() is not None:
                     self.master_log.seek(0)
-                    raise RuntimeError(self.master_log.read().decode(errors="replace").strip() or "SSH 连接失败。")
+                    raise RuntimeError(
+                        self.master_log.read().decode(errors="replace").strip() or "SSH 连接失败。"
+                    )
                 if Path(self.control).exists():
-                    result = subprocess.run(["ssh", *self.options, "-O", "check", self.target],
-                                            capture_output=True, timeout=2)
+                    result = subprocess.run(
+                        ["ssh", *self.options, "-O", "check", self.target],
+                        capture_output=True,
+                        timeout=2,
+                    )
                     if result.returncode == 0:
                         return
                 time.sleep(0.05)
@@ -127,11 +176,15 @@ class Transport:
 
     @staticmethod
     def checked(command, **kwargs):
-        result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                text=True, **kwargs)
+        result = subprocess.run(
+            command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, **kwargs
+        )
         if result.returncode:
-            raise RuntimeError(result.stderr.strip() or result.stdout.strip() or
-                               f"命令失败，退出码 {result.returncode}")
+            raise RuntimeError(
+                result.stderr.strip()
+                or result.stdout.strip()
+                or f"命令失败，退出码 {result.returncode}"
+            )
         return result.stdout
 
     def x11_options(self):
@@ -145,9 +198,26 @@ class Transport:
     def agent(self, action, options, run_id):
         source = Path(__file__).with_name("remote_agent.py").read_text()
         keyboard = ["--keyboard"] if options.keyboard and action in ("probe", "run") else []
-        return [*self.ssh(), self.target, shlex.join([
-            "python3", "-u", "-c", source, action, "--prefix", options.prefix,
-            "--run-id", run_id, "--flags", json.dumps(options.flags()), *keyboard])]
+        return [
+            *self.ssh(),
+            self.target,
+            shlex.join(
+                [
+                    "python3",
+                    "-u",
+                    "-c",
+                    source,
+                    action,
+                    "--prefix",
+                    options.prefix,
+                    "--run-id",
+                    run_id,
+                    "--flags",
+                    json.dumps(options.flags()),
+                    *keyboard,
+                ]
+            ),
+        ]
 
     def query(self, action, options, run_id):
         return json.loads(self.checked(self.agent(action, options, run_id), timeout=20))
@@ -162,18 +232,46 @@ class Transport:
                 check.bind(("127.0.0.1", 8081))
             except OSError as exc:
                 raise RuntimeError("本机 8081 端口已被占用，请先关闭占用它的程序。") from exc
-        self.checked(["ssh", *self.options, "-O", "forward", "-o", "ExitOnForwardFailure=yes",
-                      "-L", "127.0.0.1:8081:127.0.0.1:8081", self.target], timeout=15)
+        self.checked(
+            [
+                "ssh",
+                *self.options,
+                "-O",
+                "forward",
+                "-o",
+                "ExitOnForwardFailure=yes",
+                "-L",
+                "127.0.0.1:8081:127.0.0.1:8081",
+                self.target,
+            ],
+            timeout=15,
+        )
         self.forwarded = True
 
     def sync(self, remote, local, final=False, cancel=None):
-        command = ["rsync", "-rt", "--partial", "--protect-args", "--timeout=15",
-                   "--bwlimit=8192", "--checksum" if final else "--append-verify",
-                   "-e", shlex.join(self.ssh()), "--", f"{self.target}:{remote}/", str(local) + "/"]
+        command = [
+            "rsync",
+            "-rt",
+            "--partial",
+            "--protect-args",
+            "--timeout=15",
+            "--bwlimit=8192",
+            "--checksum" if final else "--append-verify",
+            "-e",
+            shlex.join(self.ssh()),
+            "--",
+            f"{self.target}:{remote}/",
+            str(local) + "/",
+        ]
         if cancel and cancel.is_set():
             raise TransferCancelled("回传已暂停")
-        process = subprocess.Popen(owned_command(command), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                   text=True, start_new_session=True)
+        process = subprocess.Popen(
+            owned_command(command),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            start_new_session=True,
+        )
         deadline = time.monotonic() + (300 if final else 30)
         try:
             while True:
@@ -182,12 +280,14 @@ class Transport:
                 if time.monotonic() >= deadline:
                     raise RuntimeError("回传超时")
                 try:
-                    output, error = process.communicate(timeout=.2)
+                    output, error = process.communicate(timeout=0.2)
                     break
                 except subprocess.TimeoutExpired:
                     continue
             if process.returncode:
-                raise RuntimeError(error.strip() or output.strip() or f"回传失败，退出码 {process.returncode}")
+                raise RuntimeError(
+                    error.strip() or output.strip() or f"回传失败，退出码 {process.returncode}"
+                )
         finally:
             if process.poll() is None:
                 os.killpg(process.pid, signal.SIGTERM)
@@ -209,8 +309,12 @@ class Transport:
                     controls.append(["exit"])
                     for command in controls:
                         try:
-                            subprocess.run(["ssh", *self.options, "-O", *command, self.target],
-                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2)
+                            subprocess.run(
+                                ["ssh", *self.options, "-O", *command, self.target],
+                                stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL,
+                                timeout=2,
+                            )
                         except (OSError, subprocess.TimeoutExpired):
                             pass
                 try:
@@ -266,7 +370,9 @@ class Controller:
         if recover and not self.session_file.exists() and not any(self.transfer_dir.glob("*.json")):
             raise RuntimeError("没有待收尾的会话。")
         self.stop_requested.clear()
-        self.worker = threading.Thread(target=self._work, args=(options, password, recover), daemon=True)
+        self.worker = threading.Thread(
+            target=self._work, args=(options, password, recover), daemon=True
+        )
         self.worker.start()
 
     def _archive_session(self):
@@ -293,7 +399,9 @@ class Controller:
             if self.closing.is_set() or (previous and previous[0].is_alive()):
                 return
             cancel = threading.Event()
-            worker = threading.Thread(target=self._transfer, args=(path, password, cancel), daemon=True)
+            worker = threading.Thread(
+                target=self._transfer, args=(path, password, cancel), daemon=True
+            )
             self.transfers[path] = (worker, cancel)
             worker.start()
 
@@ -309,7 +417,9 @@ class Controller:
             transport.connect(password)
             password = ""
             self.emit("transfer", text=f"{label}：后台补传中，可启动下一次运行")
-            transport.sync(session["result"]["recording"], session["local"], final=True, cancel=cancel)
+            transport.sync(
+                session["result"]["recording"], session["local"], final=True, cancel=cancel
+            )
             write_json(Path(session["local"], "session.json"), session)
             Path(session["local"], ".in-progress").unlink(missing_ok=True)
             path.unlink(missing_ok=True)
@@ -353,7 +463,9 @@ class Controller:
                 deadline = time.monotonic() + 120
                 while state["phase"] != "finished" and state["phase"] != "missing":
                     if not state.get("agent_alive") and not state.get("child_alive"):
-                        raise RuntimeError("远端管理进程异常退出，无法确认节点已收尾；请检查远端日志和进程。")
+                        raise RuntimeError(
+                            "远端管理进程异常退出，无法确认节点已收尾；请检查远端日志和进程。"
+                        )
                     if time.monotonic() > deadline:
                         raise RuntimeError("远端仍在收尾，请稍后再次重连。")
                     time.sleep(1)
@@ -375,19 +487,39 @@ class Controller:
                     (local / ".in-progress").touch()
                     session["local"] = str(local)
                 write_json(self.session_file, session)
-                self.log("远端命令：" + shlex.join([options.prefix + "/share/aviator/scripts/start_aviator.sh", *options.flags()]) + "\n")
+                self.log(
+                    "远端命令："
+                    + shlex.join(
+                        [
+                            options.prefix + "/share/aviator/scripts/start_aviator.sh",
+                            *options.flags(),
+                        ]
+                    )
+                    + "\n"
+                )
                 if options.keyboard:
-                    self.log("本机键盘控制已启用：请点击随后出现的 flight_gateway 输入窗口，再使用原有按键。Monitor 浏览器和此启动界面不接收动作按键。\n")
+                    self.log(
+                        "本机键盘控制已启用：请点击随后出现的 flight_gateway 输入窗口，再使用原有按键。Monitor 浏览器和此启动界面不接收动作按键。\n"
+                    )
                 self.emit("state", text="启动中")
-                process = subprocess.Popen(transport.agent("run", options, run_id),
-                                           stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                           stderr=subprocess.STDOUT, text=True, bufsize=1)
+                process = subprocess.Popen(
+                    transport.agent("run", options, run_id),
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    bufsize=1,
+                )
 
                 def heartbeat():
                     sent_stop = False
                     while not heartbeat_stop.is_set():
                         try:
-                            command = "stop" if self.stop_requested.is_set() and not sent_stop else "heartbeat"
+                            command = (
+                                "stop"
+                                if self.stop_requested.is_set() and not sent_stop
+                                else "heartbeat"
+                            )
                             process.stdin.write(json.dumps({"command": command}) + "\n")
                             process.stdin.flush()
                             sent_stop |= command == "stop"
@@ -419,7 +551,9 @@ class Controller:
                             def sync_live():
                                 while not sync_stop.wait(5):
                                     try:
-                                        transport.sync(session["remote"], session["local"], cancel=sync_stop)
+                                        transport.sync(
+                                            session["remote"], session["local"], cancel=sync_stop
+                                        )
                                         self.emit("transfer", text="回传中（录制尚未结束）")
                                     except TransferCancelled:
                                         return
@@ -436,14 +570,20 @@ class Controller:
                                 response.read(1)
                             self.emit("browser")
                         except Exception as exc:
-                            self.log("Monitor 本机连接检查失败，可稍后点击打开 Monitor：" + str(exc) + "\n")
+                            self.log(
+                                "Monitor 本机连接检查失败，可稍后点击打开 Monitor："
+                                + str(exc)
+                                + "\n"
+                            )
                     elif kind == "stopping":
                         self.emit("state", text="停止中，等待设备收尾")
                     elif kind == "exit":
                         state = event
                 process.wait(timeout=10)
                 if state is None:
-                    raise RuntimeError("SSH 连接已断开。工控机连接看护会请求正常停止；请使用“重连并收尾 / 补传”确认。")
+                    raise RuntimeError(
+                        "SSH 连接已断开。工控机连接看护会请求正常停止；请使用“重连并收尾 / 补传”确认。"
+                    )
             sync_stop.set()
             if sync_worker:
                 sync_worker.join()
@@ -454,10 +594,14 @@ class Controller:
             self.session_file.unlink(missing_ok=True)
             code = state.get("returncode", 1)
             normal = code == 0 or (code in (130, 143) and (self.stop_requested.is_set() or recover))
-            self.emit("state", text="已停止" if normal else f"运行已退出（退出码 {code}，请查看日志）")
+            self.emit(
+                "state", text="已停止" if normal else f"运行已退出（退出码 {code}，请查看日志）"
+            )
         except Exception as exc:
             self.log(str(exc) + "\n")
-            self.emit("state", text="需要重连收尾 / 补传" if self.session_file.exists() else "启动失败")
+            self.emit(
+                "state", text="需要重连收尾 / 补传" if self.session_file.exists() else "启动失败"
+            )
             self.emit("error", text=str(exc))
         finally:
             # Closing stdin triggers the agent's graceful cleanup if this worker fails.

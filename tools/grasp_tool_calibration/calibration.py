@@ -3,6 +3,7 @@
 All quaternions in this module use grasp.json's [w, x, y, z] convention.
 No robot I/O or file mutation occurs until save_grasp is explicitly called.
 """
+
 from __future__ import annotations
 
 import copy
@@ -36,9 +37,11 @@ def _number(value: Any, name: str) -> float:
 
 
 def _vector(value: Any, size: int, name: str) -> np.ndarray:
-    if (not isinstance(value, (list, tuple, np.ndarray))
-            or (isinstance(value, np.ndarray) and value.ndim != 1)
-            or len(value) != size):
+    if (
+        not isinstance(value, (list, tuple, np.ndarray))
+        or (isinstance(value, np.ndarray) and value.ndim != 1)
+        or len(value) != size
+    ):
         raise CalibrationError(f"{name} must contain {size} finite numbers")
     return np.array([_number(item, name) for item in value], dtype=float)
 
@@ -55,8 +58,10 @@ def _wheel(angle: Any, displacement: Any) -> tuple[float, float]:
 
 def camera_wheel(theta_rad: Any, translation_along_axis_m: Any) -> tuple[float, float]:
     """Convert camera measurements to Core coordinates without hiding outliers."""
-    return _wheel(-_number(theta_rad, "theta_rad"),
-                  -(_number(translation_along_axis_m, "translation_along_axis_m") * 1000 + 80) / 1000)
+    return _wheel(
+        -_number(theta_rad, "theta_rad"),
+        -(_number(translation_along_axis_m, "translation_along_axis_m") * 1000 + 80) / 1000,
+    )
 
 
 def pose_matrix(pose: dict) -> np.ndarray:
@@ -70,9 +75,9 @@ def pose_matrix(pose: dict) -> np.ndarray:
     w, x, y, z = q / norm
     result = np.eye(4)
     result[:3, :3] = [
-        [1 - 2 * (y*y + z*z), 2 * (x*y - w*z), 2 * (x*z + w*y)],
-        [2 * (x*y + w*z), 1 - 2 * (x*x + z*z), 2 * (y*z - w*x)],
-        [2 * (x*z - w*y), 2 * (y*z + w*x), 1 - 2 * (x*x + y*y)],
+        [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+        [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+        [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)],
     ]
     result[:3, 3] = p
     return result
@@ -86,28 +91,59 @@ def matrix_pose(matrix: Any) -> dict:
     if value.shape != (4, 4) or not np.all(np.isfinite(value)):
         raise CalibrationError("pose matrix must be finite 4x4")
     r = value[:3, :3]
-    if (not np.allclose(value[3], [0, 0, 0, 1], atol=1e-8, rtol=0)
-            or not np.allclose(r.T @ r, np.eye(3), atol=1e-8, rtol=0)
-            or abs(float(np.linalg.det(r)) - 1) > 1e-8):
+    if (
+        not np.allclose(value[3], [0, 0, 0, 1], atol=1e-8, rtol=0)
+        or not np.allclose(r.T @ r, np.eye(3), atol=1e-8, rtol=0)
+        or abs(float(np.linalg.det(r)) - 1) > 1e-8
+    ):
         raise CalibrationError("pose matrix must be a rigid transform with proper rotation")
     # Choose the largest quaternion component to remain stable near 180 degrees.
-    candidates = np.array([1 + np.trace(r), 1 + r[0, 0] - r[1, 1] - r[2, 2],
-                           1 - r[0, 0] + r[1, 1] - r[2, 2],
-                           1 - r[0, 0] - r[1, 1] + r[2, 2]])
+    candidates = np.array(
+        [
+            1 + np.trace(r),
+            1 + r[0, 0] - r[1, 1] - r[2, 2],
+            1 - r[0, 0] + r[1, 1] - r[2, 2],
+            1 - r[0, 0] - r[1, 1] + r[2, 2],
+        ]
+    )
     index = int(np.argmax(candidates))
     scale = 2 * math.sqrt(max(0, float(candidates[index])))
     if index == 0:
-        q = np.array([scale / 4, (r[2, 1] - r[1, 2]) / scale,
-                      (r[0, 2] - r[2, 0]) / scale, (r[1, 0] - r[0, 1]) / scale])
+        q = np.array(
+            [
+                scale / 4,
+                (r[2, 1] - r[1, 2]) / scale,
+                (r[0, 2] - r[2, 0]) / scale,
+                (r[1, 0] - r[0, 1]) / scale,
+            ]
+        )
     elif index == 1:
-        q = np.array([(r[2, 1] - r[1, 2]) / scale, scale / 4,
-                      (r[0, 1] + r[1, 0]) / scale, (r[0, 2] + r[2, 0]) / scale])
+        q = np.array(
+            [
+                (r[2, 1] - r[1, 2]) / scale,
+                scale / 4,
+                (r[0, 1] + r[1, 0]) / scale,
+                (r[0, 2] + r[2, 0]) / scale,
+            ]
+        )
     elif index == 2:
-        q = np.array([(r[0, 2] - r[2, 0]) / scale, (r[0, 1] + r[1, 0]) / scale,
-                      scale / 4, (r[1, 2] + r[2, 1]) / scale])
+        q = np.array(
+            [
+                (r[0, 2] - r[2, 0]) / scale,
+                (r[0, 1] + r[1, 0]) / scale,
+                scale / 4,
+                (r[1, 2] + r[2, 1]) / scale,
+            ]
+        )
     else:
-        q = np.array([(r[1, 0] - r[0, 1]) / scale, (r[0, 2] + r[2, 0]) / scale,
-                      (r[1, 2] + r[2, 1]) / scale, scale / 4])
+        q = np.array(
+            [
+                (r[1, 0] - r[0, 1]) / scale,
+                (r[0, 2] + r[2, 0]) / scale,
+                (r[1, 2] + r[2, 1]) / scale,
+                scale / 4,
+            ]
+        )
     q /= np.linalg.norm(q)
     if q[int(np.argmax(np.abs(q)))] < 0:
         q = -q
@@ -116,9 +152,15 @@ def matrix_pose(matrix: Any) -> dict:
 
 def _rotation_distance(a: np.ndarray, b: np.ndarray) -> float:
     relative = a.T @ b
-    sin_angle = 0.5 * float(np.linalg.norm([
-        relative[2, 1] - relative[1, 2], relative[0, 2] - relative[2, 0],
-        relative[1, 0] - relative[0, 1]]))
+    sin_angle = 0.5 * float(
+        np.linalg.norm(
+            [
+                relative[2, 1] - relative[1, 2],
+                relative[0, 2] - relative[2, 0],
+                relative[1, 0] - relative[0, 1],
+            ]
+        )
+    )
     cos_angle = max(-1.0, min(1.0, (float(np.trace(relative)) - 1) / 2))
     return math.atan2(sin_angle, cos_angle)
 
@@ -126,8 +168,9 @@ def _rotation_distance(a: np.ndarray, b: np.ndarray) -> float:
 def _average(matrices: list[np.ndarray]) -> np.ndarray:
     quaternions = np.array([matrix_pose(t)["quaternion"] for t in matrices])
     _, vectors = np.linalg.eigh(quaternions.T @ quaternions)
-    result = pose_matrix({"position": np.mean([t[:3, 3] for t in matrices], axis=0),
-                          "quaternion": vectors[:, -1]})
+    result = pose_matrix(
+        {"position": np.mean([t[:3, 3] for t in matrices], axis=0), "quaternion": vectors[:, -1]}
+    )
     return result
 
 
@@ -159,10 +202,16 @@ def validate_grasp(grasp: dict) -> None:
         pose_matrix(grasp.get(side))
 
 
-def calibrate(grasp: dict, samples: list[dict], *, max_joint_span_rad: float,
-              max_position_span_m: float, max_rotation_span_rad: float,
-              max_wheel_angle_span_rad: float,
-              max_wheel_displacement_span_m: float) -> tuple[dict, dict]:
+def calibrate(
+    grasp: dict,
+    samples: list[dict],
+    *,
+    max_joint_span_rad: float,
+    max_position_span_m: float,
+    max_rotation_span_rad: float,
+    max_wheel_angle_span_rad: float,
+    max_wheel_displacement_span_m: float,
+) -> tuple[dict, dict]:
     """Infer independent tool poses from stationary measured flanges and wheel.
 
     Each sample contains left/right objects with seven joint_position values and
@@ -196,14 +245,19 @@ def calibrate(grasp: dict, samples: list[dict], *, max_joint_span_rad: float,
             raise CalibrationError(f"sample {index} must be an object")
         angle, displacement = _wheel(sample.get("angle_rad"), sample.get("displacement_m"))
         wheels.append([angle, displacement])
-        moving = pose_matrix({"position": [0, 0, displacement],
-                              "quaternion": [math.cos(angle/2), 0, 0, math.sin(angle/2)]})
+        moving = pose_matrix(
+            {
+                "position": [0, 0, displacement],
+                "quaternion": [math.cos(angle / 2), 0, 0, math.sin(angle / 2)],
+            }
+        )
         for side in handles:
             arm = sample.get(side)
             if not isinstance(arm, dict):
                 raise CalibrationError(f"sample {index}.{side} must be an object")
-            joints[side].append(_vector(arm.get("joint_position"), 7,
-                                        f"sample {index}.{side}.joint_position"))
+            joints[side].append(
+                _vector(arm.get("joint_position"), 7, f"sample {index}.{side}.joint_position")
+            )
             flange = pose_matrix(arm.get("flange"))
             target = origin @ moving @ handles[side]
             flanges[side].append(flange)
@@ -217,18 +271,22 @@ def calibrate(grasp: dict, samples: list[dict], *, max_joint_span_rad: float,
         raise CalibrationError(
             f"轮盘位移未通过静止检查：采样范围 {wheel_span[1] * 1000:.6g} mm（最大值减最小值），"
             f"阈值 {limits['max_wheel_displacement_span_m'] * 1000:.6g} mm。"
-            "请确认双臂和轮盘停稳，并检查相机测量抖动后重试。")
+            "请确认双臂和轮盘停稳，并检查相机测量抖动后重试。"
+        )
     result = copy.deepcopy(grasp)
     # Upgrade the legacy shared representation, preserving physical metadata.
     result["tool"].pop("position", None)
     result["tool"].pop("quaternion", None)
     mean_wheel = np.mean(wheels, axis=0)
     report = {
-        "sample_count": len(samples), "limits": limits,
-        "wheel": {"mean_angle_rad": float(mean_wheel[0]),
-                  "mean_displacement_m": float(mean_wheel[1]),
-                  "angle_span_rad": float(wheel_span[0]),
-                  "displacement_span_m": float(wheel_span[1])},
+        "sample_count": len(samples),
+        "limits": limits,
+        "wheel": {
+            "mean_angle_rad": float(mean_wheel[0]),
+            "mean_displacement_m": float(mean_wheel[1]),
+            "angle_span_rad": float(wheel_span[0]),
+            "displacement_span_m": float(wheel_span[1]),
+        },
         "arms": {},
     }
     for side in handles:
@@ -236,7 +294,7 @@ def calibrate(grasp: dict, samples: list[dict], *, max_joint_span_rad: float,
         position_span = 0.0
         rotation_span = 0.0
         for i, a in enumerate(flanges[side]):
-            for b in flanges[side][i + 1:]:
+            for b in flanges[side][i + 1 :]:
                 position_span = max(position_span, float(np.linalg.norm(a[:3, 3] - b[:3, 3])))
                 rotation_span = max(rotation_span, _rotation_distance(a[:3, :3], b[:3, :3]))
         for value, limit_key, label in (
@@ -245,8 +303,10 @@ def calibrate(grasp: dict, samples: list[dict], *, max_joint_span_rad: float,
             (rotation_span, "max_rotation_span_rad", "flange rotations (rad)"),
         ):
             if value > limits[limit_key]:
-                raise CalibrationError(f"{side} {label} are not static: span {value:.6g}, "
-                                       f"limit {limits[limit_key]:.6g}")
+                raise CalibrationError(
+                    f"{side} {label} are not static: span {value:.6g}, "
+                    f"limit {limits[limit_key]:.6g}"
+                )
         mean_tool = _average(tools[side])
         new_pose = matrix_pose(mean_tool)
         # Preserve any per-arm metadata that accompanied the original pose.
@@ -256,19 +316,23 @@ def calibrate(grasp: dict, samples: list[dict], *, max_joint_span_rad: float,
         delta = mean_tool[:3, 3] - old[side][:3, 3]
         reconstructed = [target @ np.linalg.inv(mean_tool) for target in targets[side]]
         report["arms"][side] = {
-            "old": matrix_pose(old[side]), "new": new_pose,
+            "old": matrix_pose(old[side]),
+            "new": new_pose,
             "delta_position_m": delta.tolist(),
             "delta_position_norm_m": float(np.linalg.norm(delta)),
             "delta_rotation_rad": _rotation_distance(old[side][:3, :3], mean_tool[:3, :3]),
             "joint_span_rad": joint_span.tolist(),
             "max_joint_span_rad": float(np.max(joint_span)),
-            "position_span_m": position_span, "rotation_span_rad": rotation_span,
+            "position_span_m": position_span,
+            "rotation_span_rad": rotation_span,
             "reconstruction_max_position_error_m": max(
                 float(np.linalg.norm(a[:3, 3] - b[:3, 3]))
-                for a, b in zip(reconstructed, flanges[side])),
+                for a, b in zip(reconstructed, flanges[side])
+            ),
             "reconstruction_max_rotation_error_rad": max(
                 _rotation_distance(a[:3, :3], b[:3, :3])
-                for a, b in zip(reconstructed, flanges[side])),
+                for a, b in zip(reconstructed, flanges[side])
+            ),
         }
     return result, report
 
@@ -282,8 +346,9 @@ def save_grasp(path: Path, updated: dict, original_bytes: bytes) -> Path:
     path = Path(path)
     temporary = None
     try:
-        encoded = (json.dumps(updated, ensure_ascii=False, indent=2, allow_nan=False)
-                   + "\n").encode("utf-8")
+        encoded = (
+            json.dumps(updated, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
+        ).encode("utf-8")
         if not path.is_file() or path.is_symlink():
             raise CalibrationError("grasp path must be an existing regular file, not a symlink")
         if path.read_bytes() != original_bytes:

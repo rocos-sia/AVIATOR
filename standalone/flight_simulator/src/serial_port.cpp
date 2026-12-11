@@ -41,8 +41,8 @@ bool SerialPort::connect(uint64_t now) {
     cfmakeraw(&t);
     cfsetispeed(&t, B115200);
     cfsetospeed(&t, B115200);
-    t.c_cflag = (t.c_cflag & ~(CSIZE | PARODD | CMSPAR | CSTOPB | CRTSCTS)) |
-                CS8 | PARENB | CLOCAL | CREAD;
+    t.c_cflag =
+        (t.c_cflag & ~(CSIZE | PARODD | CMSPAR | CSTOPB | CRTSCTS)) | CS8 | PARENB | CLOCAL | CREAD;
     t.c_iflag = (t.c_iflag & ~(IXON | IXOFF | IXANY | IGNPAR | PARMRK | ISTRIP)) | INPCK;
     t.c_cc[VMIN] = 0;
     t.c_cc[VTIME] = 0;

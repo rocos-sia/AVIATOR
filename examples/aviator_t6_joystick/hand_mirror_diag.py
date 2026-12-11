@@ -4,20 +4,34 @@
    positions mirror across the handle-site mirror plane?
 2. Sign-flipped q (left = -right): does the left hand then wrap tube 31?
 """
+
 import sys
 import numpy as np
 import mujoco
+
 sys.path.insert(0, "examples/aviator_t6_joystick")
 import find_wrap_ik as fw
 
 m = mujoco.MjModel.from_xml_path("models/mjcf/aviator_physical_grasp.xml")
 d = mujoco.MjData(m)
 
-arm_q_r = [-0.08013674488228205, 1.690765542303265, 1.0965538386115117,
-           1.526158886661439, -0.22821954727170718, 0.6331749495654962,
-           -0.7563863967444805]
-hand_q_r = [1.2482222222222223, 0.09133333333333335, 0.7915555555555557,
-            0.030444444444444448, 0.975, 0.10923529411764706]
+arm_q_r = [
+    -0.08013674488228205,
+    1.690765542303265,
+    1.0965538386115117,
+    1.526158886661439,
+    -0.22821954727170718,
+    0.6331749495654962,
+    -0.7563863967444805,
+]
+hand_q_r = [
+    1.2482222222222223,
+    0.09133333333333335,
+    0.7915555555555557,
+    0.030444444444444448,
+    0.975,
+    0.10923529411764706,
+]
 
 # --- mirror plane from handle sites (same as mirror_wrap_check.py) ---
 fw.set_arm(m, d, "right", arm_q_r)
@@ -44,21 +58,27 @@ addr = np.array([fw.joint_addr(m, n) for n in names])
 limits = m.jnt_range[[m.joint(n).id for n in names]]
 fw.set_arm(m, d, "left", qL0)
 mujoco.mj_forward(m, d)
-from scipy.optimize import least_squares
+from scipy.optimize import least_squares  # noqa: E402  # Diagnostic loads optimizer after simulation setup; existing import timing preserved.
 
 
 def residual(q):
     d.qpos[addr] = q
     mujoco.mj_kinematics(m, d)
     pos = d.xpos[body_l] - p_L_tgt
-    rot = fw.Rotation.from_matrix(
-        R_L_tgt @ d.xmat[body_l].reshape(3, 3).T).as_rotvec()
+    rot = fw.Rotation.from_matrix(R_L_tgt @ d.xmat[body_l].reshape(3, 3).T).as_rotvec()
     return np.r_[20 * pos, rot]
 
 
 seed = np.clip(d.qpos[addr].copy(), limits[:, 0] + 1e-8, limits[:, 1] - 1e-8)
-res = least_squares(residual, seed, bounds=(limits[:, 0], limits[:, 1]),
-                    max_nfev=600, ftol=1e-11, xtol=1e-11, gtol=1e-11)
+res = least_squares(
+    residual,
+    seed,
+    bounds=(limits[:, 0], limits[:, 1]),
+    max_nfev=600,
+    ftol=1e-11,
+    xtol=1e-11,
+    gtol=1e-11,
+)
 d.qpos[addr] = res.x
 
 R_l = d.xmat[body_l].reshape(3, 3)
@@ -74,10 +94,12 @@ for tip in TIPS:
     tl = d.xpos[m.body("left_%s" % tip).id] - p_l
     tr = d.xpos[m.body("right_%s" % tip).id] - p_r
     tr_mir = H @ (R_r @ (R_r.T @ tr))  # mirror of right palm-relative vector
-    tr_mir = H @ tr                    # world-relative mirror
+    tr_mir = H @ tr  # world-relative mirror
     err_world = np.linalg.norm(tl - tr_mir) * 1000
-    print("  %-9s palm-rel left=%s  mirror(right)=%s  err %.1f mm"
-          % (tip, np.round(tl, 3), np.round(tr_mir, 3), err_world))
+    print(
+        "  %-9s palm-rel left=%s  mirror(right)=%s  err %.1f mm"
+        % (tip, np.round(tl, 3), np.round(tr_mir, 3), err_world)
+    )
 
 # --- test 2: sign-flipped q ---
 hand_q_flip = [-v for v in hand_q_r]

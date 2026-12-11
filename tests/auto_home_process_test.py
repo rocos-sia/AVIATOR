@@ -1,6 +1,7 @@
 """Production managed Core + MuJoCo arms + controllable hand feedback; no hardware."""
 import copy
 import json
+import math
 import os
 from pathlib import Path
 import subprocess
@@ -15,6 +16,7 @@ from robot_state_machine_process_test import port
 
 def main():
     bus, simulator, core, root, case = sys.argv[1:]
+    rs422_loss = case in ('rs422-loss', 'rs422-stuck')
     root = Path(root)
     folder = Path(tempfile.mkdtemp(prefix=f'aviator-auto-home-{case}-'))
     print(folder, flush=True)
@@ -26,6 +28,9 @@ def main():
     config['core_hand'].update(enabled=case != 'disabled', publisher_id='rh56ftp_hand',
                                open_tolerance=1.0, startup_open_tolerance=.03, completion_timeout_ms=1500,
                                grasp_verification_config=str(root / 'config/inspire_hand.yaml'))
+    if rs422_loss:
+        config['flight_source'] = 'FLIGHT'
+        config['core_hand']['completion_timeout_ms'] = 9000 if case == 'rs422-loss' else 6500
     if case == 'custom-tolerance':
         config['core_hand']['startup_open_tolerance'] = .01
     if case == 'default':
@@ -53,6 +58,10 @@ def main():
     ctx = zmq.Context()
     hand = FakeRH56FTPHand(ctx, endpoints, config['core_hand'], folder)
     hand.startup_case = case
+    if rs422_loss:
+        hand.startup_open_delay = 6.0  # RS422 expires while strict hand confirmation is pending.
+        if case == 'rs422-stuck':
+            hand.startup_case = 'stuck-right'
     if case not in ('already-open', 'already-home'):
         hand.actual = {side: [.2] * 6 for side in ('left', 'right')}
     sub = ctx.socket(zmq.SUB)
@@ -70,12 +79,13 @@ def main():
         start('bus', [bus, '--input', endpoints[0], '--output', endpoints[1], '--lock-file', str(folder / 'bus.lock')])
         start('device', [simulator, '--config', str(folder / 'device.yaml'), '--headless', '--no-camera'])
         hand.start()
-        arguments = ['--flight-gateway', '--operation-service', f'tcp://127.0.0.1:{port()}'] if case == 'default' else ['--console']
+        arguments = ['--flight-gateway', '--operation-service', f'tcp://127.0.0.1:{port()}'] if case == 'default' or rs422_loss else ['--console']
         process = start('core', [core, '--config', str(folder / 'system.yaml'), *arguments])
         succeeds = case in ('success', 'default', 'already-open', 'already-home', 'custom-tolerance')
         expected = 'STANDBY' if succeeds else 'EMERGENCY_STOP' if case == 'emergency' else 'ERROR'
         deadline = time.monotonic() + 45
         emergency_sent = False
+        pending_fault = False
         final = None
         while time.monotonic() < deadline:
             hand.check()
@@ -87,13 +97,17 @@ def main():
             if case == 'emergency' and waiting and not emergency_sent:
                 process.stdin.write('emergency\n'); process.stdin.flush()
                 emergency_sent = True
-            if not succeeds:
+            if not succeeds and case != 'rs422-loss':
                 assert not commands, 'Home emitted arm commands without confirmed opening'
             elif commands:
                 assert confirmed is not None and commands[0][0] >= confirmed, 'Home preceded actual opening'
             if sub.poll(50):
-                state = json.loads(sub.recv_multipart()[1]).get('system', {})
+                message = json.loads(sub.recv_multipart()[1])
+                state = message.get('system', {})
                 phase = state.get('state')
+                if rs422_loss and phase == 'INITIALIZING' and state.get('returning_on_fault'):
+                    pending_fault = True
+                    assert not commands, 'Fault return moved before initialization hand confirmation'
                 if not phases or phases[-1] != phase:
                     phases.append(phase)
                 if phase == expected:
@@ -110,6 +124,20 @@ def main():
             process.stdin.write('ENTER_STANDBY\nENTER_STANDBY\n'); process.stdin.flush()
             time.sleep(.4)
             assert len(hand.startup_actions) == 2, 'Repeated standby restarted startup hand action'
+        elif rs422_loss:
+            assert pending_fault, 'RS422 fault was not latched during INITIALIZING'
+            assert 'RS422' in final['current_error'], final
+            assert 'STANDBY' not in phases and 'READY' not in phases and 'HOMING' not in phases, phases
+            if case == 'rs422-loss':
+                assert 'RELEASING' in phases and hand.startup_arm_commands, phases
+                assert final['current_error_code'] == 28673, final  # No channel evidence to guess A or B.
+                home = [math.radians(v) for v in posture['left_home_deg'] + posture['right_home_deg']]
+                actual = message['arms']['left']['joint_position'] + message['arms']['right']['joint_position']
+                assert max(abs(a-b) for a, b in zip(actual, home)) <= robot['home_position_tolerance'], message
+                assert not message['software_lock'], message
+            else:
+                assert 'RELEASING' not in phases and not hand.startup_arm_commands, phases
+                assert 'Startup hand opening timeout' in final['current_error'], final
         elif case != 'emergency':
             if case == 'flapping':
                 assert 'Startup hand opening timeout' in final['current_error'], final

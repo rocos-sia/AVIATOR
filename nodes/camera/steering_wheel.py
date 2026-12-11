@@ -1,4 +1,5 @@
 """Add calibrated physical steering-wheel motion to a raw detection message."""
+
 import hashlib
 import json
 import math
@@ -14,8 +15,8 @@ import yaml
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 if str(REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(REPOSITORY_ROOT))
-from tools.steering_wheel_calibration.calibration import load_calibration
-from tools.steering_wheel_calibration.geometry import evaluate_pose, pose_to_matrix
+from tools.steering_wheel_calibration.calibration import load_calibration  # noqa: E402  # Required bootstrap/version selection precedes these imports.
+from tools.steering_wheel_calibration.geometry import evaluate_pose, pose_to_matrix  # noqa: E402  # Required bootstrap/version selection precedes these imports.
 
 
 def steering_wheel_options(settings, camera_config, override=None):
@@ -24,7 +25,11 @@ def steering_wheel_options(settings, camera_config, override=None):
     enabled = settings.get("enabled", True)
     if not isinstance(enabled, bool):
         raise ValueError("steering_wheel.enabled must be boolean")
-    name = override if override is not None else settings.get("calibration_file", "steering_wheel_calibration.yaml")
+    name = (
+        override
+        if override is not None
+        else settings.get("calibration_file", "steering_wheel_calibration.yaml")
+    )
     if not isinstance(name, str) or not name:
         raise ValueError("steering_wheel.calibration_file must be a nonempty path")
     path = Path(name).expanduser()
@@ -56,8 +61,14 @@ class SteeringWheelObservation:
                 return
             self._signature = signature
             calibration, zero, axis = load_calibration(self.path)
-            identity = {"source": calibration.get("source", {}), "zero": zero.tolist(), "axis": axis.tolist()}
-            calibration_id = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[:16]
+            identity = {
+                "source": calibration.get("source", {}),
+                "zero": zero.tolist(),
+                "axis": axis.tolist(),
+            }
+            calibration_id = hashlib.sha256(
+                json.dumps(identity, sort_keys=True).encode()
+            ).hexdigest()[:16]
             self.calibration, self.zero, self.axis = calibration, zero, axis
             self.calibration_id = calibration_id
             self.error = ""
@@ -71,10 +82,18 @@ class SteeringWheelObservation:
                 self._signature = None
 
     def observe(self, detection):
-        result = {"valid": False, "reason": "disabled", "theta_rad": None,
-                  "translation_along_axis_m": None, "translation_vector_m": None,
-                  "axis_direction": None, "axis_frame": None,
-                  "axis_error_rad": None, "axis_match": None, "calibration_id": None}
+        result = {
+            "valid": False,
+            "reason": "disabled",
+            "theta_rad": None,
+            "translation_along_axis_m": None,
+            "translation_vector_m": None,
+            "axis_direction": None,
+            "axis_frame": None,
+            "axis_error_rad": None,
+            "axis_match": None,
+            "calibration_id": None,
+        }
         if not self.enabled:
             return result
         self._refresh()
@@ -82,15 +101,18 @@ class SteeringWheelObservation:
             result.update(reason="calibration_unavailable", calibration_error=self.error)
             return result
         source = self.calibration.get("source", {})
-        result.update(calibration_id=self.calibration_id,
-                      axis_frame=self.calibration.get("motion", {}).get("axis_frame",
-                                                                       source.get("frame_id")),
-                      axis_direction=self.axis.tolist())
+        result.update(
+            calibration_id=self.calibration_id,
+            axis_frame=self.calibration.get("motion", {}).get("axis_frame", source.get("frame_id")),
+            axis_direction=self.axis.tolist(),
+        )
         if detection.get("status") != "TRACKING" or detection.get("valid") is not True:
             result["reason"] = "target_not_tracking"
             return result
-        if ((source.get("camera_id") is not None and source["camera_id"] != detection.get("camera_id")) or
-                (source.get("tag_id") is not None and source["tag_id"] != detection.get("tag_id"))):
+        if (
+            source.get("camera_id") is not None
+            and source["camera_id"] != detection.get("camera_id")
+        ) or (source.get("tag_id") is not None and source["tag_id"] != detection.get("tag_id")):
             result["reason"] = "calibration_source_mismatch"
             return result
         try:
@@ -99,10 +121,14 @@ class SteeringWheelObservation:
             result.update(reason="invalid_target_pose", pose_error=str(exc))
             return result
         error = motion["axis_error_rad"]
-        result.update(valid=True, reason="", theta_rad=float(motion["rotation_angle_rad"]),
-                      translation_along_axis_m=float(motion["translation_along_axis_m"]),
-                      translation_vector_m=motion["translation_vector"].tolist(),
-                      axis_direction=motion["axis_direction"].tolist(),
-                      axis_error_rad=error,
-                      axis_match=None if error is None else error <= math.radians(5.0))
+        result.update(
+            valid=True,
+            reason="",
+            theta_rad=float(motion["rotation_angle_rad"]),
+            translation_along_axis_m=float(motion["translation_along_axis_m"]),
+            translation_vector_m=motion["translation_vector"].tolist(),
+            axis_direction=motion["axis_direction"].tolist(),
+            axis_error_rad=error,
+            axis_match=None if error is None else error <= math.radians(5.0),
+        )
         return result

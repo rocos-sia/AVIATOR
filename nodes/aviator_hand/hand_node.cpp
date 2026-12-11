@@ -10,14 +10,12 @@
 //   GRASP_SETPOINT       hands.{side}.grasp.closure                 [0,1] -> 1000-0
 // Normalized drive positions pass through; closure=0 opens and closure=1 closes.
 
-#include <zmq.hpp>
 #include <nlohmann/json.hpp>
 #include <yaml-cpp/yaml.h>
+#include <zmq.hpp>
 
 #include <algorithm>
 #include <array>
-#include <functional>
-#include <set>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -26,6 +24,8 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -69,7 +69,8 @@ struct Config {
 };
 
 std::array<int, 6> load_int6(const YAML::Node& node, const std::array<int, 6>& dflt) {
-    if (!node) return dflt;
+    if (!node)
+        return dflt;
     if (!node.IsSequence() || node.size() != 6)
         throw std::invalid_argument("hand vectors must contain exactly 6 values");
     std::array<int, 6> out{};
@@ -91,8 +92,10 @@ Config load_config(const std::string& path) {
             cfg.left_interface = n["left_interface"].as<std::string>();
     }
     if (const auto& n = root["hand"]) {
-        if (n["right_id"]) cfg.right_id = n["right_id"].as<int>();
-        if (n["left_id"]) cfg.left_id = n["left_id"].as<int>();
+        if (n["right_id"])
+            cfg.right_id = n["right_id"].as<int>();
+        if (n["left_id"])
+            cfg.left_id = n["left_id"].as<int>();
         cfg.speed = load_int6(n["speed"], cfg.speed);
         cfg.force = load_int6(n["force"], cfg.force);
         cfg.safe_pose = load_int6(n["safe_pose"], cfg.safe_pose);
@@ -104,13 +107,16 @@ Config load_config(const std::string& path) {
             cfg.publish_endpoint = n["publish_endpoint"].as<std::string>();
     }
     if (const auto& n = root["node"]) {
-        if (n["publisher_id"]) cfg.publisher_id = n["publisher_id"].as<std::string>();
+        if (n["publisher_id"])
+            cfg.publisher_id = n["publisher_id"].as<std::string>();
         if (n["timeout_ms"]) {
             const int timeout_ms = n["timeout_ms"].as<int>();
-            if (timeout_ms <= 0) throw std::invalid_argument("timeout_ms must be positive");
+            if (timeout_ms <= 0)
+                throw std::invalid_argument("timeout_ms must be positive");
             cfg.timeout_us = static_cast<std::uint64_t>(timeout_ms) * 1000;
         }
-        if (n["state_rate_hz"]) cfg.state_rate_hz = n["state_rate_hz"].as<int>();
+        if (n["state_rate_hz"])
+            cfg.state_rate_hz = n["state_rate_hz"].as<int>();
         if (n["supported_modes"]) {
             cfg.supported_modes.clear();
             for (const auto& m : n["supported_modes"])
@@ -118,11 +124,14 @@ Config load_config(const std::string& path) {
         }
     }
     if (const auto n = root["feedback"]) {
-        if (n["poll_rate_hz"]) cfg.feedback_rate_hz = n["poll_rate_hz"].as<int>();
+        if (n["poll_rate_hz"])
+            cfg.feedback_rate_hz = n["poll_rate_hz"].as<int>();
         const auto timeout = [&](const char* key, std::uint64_t& output) {
-            if (!n[key]) return;
+            if (!n[key])
+                return;
             const auto ms = n[key].as<int>();
-            if (ms <= 0) throw std::invalid_argument(std::string("feedback.") + key + " must be positive");
+            if (ms <= 0)
+                throw std::invalid_argument(std::string("feedback.") + key + " must be positive");
             output = static_cast<std::uint64_t>(ms) * 1000;
         };
         timeout("timeout_ms", cfg.feedback_timeout_us);
@@ -132,12 +141,14 @@ Config load_config(const std::string& path) {
         throw std::invalid_argument("feedback.poll_rate_hz must be in [1,50]");
     if (cfg.feedback_timeout_us <= 1000000ULL / cfg.feedback_rate_hz ||
         cfg.feedback_timeout_us < cfg.response_timeout_us)
-        throw std::invalid_argument("feedback timeout must exceed poll period and cover response timeout");
+        throw std::invalid_argument(
+            "feedback timeout must exceed poll period and cover response timeout");
     if (cfg.right_id <= 0 || cfg.right_id > 0x3fff || cfg.left_id <= 0 || cfg.left_id > 0x3fff)
         throw std::invalid_argument("invalid hand CAN id");
     if (cfg.state_rate_hz <= 0 || cfg.state_rate_hz > 1000)
         throw std::invalid_argument("state_rate_hz must be in [1,1000]");
-    if (cfg.supported_modes.empty()) throw std::invalid_argument("no supported modes");
+    if (cfg.supported_modes.empty())
+        throw std::invalid_argument("no supported modes");
     for (const auto& mode : cfg.supported_modes)
         if (mode != "NORMALIZED_POSITION" && mode != "GRASP_SETPOINT")
             throw std::invalid_argument("unsupported configured hand mode: " + mode);
@@ -151,7 +162,8 @@ std::string read_proc(const char* path) {
     std::ifstream in(path);
     std::string line;
     std::getline(in, line);
-    if (!line.empty() && line.back() == '\n') line.pop_back();
+    if (!line.empty() && line.back() == '\n')
+        line.pop_back();
     return line;
 }
 
@@ -173,8 +185,7 @@ std::uint64_t utc_us() {
 }
 
 std::uint64_t monotonic_us() {
-    return std::chrono::duration_cast<std::chrono::microseconds>(
-               Clock::now().time_since_epoch())
+    return std::chrono::duration_cast<std::chrono::microseconds>(Clock::now().time_since_epoch())
         .count();
 }
 
@@ -188,8 +199,8 @@ struct Origin {
 
 struct HandTarget {
     bool present = false;
-    std::vector<double> normalized;  // NORMALIZED_POSITION
-    bool has_closure = false;        // GRASP_SETPOINT
+    std::vector<double> normalized; // NORMALIZED_POSITION
+    bool has_closure = false;       // GRASP_SETPOINT
     double closure = 0.0;
 };
 
@@ -219,7 +230,8 @@ std::string identifier(const Json& j, const char* key, bool uuid = false) {
     if (value.empty() || value.size() > 128 || value.find('\0') != std::string::npos)
         throw std::invalid_argument(std::string("invalid ") + key);
     if (uuid) {
-        if (value.size() != 36) throw std::invalid_argument("invalid UUID length");
+        if (value.size() != 36)
+            throw std::invalid_argument("invalid UUID length");
         for (std::size_t i = 0; i < value.size(); ++i) {
             const char c = value[i];
             const bool dash = i == 8 || i == 13 || i == 18 || i == 23;
@@ -231,22 +243,25 @@ std::string identifier(const Json& j, const char* key, bool uuid = false) {
 }
 
 // Decode into a temporary: failed parsing never leaves a partially usable command.
-bool decode_hand_command(std::string_view topic, std::string_view payload,
-                         HandCommand& out, std::string& error) {
+bool decode_hand_command(std::string_view topic, std::string_view payload, HandCommand& out,
+                         std::string& error) {
     try {
         if (topic != "hand.command" || payload.empty() || payload.size() > 65536)
             throw std::invalid_argument("invalid topic or payload size");
         std::vector<std::set<std::string>> keys;
         const auto j = Json::parse(payload.begin(), payload.end(),
-            [&](int depth, Json::parse_event_t event, Json& value) {
-                if (depth > 16) throw std::invalid_argument("JSON nesting limit");
-                if (event == Json::parse_event_t::object_start) keys.emplace_back();
-                if (event == Json::parse_event_t::key &&
-                    !keys.back().insert(value.get<std::string>()).second)
-                    throw std::invalid_argument("duplicate JSON key");
-                if (event == Json::parse_event_t::object_end) keys.pop_back();
-                return true;
-            });
+                                   [&](int depth, Json::parse_event_t event, Json& value) {
+                                       if (depth > 16)
+                                           throw std::invalid_argument("JSON nesting limit");
+                                       if (event == Json::parse_event_t::object_start)
+                                           keys.emplace_back();
+                                       if (event == Json::parse_event_t::key &&
+                                           !keys.back().insert(value.get<std::string>()).second)
+                                           throw std::invalid_argument("duplicate JSON key");
+                                       if (event == Json::parse_event_t::object_end)
+                                           keys.pop_back();
+                                       return true;
+                                   });
         if (!j.is_object() || j.at("msg_type").get<std::string>() != "HandCommand")
             throw std::invalid_argument("msg_type != HandCommand");
         const auto version = identifier(j, "version");
@@ -275,7 +290,8 @@ bool decode_hand_command(std::string_view topic, std::string_view payload,
             const auto& hands = j.at("hands");
             const auto parse_hand = [&](const char* side, HandTarget& target) {
                 const auto& h = hands.at(side);
-                if (!h.is_object()) throw std::invalid_argument("hand target must be object");
+                if (!h.is_object())
+                    throw std::invalid_argument("hand target must be object");
                 target.present = true;
                 if (cmd.mode == "NORMALIZED_POSITION") {
                     const auto& values = h.at("drive_position_normalized");
@@ -283,7 +299,8 @@ bool decode_hand_command(std::string_view topic, std::string_view payload,
                         h.contains("joint_position"))
                         throw std::invalid_argument("expected exactly 6 normalized positions");
                     for (const auto& value : values) {
-                        if (!value.is_number()) throw std::invalid_argument("position must be numeric");
+                        if (!value.is_number())
+                            throw std::invalid_argument("position must be numeric");
                         const double n = value.get<double>();
                         if (!std::isfinite(n) || n < 0 || n > 1)
                             throw std::invalid_argument("position outside [0,1]");
@@ -293,7 +310,8 @@ bool decode_hand_command(std::string_view topic, std::string_view payload,
                     if (h.contains("drive_position_normalized") || h.contains("joint_position"))
                         throw std::invalid_argument("mixed hand target modes");
                     const auto& value = h.at("grasp").at("closure");
-                    if (!value.is_number()) throw std::invalid_argument("closure must be numeric");
+                    if (!value.is_number())
+                        throw std::invalid_argument("closure must be numeric");
                     target.closure = value.get<double>();
                     if (!std::isfinite(target.closure) || target.closure < 0 || target.closure > 1)
                         throw std::invalid_argument("closure outside [0,1]");
@@ -332,8 +350,8 @@ struct Guard {
             why = "stale/future source or origin, or clock domain mismatch";
             return Verdict::reject_stale;
         }
-        if (authorized && (cmd.publisher_id != publisher ||
-            cmd.control_epoch != epoch || cmd.origin.publisher_id != origin_publisher)) {
+        if (authorized && (cmd.publisher_id != publisher || cmd.control_epoch != epoch ||
+                           cmd.origin.publisher_id != origin_publisher)) {
             why = "publisher/epoch/origin mismatch";
             return Verdict::reject_unauthorized;
         }
@@ -356,9 +374,9 @@ struct Guard {
         return Verdict::accept;
     }
     bool expired(std::uint64_t now, std::uint64_t timeout) const {
-        return authorized && (!fresh(last_recv_mono, now, timeout) ||
-                              !fresh(sample_mono, now, timeout) ||
-                              !fresh(origin_mono, now, timeout));
+        return authorized &&
+               (!fresh(last_recv_mono, now, timeout) || !fresh(sample_mono, now, timeout) ||
+                !fresh(origin_mono, now, timeout));
     }
 };
 
@@ -366,7 +384,7 @@ struct Guard {
 // Node
 // ---------------------------------------------------------------------------
 class HandNode {
-public:
+  public:
     explicit HandNode(Config cfg, bool feedback_only = false)
         : cfg_(std::move(cfg)), feedback_only_(feedback_only),
           feedback_right_(cfg_.right_id, cfg_.feedback_rate_hz, cfg_.response_timeout_us),
@@ -383,9 +401,9 @@ public:
         } catch (const std::exception& e) {
             aviator::Logger::error("CAN open failed: {}", e.what());
             aviator::Logger::error("  bring the interfaces up first, e.g.:\n"
-                "  sudo ip link set {} up type can bitrate 500000\n"
-                "  sudo ip link set {} up type can bitrate 500000",
-                cfg_.right_interface, cfg_.left_interface);
+                                   "  sudo ip link set {} up type can bitrate 500000\n"
+                                   "  sudo ip link set {} up type can bitrate 500000",
+                                   cfg_.right_interface, cfg_.left_interface);
             return 1;
         }
         InspireHand hand_right(can_right_);
@@ -400,7 +418,7 @@ public:
         return result;
     }
 
-private:
+  private:
     friend struct HandNodeTestAccess;
 
     int run_safely(InspireAction& right, InspireAction& left, const std::function<void()>& loop) {
@@ -415,7 +433,8 @@ private:
             result = 1;
         }
         last_valid_ = false;
-        if (!feedback_only_ && !try_safe_pose(right, left)) result = 1;
+        if (!feedback_only_ && !try_safe_pose(right, left))
+            result = 1;
         return result;
     }
 
@@ -447,14 +466,15 @@ private:
         pub.set(zmq::sockopt::sndtimeo, 0);
         pub.connect(cfg_.publish_endpoint);
 
-        aviator::Logger::info("inspire_hand: right={}(id {}) left={}(id {})",
-            cfg_.right_interface, cfg_.right_id, cfg_.left_interface, cfg_.left_id);
+        aviator::Logger::info("inspire_hand: right={}(id {}) left={}(id {})", cfg_.right_interface,
+                              cfg_.right_id, cfg_.left_interface, cfg_.left_id);
         aviator::Logger::info("inspire_hand: sub={} pub={} publisher_id={}",
-            cfg_.subscribe_endpoint, cfg_.publish_endpoint, cfg_.publisher_id);
+                              cfg_.subscribe_endpoint, cfg_.publish_endpoint, cfg_.publisher_id);
         aviator::Logger::info("inspire_hand: session={} clock={}", session_id_, clock_id_);
 
         aviator::Logger::info("inspire_hand: feedback={} Hz timeout={} ms feedback_only={}",
-            cfg_.feedback_rate_hz, cfg_.feedback_timeout_us / 1000, (feedback_only_ ? "true" : "false"));
+                              cfg_.feedback_rate_hz, cfg_.feedback_timeout_us / 1000,
+                              (feedback_only_ ? "true" : "false"));
         InspireHand feedback_right(can_right_), feedback_left(can_left_);
         std::uint64_t state_seq = 0;
         auto last_state = Clock::now();
@@ -462,8 +482,8 @@ private:
         while (g_running) {
             // Wait up to 10 ms for one message, then handle a single command.
             zmq_pollitem_t items[] = {{sub.handle(), 0, ZMQ_POLLIN, 0},
-                                     {nullptr, can_right_.native_handle(), ZMQ_POLLIN, 0},
-                                     {nullptr, can_left_.native_handle(), ZMQ_POLLIN, 0}};
+                                      {nullptr, can_right_.native_handle(), ZMQ_POLLIN, 0},
+                                      {nullptr, can_left_.native_handle(), ZMQ_POLLIN, 0}};
             const int rc = zmq_poll(items, 3, 10);
             if (rc > 0 && (items[0].revents & ZMQ_POLLIN)) {
                 std::string topic, payload;
@@ -472,14 +492,14 @@ private:
             }
 
             // Command watchdog -> safe pose.
-            if (!feedback_only_) check_watchdog(right, left, monotonic_us());
+            if (!feedback_only_)
+                check_watchdog(right, left, monotonic_us());
             service_feedback(can_right_, feedback_right, feedback_right_);
             service_feedback(can_left_, feedback_left, feedback_left_);
 
             // Heartbeat state publish.
             const auto now = Clock::now();
-            const auto period =
-                std::chrono::milliseconds(1000 / std::max(1, cfg_.state_rate_hz));
+            const auto period = std::chrono::milliseconds(1000 / std::max(1, cfg_.state_rate_hz));
             if (now - last_state >= period) {
                 publish_state(pub, ++state_seq);
                 last_state = now;
@@ -493,7 +513,8 @@ private:
             // Bounded drain prevents unrelated traffic from starving the command watchdog.
             for (unsigned i = 0; i < 64; ++i) {
                 const auto frame = can.try_recv();
-                if (!frame) break;
+                if (!frame)
+                    break;
                 feedback.consume(*frame, monotonic_us());
             }
             feedback.step(hand, monotonic_us());
@@ -511,24 +532,28 @@ private:
 
     bool try_recv(zmq::socket_t& sub, std::string& topic, std::string& payload) {
         zmq::message_t t;
-        if (!sub.recv(t, zmq::recv_flags::dontwait)) return false;
-        if (!t.more()) return false;  // malformed: topic without payload
+        if (!sub.recv(t, zmq::recv_flags::dontwait))
+            return false;
+        if (!t.more())
+            return false; // malformed: topic without payload
         topic = t.to_string();
         zmq::message_t p;
-        if (!sub.recv(p, zmq::recv_flags::none)) return false;  // payload must follow
+        if (!sub.recv(p, zmq::recv_flags::none))
+            return false; // payload must follow
         payload = p.to_string();
         const bool extra_frames = p.more();
-        while (sub.get(zmq::sockopt::rcvmore)) {  // drain and reject extra frames
+        while (sub.get(zmq::sockopt::rcvmore)) { // drain and reject extra frames
             zmq::message_t extra;
-            if (!sub.recv(extra, zmq::recv_flags::none)) break;  // shouldn't happen
+            if (!sub.recv(extra, zmq::recv_flags::none))
+                break; // shouldn't happen
         }
         return !extra_frames;
     }
 
-    void handle_message(const std::string& topic, const std::string& payload,
-                        InspireAction& right, InspireAction& left,
-                        std::uint64_t now = monotonic_us()) {
-        if (feedback_only_) return;
+    void handle_message(const std::string& topic, const std::string& payload, InspireAction& right,
+                        InspireAction& left, std::uint64_t now = monotonic_us()) {
+        if (feedback_only_)
+            return;
         HandCommand cmd;
         std::string error;
         if (!decode_hand_command(topic, payload, cmd, error)) {
@@ -571,14 +596,18 @@ private:
 
     bool mode_supported(const std::string& mode) const {
         for (const auto& m : cfg_.supported_modes)
-            if (m == mode) return true;
+            if (m == mode)
+                return true;
         return false;
     }
 
     static bool prepare_command(const HandCommand& cmd, std::vector<int>& right,
                                 std::vector<int>& left, std::string& error) {
         const auto prepare = [&](const HandTarget& target, std::vector<int>& raw) {
-            if (!target.present) { error = "both hand targets required"; return false; }
+            if (!target.present) {
+                error = "both hand targets required";
+                return false;
+            }
             raw.clear();
             if (cmd.mode == "NORMALIZED_POSITION" && target.normalized.size() == 6) {
                 for (double n : target.normalized) {
@@ -589,7 +618,8 @@ private:
                     raw.push_back(static_cast<int>(std::lround(n * 1000)));
                 }
             } else if (cmd.mode == "GRASP_SETPOINT" && target.has_closure &&
-                       std::isfinite(target.closure) && target.closure >= 0 && target.closure <= 1) {
+                       std::isfinite(target.closure) && target.closure >= 0 &&
+                       target.closure <= 1) {
                 raw.assign(6, static_cast<int>(std::lround((1.0 - target.closure) * 1000)));
             } else {
                 error = "invalid hand target or mode";
@@ -605,7 +635,7 @@ private:
         using Set = void (InspireAction::*)(int);
         static constexpr std::array<Set, 6> setters = {
             &InspireAction::thumb_rot, &InspireAction::thumb, &InspireAction::index,
-            &InspireAction::middle, &InspireAction::ring, &InspireAction::pinky};
+            &InspireAction::middle,    &InspireAction::ring,  &InspireAction::pinky};
         bool ok = true;
         for (auto* action : {&right, &left})
             for (std::size_t i = 0; i < setters.size(); ++i) {
@@ -614,7 +644,7 @@ private:
                 } catch (const std::exception& e) {
                     ok = false;
                     aviator::Logger::error("inspire_hand: safe pose failed on {} channel {}: {}",
-                        (action == &right ? "right" : "left"), i, e.what());
+                                           (action == &right ? "right" : "left"), i, e.what());
                 }
             }
         return ok;
@@ -661,19 +691,22 @@ private:
             Json h;
             h["valid"] = fresh;
             h["status"] = fresh ? (last_valid_ ? "ACTIVE" : "READY")
-                                  : (feedback.received() ? "STALE" : "OFFLINE");
+                                : (feedback.received() ? "STALE" : "OFFLINE");
             h["enabled"] = last_valid_; // Command acceptance state, not measured device enable.
-            h["error_code"] = 0; // Hardware error registers are not sampled here.
+            h["error_code"] = 0;        // Hardware error registers are not sampled here.
             h["feedback_available"] = fresh;
             h["position_source"] = "angle_act_register";
-            h["sample_mono_us"] = feedback.received() ? Json(feedback.sample_mono_us()) : Json(nullptr);
+            h["sample_mono_us"] =
+                feedback.received() ? Json(feedback.sample_mono_us()) : Json(nullptr);
             h["sample_time_basis"] = "host_read_request";
             h["feedback_age_ms"] = feedback.received() && now >= feedback.sample_mono_us()
-                ? Json((now - feedback.sample_mono_us()) / 1000.0) : Json(nullptr);
+                                       ? Json((now - feedback.sample_mono_us()) / 1000.0)
+                                       : Json(nullptr);
             h["drive_position_raw"] = feedback.received() ? Json(feedback.values()) : Json(nullptr);
             h["drive_position_normalized"] = Json::array();
             if (feedback.received())
-                for (int value : feedback.values()) h["drive_position_normalized"].push_back(value / 1000.0);
+                for (int value : feedback.values())
+                    h["drive_position_normalized"].push_back(value / 1000.0);
             h["commanded_drive_position_normalized"] = command;
             h["joint_position"] = nullptr; // Drive counts are not calibrated joint radians.
             h["joint_velocity"] = nullptr;
@@ -717,13 +750,14 @@ private:
     std::vector<double> last_norm_left_, last_norm_right_;
 };
 
-}  // namespace
+} // namespace
 
 #ifndef INSPIRE_HAND_TESTING
 std::filesystem::path default_hand_config(const std::filesystem::path& executable) {
 #ifdef AVIATOR_HAND_SOURCE_CONFIG
     const auto installed = executable.parent_path() / AVIATOR_HAND_INSTALLED_CONFIG;
-    if (std::filesystem::exists(installed)) return installed;
+    if (std::filesystem::exists(installed))
+        return installed;
     return AVIATOR_HAND_SOURCE_CONFIG;
 #else
     // Preserve the original standalone example's executable-relative configuration.
@@ -739,7 +773,8 @@ int main(int argc, char** argv) {
     bool feedback_only = false, check_config = false;
     char executable_path[4096]{};
     const auto length = readlink("/proc/self/exe", executable_path, sizeof(executable_path) - 1);
-    const std::filesystem::path executable = length > 0 ? std::string(executable_path, length) : argv[0];
+    const std::filesystem::path executable =
+        length > 0 ? std::string(executable_path, length) : argv[0];
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--config" && i + 1 < argc) {
@@ -749,8 +784,10 @@ int main(int argc, char** argv) {
         } else if (arg == "--check-config") {
             check_config = true;
         } else if (arg == "--help" || arg == "-h") {
-            aviator::Logger::info("usage: {} [--config <yaml>] [--feedback-only] [--check-config]\n"
-                "  --feedback-only: read positions and publish state; no control or safe-pose writes\n"
+            aviator::Logger::info(
+                "usage: {} [--config <yaml>] [--feedback-only] [--check-config]\n"
+                "  --feedback-only: read positions and publish state; no control or safe-pose "
+                "writes\n"
                 "  --check-config: validate and print configuration without opening CAN or ZMQ\n"
                 "  default config: {}",
                 executable.filename().string(), default_hand_config(executable).string());
@@ -774,13 +811,18 @@ int main(int argc, char** argv) {
     }
 
     if (check_config) {
-        aviator::Logger::output("{}", Json{{"config", std::filesystem::absolute(config_path).lexically_normal().string()},
-                          {"right_interface", cfg.right_interface}, {"right_id", cfg.right_id},
-                          {"left_interface", cfg.left_interface}, {"left_id", cfg.left_id},
-                          {"publisher_id", cfg.publisher_id},
-                          {"subscribe_endpoint", cfg.subscribe_endpoint},
-                          {"publish_endpoint", cfg.publish_endpoint},
-                          {"feedback_only", feedback_only}}.dump(2));
+        aviator::Logger::output(
+            "{}",
+            Json{{"config", std::filesystem::absolute(config_path).lexically_normal().string()},
+                 {"right_interface", cfg.right_interface},
+                 {"right_id", cfg.right_id},
+                 {"left_interface", cfg.left_interface},
+                 {"left_id", cfg.left_id},
+                 {"publisher_id", cfg.publisher_id},
+                 {"subscribe_endpoint", cfg.subscribe_endpoint},
+                 {"publish_endpoint", cfg.publish_endpoint},
+                 {"feedback_only", feedback_only}}
+                .dump(2));
         return 0;
     }
 

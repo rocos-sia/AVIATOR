@@ -22,8 +22,8 @@
 namespace aviator {
 
 namespace {
-[[noreturn]] void fail(const std::string &message) { throw std::runtime_error(message); }
-void require(bool ok, const std::string &message) {
+[[noreturn]] void fail(const std::string& message) { throw std::runtime_error(message); }
+void require(bool ok, const std::string& message) {
     if (!ok)
         fail(message);
 }
@@ -38,8 +38,8 @@ void require(bool ok, const std::string &message) {
 // 因此圆柱只与另一圆柱检查；机械臂、安装柱等其他几何仍按 SRDF 检查。
 class PinocchioCollisionChecker final : public CollisionChecker {
   public:
-    PinocchioCollisionChecker(const std::string &urdf_path, const std::string &srdf_path,
-                              const GraspCylinder &expected) {
+    PinocchioCollisionChecker(const std::string& urdf_path, const std::string& srdf_path,
+                              const GraspCylinder& expected) {
         const std::string package_dir = parentDir(urdf_path);
 
         pinocchio::urdf::buildModel(urdf_path, model_);
@@ -60,7 +60,7 @@ class PinocchioCollisionChecker final : public CollisionChecker {
         geom_data_ = pinocchio::GeometryData(geom_model_);
     }
 
-    void check(const std::array<double, 14> &q, double wheel_angle,
+    void check(const std::array<double, 14>& q, double wheel_angle,
                double wheel_displacement) override {
         pinocchio::Model::ConfigVectorType configuration = pinocchio::neutral(model_);
         for (int i = 0; i < 14; ++i)
@@ -72,23 +72,23 @@ class PinocchioCollisionChecker final : public CollisionChecker {
 
         for (pinocchio::GeomIndex k = 0; k < geom_model_.collisionPairs.size(); ++k) {
             if (geom_data_.collisionResults[k].isCollision()) {
-                const auto &pair = geom_model_.collisionPairs[k];
-                throw std::runtime_error("Planned collision: " +
-                                         geom_model_.geometryObjects[pair.first].name + " / " +
-                                         geom_model_.geometryObjects[pair.second].name);
+                const auto& pair = geom_model_.collisionPairs[k];
+                throw std::runtime_error(
+                    "Planned collision: " + geom_model_.geometryObjects[pair.first].name + " / " +
+                    geom_model_.geometryObjects[pair.second].name);
             }
         }
     }
 
   private:
-    static std::string parentDir(const std::string &path) {
+    static std::string parentDir(const std::string& path) {
         const auto slash = path.find_last_of('/');
         if (slash == std::string::npos)
             return ".";
         return slash == 0 ? "/" : path.substr(0, slash);
     }
 
-    static std::string withExtension(const std::string &path, const std::string &extension) {
+    static std::string withExtension(const std::string& path, const std::string& extension) {
         const auto slash = path.find_last_of('/');
         const auto dot = path.find_last_of('.');
         if (dot == std::string::npos || (slash != std::string::npos && dot < slash))
@@ -97,12 +97,12 @@ class PinocchioCollisionChecker final : public CollisionChecker {
     }
 
     // 校验两个抓取圆柱的尺寸与 grasp.json 一致，并删除"恰好一侧是圆柱"的碰撞对。
-    void maskGraspCylinders(const GraspCylinder &expected) {
+    void maskGraspCylinders(const GraspCylinder& expected) {
         std::vector<char> is_cylinder(geom_model_.ngeoms, 0);
         int cylinder_count = 0;
         for (pinocchio::GeomIndex i = 0; i < geom_model_.ngeoms; ++i) {
-            const auto *cyl =
-                dynamic_cast<const coal::Cylinder *>(geom_model_.geometryObjects[i].geometry.get());
+            const auto* cyl =
+                dynamic_cast<const coal::Cylinder*>(geom_model_.geometryObjects[i].geometry.get());
             if (!cyl)
                 continue;
             is_cylinder[i] = 1;
@@ -116,10 +116,10 @@ class PinocchioCollisionChecker final : public CollisionChecker {
                 "Expected exactly two grasp cylinders, found " + std::to_string(cylinder_count));
 
         std::vector<pinocchio::CollisionPair> to_remove;
-        for (const auto &pair : geom_model_.collisionPairs)
+        for (const auto& pair : geom_model_.collisionPairs)
             if (is_cylinder[pair.first] != is_cylinder[pair.second])
                 to_remove.push_back(pair);
-        for (const auto &pair : to_remove)
+        for (const auto& pair : to_remove)
             geom_model_.removeCollisionPair(pair);
     }
 
@@ -146,9 +146,9 @@ class PinocchioCollisionChecker final : public CollisionChecker {
     int wheel_ids_[2]{};
 };
 
-std::unique_ptr<CollisionChecker> makePinocchioCollisionChecker(const std::string &urdf_path,
-                                                               const std::string &srdf_path,
-                                                               const GraspCylinder &cylinder) {
+std::unique_ptr<CollisionChecker> makePinocchioCollisionChecker(const std::string& urdf_path,
+                                                                const std::string& srdf_path,
+                                                                const GraspCylinder& cylinder) {
     return std::make_unique<PinocchioCollisionChecker>(urdf_path, srdf_path, cylinder);
 }
 

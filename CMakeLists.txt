@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(AVIATOR VERSION 22.0.0 LANGUAGES C CXX)
+project(AVIATOR VERSION 23.0.0 LANGUAGES C CXX)
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
   message(FATAL_ERROR "Use an out-of-source build: cmake --preset debug")
@@ -90,7 +90,7 @@ endif()
 # Motion-node configuration/model installation is owned by nodes/aviator_core.
 # Remaining draft deployment files are not installed.
 install(FILES README.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
-install(DIRECTORY docs/ DESTINATION ${CMAKE_INSTALL_DOCDIR})
+include(cmake/DeliveryDocuments.cmake)
 
 # Install third-party libraries
 if(NOT AVIATOR_COMMUNICATION_ONLY AND (AVIATOR_BUILD_ROBOTICS_LIBS OR AVIATOR_BUILD_MUJOCO))

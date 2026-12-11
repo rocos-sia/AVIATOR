@@ -5,7 +5,7 @@
 namespace aviator {
 // Measure continuous stillness using feedback timestamps, never repeated cache reads.
 class ImpedanceSettling {
-public:
+  public:
     static constexpr double speed_limit = 0.02;
     static constexpr double stable_seconds = 0.3;
     static constexpr double feedback_max_age = 0.1;
@@ -26,7 +26,8 @@ public:
         return duration() >= stable_seconds;
     }
     double duration() const { return since_ ? previous_ - since_ : 0; }
-private:
+
+  private:
     double since_ = 0, previous_ = 0;
 };
-}
+} // namespace aviator

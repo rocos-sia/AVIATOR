@@ -84,8 +84,8 @@ class CoreClient {
     }
     void publish(const DualReceiver& input, const std::array<Bytes, 2>& raw_frames,
                  const std::array<Parser, 2>& parsers,
-                 const std::array<nlohmann::json, 2>& last_operations,
-                 uint64_t now, bool shutdown = false) {
+                 const std::array<nlohmann::json, 2>& last_operations, uint64_t now,
+                 bool shutdown = false) {
         aviator::Message m;
         m.topic = aviator::Topic::flight_command;
         // Invalid snapshots also carry a fresh revocation time so InputGuard can revoke
@@ -94,16 +94,17 @@ class CoreClient {
         m.header = {"1.0",  ++sequence_,      aviator::utc_us(), valid ? input.sampleTime() : now,
                     clock_, "flight_gateway", session_,          valid};
         // ICD 1120: decode physical degrees/mm; left/push remain positive end to end.
-        m.body = {
-            {"source", "FLIGHT"},
-            {"control",
-             {{"roll_deg", rs422::decodeRoll(input.target().roll)}, {"pitch_mm", rs422::decodePitch(input.target().pitch)}}}};
+        m.body = {{"source", "FLIGHT"},
+                  {"control",
+                   {{"roll_deg", rs422::decodeRoll(input.target().roll)},
+                    {"pitch_mm", rs422::decodePitch(input.target().pitch)}}}};
         // Optional observation only. Preserve received bytes (including reserved bytes),
         // never reconstruct a frame from the decoded physical values.
         auto& observation = m.body["rs422"];
         observation = {{"format", "aviator-downlink-32-v1"},
-                       {"selected_channel", input.selected() < 0 ? nlohmann::json(nullptr)
-                                                                 : nlohmann::json(input.selected() ? "B" : "A")},
+                       {"selected_channel", input.selected() < 0
+                                                ? nlohmann::json(nullptr)
+                                                : nlohmann::json(input.selected() ? "B" : "A")},
                        {"blocked", input.blocked()},
                        {"receive_timeout_ms", config_.rs422.receive_timeout_ms},
                        {"channels", nlohmann::json::array()}};
@@ -160,10 +161,11 @@ class CoreClient {
     std::map<std::string, nlohmann::json> pending_;
 };
 std::string position(int16_t v, bool pitch = false, bool feedback = false) {
-    if (v == rs422::invalid_position) return "unknown";
-    const double physical = feedback
-        ? (pitch ? rs422::decodeFeedbackPitch(v) : rs422::decodeFeedbackRoll(v))
-        : (pitch ? rs422::decodePitch(v) : rs422::decodeRoll(v));
+    if (v == rs422::invalid_position)
+        return "unknown";
+    const double physical =
+        feedback ? (pitch ? rs422::decodeFeedbackPitch(v) : rs422::decodeFeedbackRoll(v))
+                 : (pitch ? rs422::decodePitch(v) : rs422::decodeRoll(v));
     return std::to_string(physical) + (pitch ? " mm" : " deg");
 }
 } // namespace
@@ -190,7 +192,8 @@ void runRs422(const Config& config, int signals_fd) {
     std::array<uint8_t, 2> observed_operations{};
     std::array<Uplink, 2> replies{};
     const uint64_t timeout = config.rs422.receive_timeout_ms * 1000ULL;
-    DualReceiver receiver(timeout, config.rs422.recovery_frames, config.rs422.switch_max_roll_deg, config.rs422.switch_max_pitch_mm);
+    DualReceiver receiver(timeout, config.rs422.recovery_frames, config.rs422.switch_max_roll_deg,
+                          config.rs422.switch_max_pitch_mm);
     CommandSender sender;
     JoystickSample sample{{config.roll_axis, -32768, 32767, 0, config.invert_roll},
                           {config.pitch_axis, -32768, 32767, 0, config.invert_pitch}};
@@ -271,7 +274,8 @@ void runRs422(const Config& config, int signals_fd) {
                             if (down.operation != observed_operations[i]) {
                                 if (down.operation)
                                     aviator::Logger::info(
-                                        "RS422 received channel={} operation={} counter={} (awaiting confirmation)",
+                                        "RS422 received channel={} operation={} counter={} "
+                                        "(awaiting confirmation)",
                                         i ? "B" : "A", operationName(down.operation), down.counter);
                                 observed_operations[i] = down.operation;
                             }
@@ -325,9 +329,9 @@ void runRs422(const Config& config, int signals_fd) {
                 if (valid) {
                     const auto code = operationCode(config.buttons.at(index));
                     if (code)
-                        aviator::Logger::info(
-                            "Simulator operation={} {}", operationName(code),
-                            sender.request(code) ? "10_FRAMES" : "BUSY; press again");
+                        aviator::Logger::info("Simulator operation={} {}", operationName(code),
+                                              sender.request(code) ? "10_FRAMES"
+                                                                   : "BUSY; press again");
                 }
         }
         now = aviator::monotonic_us();
@@ -387,16 +391,18 @@ void runRs422(const Config& config, int signals_fd) {
                     const auto& f = replies[i];
                     aviator::Logger::info(
                         "SIM {} {} seq={} selected={} comm={} state={} echo_op={:02X} echo=({}, "
-                        "{}) camera=({}, {}) joint_fk=({}, {}) rear={} brake={} fault={} previous={} "
+                        "{}) camera=({}, {}) joint_fk=({}, {}) rear={} brake={} fault={} "
+                        "previous={} "
                         "severity={:02X} version={:04X} checksum={:04X} bad_bytes={} "
                         "port={} rx_bytes={} tx_frames={} dropped={}",
                         i ? "B" : "A", fresh ? "LIVE" : "STALE", f.counter, f.selected,
                         f.communication, stateName(f.state), f.operation, position(f.roll_echo),
-                        position(f.pitch_echo, true), position(f.roll, false, true), position(f.pitch, true, true),
-                        position(f.joint_roll, false, true), position(f.joint_pitch, true, true), f.rear,
-                        f.brake, f.fault, f.last_fault, f.severity, f.version, f.checksum,
-                        parsers[i].rejected, ports[i].fd() >= 0 ? "open" : "closed",
-                        ports[i].rx_bytes, ports[i].tx_frames, ports[i].dropped);
+                        position(f.pitch_echo, true), position(f.roll, false, true),
+                        position(f.pitch, true, true), position(f.joint_roll, false, true),
+                        position(f.joint_pitch, true, true), f.rear, f.brake, f.fault, f.last_fault,
+                        f.severity, f.version, f.checksum, parsers[i].rejected,
+                        ports[i].fd() >= 0 ? "open" : "closed", ports[i].rx_bytes,
+                        ports[i].tx_frames, ports[i].dropped);
                 }
                 const bool a = received[0] && now - received[0] < timeout,
                            b = received[1] && now - received[1] < timeout;
@@ -404,23 +410,22 @@ void runRs422(const Config& config, int signals_fd) {
                              (a ? stateName(replies[0].state) : "STALE") +
                              " B:" + (b ? stateName(replies[1].state) : "STALE"));
             } else
-                aviator::Logger::info("RS422 A={} B={} selected={} valid={} blocked={} switches={} "
-                                      "duplicates={} conflicts={} bad_bytes={}/{} "
-                                      "port={}/{} rx_bytes={}/{} tx_frames={}/{} dropped={}/{} "
-                                      "coalesced_batches={} rejected_batches={}",
-                                      receiver.healthy(0, now), receiver.healthy(1, now),
-                                      receiver.selected(), receiver.valid(now), receiver.blocked(),
-                                      receiver.switches, receiver.duplicates, receiver.conflicts,
-                                      parsers[0].rejected, parsers[1].rejected,
-                                      ports[0].fd() >= 0 ? "open" : "closed",
-                                      ports[1].fd() >= 0 ? "open" : "closed",
-                                      ports[0].rx_bytes, ports[1].rx_bytes,
-                                      ports[0].tx_frames, ports[1].tx_frames,
-                                      ports[0].dropped, ports[1].dropped,
-                                      receiver.coalesced_batches, receiver.rejected_batches);
+                aviator::Logger::info(
+                    "RS422 A={} B={} selected={} valid={} blocked={} switches={} "
+                    "duplicates={} conflicts={} bad_bytes={}/{} "
+                    "port={}/{} rx_bytes={}/{} tx_frames={}/{} dropped={}/{} "
+                    "coalesced_batches={} rejected_batches={}",
+                    receiver.healthy(0, now), receiver.healthy(1, now), receiver.selected(),
+                    receiver.valid(now), receiver.blocked(), receiver.switches, receiver.duplicates,
+                    receiver.conflicts, parsers[0].rejected, parsers[1].rejected,
+                    ports[0].fd() >= 0 ? "open" : "closed", ports[1].fd() >= 0 ? "open" : "closed",
+                    ports[0].rx_bytes, ports[1].rx_bytes, ports[0].tx_frames, ports[1].tx_frames,
+                    ports[0].dropped, ports[1].dropped, receiver.coalesced_batches,
+                    receiver.rejected_batches);
         }
     }
     if (core)
-        core->publish(receiver, raw_frames, parsers, last_operations, aviator::monotonic_us(), true);
+        core->publish(receiver, raw_frames, parsers, last_operations, aviator::monotonic_us(),
+                      true);
 }
 } // namespace flight_gateway

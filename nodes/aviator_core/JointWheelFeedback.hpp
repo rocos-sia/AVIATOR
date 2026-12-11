@@ -12,6 +12,7 @@ class JointWheelFeedback {
     JointWheelFeedback(std::unique_ptr<Kinematics> kinematics, const YAML::Node& grasp)
         : kinematics_(std::move(kinematics)), estimate_(grasp) {}
     nlohmann::json measure(const ArmFeedback&, bool locked, uint64_t now);
+
   private:
     std::unique_ptr<Kinematics> kinematics_;
     WheelEstimate estimate_;

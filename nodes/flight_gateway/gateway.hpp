@@ -1,8 +1,8 @@
 #pragma once
 
+#include "config.hpp"
 #include "protocol.hpp"
 #include "runtime.hpp"
-#include "config.hpp"
 #include <array>
 #include <linux/input.h>
 #include <vector>
@@ -48,7 +48,7 @@ inline constexpr std::array<unsigned, 4> keyboard_arrows{KEY_LEFT, KEY_RIGHT, KE
 inline constexpr std::array<unsigned, 11> keyboard_buttons{
     KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, 0, KEY_MINUS};
 class KeyboardInput {
-public:
+  public:
     KeyboardInput(JoystickSample& sample, const KeyboardConfig& config)
         : sample_(sample), config_(config) {}
     void suppressHeld(unsigned code);
@@ -56,7 +56,8 @@ public:
     void update(const input_event& event, std::uint64_t now_us);
     // Call only after the input adapter has fully drained and checked its event queue.
     void deviceChecked(std::uint64_t now_us);
-private:
+
+  private:
     void advance(std::uint64_t now_us);
     JoystickSample& sample_;
     KeyboardConfig config_;
@@ -67,9 +68,8 @@ private:
 };
 
 aviator::Message command(const JoystickSample& sample, const std::string& session,
-                         const std::string& clock, std::uint64_t sequence,
-                         std::uint64_t now_us, std::uint64_t utc_us,
-                         std::uint64_t timeout_us);
+                         const std::string& clock, std::uint64_t sequence, std::uint64_t now_us,
+                         std::uint64_t utc_us, std::uint64_t timeout_us);
 
 // Only validates the system summary consumed by this joystick gateway.
 // Complete actuator/vision schemas remain the producer/Core's responsibility.
@@ -77,13 +77,14 @@ bool valid_state_summary(const aviator::Message& message);
 
 // Core feedback follows valid same-host publisher messages; legacy session pins are ignored.
 class CoreFeedback {
-public:
+  public:
     CoreFeedback(const std::string& session, const std::string& clock);
     bool accept(const aviator::Message&, std::uint64_t now, std::string& error);
     bool expired(std::uint64_t now) const { return !guard_ || guard_->expired(now); }
     bool requestsReady(std::uint64_t now) const { return source_authorized_ && !expired(now); }
     const std::string& session() const { return policy_.session_id; }
-private:
+
+  private:
     aviator::InputPolicy policy_;
     std::optional<aviator::InputGuard> guard_;
     bool source_authorized_ = false;

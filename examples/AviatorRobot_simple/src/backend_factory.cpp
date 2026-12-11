@@ -11,13 +11,12 @@
 namespace aviator {
 
 namespace {
-[[noreturn]] void fail(const std::string &message) { throw std::runtime_error(message); }
+[[noreturn]] void fail(const std::string& message) { throw std::runtime_error(message); }
 } // namespace
 
-std::unique_ptr<DataLink> makeDataLink(const std::string &backend, const BackendContext &context,
-                                       const std::string &urdf_path,
-                                       const GraspGeometry &geometry,
-                                       const RokaeConfig &rokae) {
+std::unique_ptr<DataLink> makeDataLink(const std::string& backend, const BackendContext& context,
+                                       const std::string& urdf_path, const GraspGeometry& geometry,
+                                       const RokaeConfig& rokae) {
     if (backend == "mujoco") {
         if (!context.hasSimulation())
             fail("backend: mujoco 需要 mjModel/mjData 句柄；"

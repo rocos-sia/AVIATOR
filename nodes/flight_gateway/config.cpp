@@ -1,12 +1,12 @@
 #include "config.hpp"
 #include "service.hpp"
-#include <filesystem>
 #include <cmath>
+#include <filesystem>
 #include <limits>
 #include <set>
 #include <stdexcept>
-#include <unistd.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #include <yaml-cpp/yaml.h>
 
 namespace flight_gateway {
@@ -59,7 +59,11 @@ Config load_config(const std::string& path) {
                                             "invert_pitch",
                                             "input_timeout_ms",
                                             "service_timeout_ms",
-                                            "buttons", "keyboard", "role", "rs422", "simulator"};
+                                            "buttons",
+                                            "keyboard",
+                                            "role",
+                                            "rs422",
+                                            "simulator"};
         require(root.IsMap(), "expected mapping");
         std::set<std::string> seen;
         for (const auto& item : root) {
@@ -68,15 +72,19 @@ Config load_config(const std::string& path) {
                     "unknown or duplicate key: " + key);
         }
         for (const auto& key : allowed)
-            require(key == "keyboard" || key == "role" || key == "rs422" || key == "simulator" || seen.count(key), "missing key: " + key);
+            require(key == "keyboard" || key == "role" || key == "rs422" || key == "simulator" ||
+                        seen.count(key),
+                    "missing key: " + key);
         Config c;
-        if(root["role"]) c.role = string(root["role"]);
+        if (root["role"])
+            c.role = string(root["role"]);
         require(c.role == "robot" || c.role == "flight_simulator", "invalid role");
         c.source = string(root["source"]);
         require(c.source == "joystick" || c.source == "rs422", "source must be joystick or rs422");
         c.device = string(root["device"]);
         if (c.source == "joystick" && c.device != "auto") {
-            require(!c.device.empty() && c.device.find_first_not_of("0123456789") == std::string::npos,
+            require(!c.device.empty() &&
+                        c.device.find_first_not_of("0123456789") == std::string::npos,
                     "device must be auto or a non-negative SDL joystick index");
             require(std::stoull(c.device) <= std::numeric_limits<int>::max(),
                     "SDL joystick index out of range");
@@ -110,18 +118,25 @@ Config load_config(const std::string& path) {
                 require(seen.insert(key).second, "duplicate keyboard key");
                 const double v = item.second.as<double>();
                 require(std::isfinite(v), "keyboard value must be finite");
-                if (key == "roll_speed_deg_s") c.keyboard.roll_speed_deg_s = v;
-                else if (key == "pitch_speed_mm_s") c.keyboard.pitch_speed_mm_s = v;
-                else if (key == "roll_limit_deg") c.keyboard.roll_limit_deg = v;
-                else if (key == "pitch_min_mm") c.keyboard.pitch_min_mm = v;
-                else if (key == "pitch_max_mm") c.keyboard.pitch_max_mm = v;
-                else require(false, "unknown keyboard key (ICD 1120 physical units required): " + key);
+                if (key == "roll_speed_deg_s")
+                    c.keyboard.roll_speed_deg_s = v;
+                else if (key == "pitch_speed_mm_s")
+                    c.keyboard.pitch_speed_mm_s = v;
+                else if (key == "roll_limit_deg")
+                    c.keyboard.roll_limit_deg = v;
+                else if (key == "pitch_min_mm")
+                    c.keyboard.pitch_min_mm = v;
+                else if (key == "pitch_max_mm")
+                    c.keyboard.pitch_max_mm = v;
+                else
+                    require(false,
+                            "unknown keyboard key (ICD 1120 physical units required): " + key);
             }
             require(c.keyboard.roll_speed_deg_s > 0 && c.keyboard.pitch_speed_mm_s > 0,
                     "keyboard speeds must be finite and positive");
             require(c.keyboard.roll_limit_deg > 0 && c.keyboard.roll_limit_deg <= 50 &&
-                    c.keyboard.pitch_min_mm >= -80 && c.keyboard.pitch_min_mm < 0 &&
-                    c.keyboard.pitch_max_mm > 0 && c.keyboard.pitch_max_mm <= 70,
+                        c.keyboard.pitch_min_mm >= -80 && c.keyboard.pitch_min_mm < 0 &&
+                        c.keyboard.pitch_max_mm > 0 && c.keyboard.pitch_max_mm <= 70,
                     "keyboard limits must be within roll +/-50 deg and pitch [-80,70] mm");
         }
         const auto buttons = root["buttons"];
@@ -133,59 +148,88 @@ Config load_config(const std::string& path) {
                     "invalid button operation: " + operation);
             c.buttons[i] = operation == "none" ? "" : operation;
         }
-        if(const auto rs = root["rs422"]) {
+        if (const auto rs = root["rs422"]) {
             require(rs.IsMap(), "rs422 must be a map");
             std::set<std::string> keys;
-            for(const auto& item : rs) {
+            for (const auto& item : rs) {
                 const auto key = string(item.first);
                 require(keys.insert(key).second, "duplicate rs422 key: " + key);
-                if(key == "profile") c.rs422.profile = string(item.second);
-                else if(key == "channel_a") c.rs422.channel_a = string(item.second);
-                else if(key == "channel_b") c.rs422.channel_b = string(item.second);
-                else if(key == "receive_timeout_ms") c.rs422.receive_timeout_ms = number(item.second,100);
-                else if(key == "recovery_frames") c.rs422.recovery_frames = number(item.second,100);
-                else if(key == "switch_max_roll_deg" || key == "switch_max_pitch_mm") {
+                if (key == "profile")
+                    c.rs422.profile = string(item.second);
+                else if (key == "channel_a")
+                    c.rs422.channel_a = string(item.second);
+                else if (key == "channel_b")
+                    c.rs422.channel_b = string(item.second);
+                else if (key == "receive_timeout_ms")
+                    c.rs422.receive_timeout_ms = number(item.second, 100);
+                else if (key == "recovery_frames")
+                    c.rs422.recovery_frames = number(item.second, 100);
+                else if (key == "switch_max_roll_deg" || key == "switch_max_pitch_mm") {
                     const double v = item.second.as<double>();
-                    require(std::isfinite(v) && v >= 0 && v <= (key == "switch_max_roll_deg" ? 100 : 150),
+                    require(std::isfinite(v) && v >= 0 &&
+                                v <= (key == "switch_max_roll_deg" ? 100 : 150),
                             "invalid physical switch threshold");
-                    if (key == "switch_max_roll_deg") c.rs422.switch_max_roll_deg = v;
-                    else c.rs422.switch_max_pitch_mm = v;
-                }
-                else if(key == "release_root") c.rs422.release_root = string(item.second);
-                else if(key == "allow_test_identity") c.rs422.allow_test_identity = boolean(item.second);
-                else if(key == "camera_id") c.rs422.camera_id = string(item.second);
-                else if(key == "camera_publisher") c.rs422.camera_publisher = string(item.second);
-                else if(key == "photoelectric_publisher") c.rs422.photoelectric_publisher = string(item.second);
-                else require(false, "unknown rs422 key: " + key);
+                    if (key == "switch_max_roll_deg")
+                        c.rs422.switch_max_roll_deg = v;
+                    else
+                        c.rs422.switch_max_pitch_mm = v;
+                } else if (key == "release_root")
+                    c.rs422.release_root = string(item.second);
+                else if (key == "allow_test_identity")
+                    c.rs422.allow_test_identity = boolean(item.second);
+                else if (key == "camera_id")
+                    c.rs422.camera_id = string(item.second);
+                else if (key == "camera_publisher")
+                    c.rs422.camera_publisher = string(item.second);
+                else if (key == "photoelectric_publisher")
+                    c.rs422.photoelectric_publisher = string(item.second);
+                else
+                    require(false, "unknown rs422 key: " + key);
             }
-            require(c.rs422.profile == "aviator-icd-1120", "rs422.profile must be aviator-icd-1120");
-            require(!c.rs422.camera_id.empty() && !c.rs422.camera_publisher.empty(), "RS422 camera identity must not be empty");
-            require(!c.rs422.photoelectric_publisher.empty() && c.rs422.photoelectric_publisher.size() <= 128 &&
-                        c.rs422.photoelectric_publisher.find('\0') == std::string::npos,
-                    "RS422 photoelectric publisher must be a nonempty identity of at most 128 bytes");
+            require(c.rs422.profile == "aviator-icd-1120",
+                    "rs422.profile must be aviator-icd-1120");
+            require(!c.rs422.camera_id.empty() && !c.rs422.camera_publisher.empty(),
+                    "RS422 camera identity must not be empty");
+            require(
+                !c.rs422.photoelectric_publisher.empty() &&
+                    c.rs422.photoelectric_publisher.size() <= 128 &&
+                    c.rs422.photoelectric_publisher.find('\0') == std::string::npos,
+                "RS422 photoelectric publisher must be a nonempty identity of at most 128 bytes");
             require(c.rs422.receive_timeout_ms >= 25, "RS422 timeout must be 25..100 ms");
             require(std::filesystem::path(c.rs422.channel_a).is_absolute() &&
-                    std::filesystem::path(c.rs422.channel_b).is_absolute() &&
-                    c.rs422.channel_a != c.rs422.channel_b, "two distinct absolute serial paths required");
-            struct stat a{}, b{};
-            if(::stat(c.rs422.channel_a.c_str(), &a)==0 && ::stat(c.rs422.channel_b.c_str(), &b)==0)
-                require(!(a.st_dev==b.st_dev && a.st_ino==b.st_ino) &&
-                        !(S_ISCHR(a.st_mode) && S_ISCHR(b.st_mode) && a.st_rdev==b.st_rdev),
+                        std::filesystem::path(c.rs422.channel_b).is_absolute() &&
+                        c.rs422.channel_a != c.rs422.channel_b,
+                    "two distinct absolute serial paths required");
+            struct stat a {
+            }, b{};
+            if (::stat(c.rs422.channel_a.c_str(), &a) == 0 &&
+                ::stat(c.rs422.channel_b.c_str(), &b) == 0)
+                require(!(a.st_dev == b.st_dev && a.st_ino == b.st_ino) &&
+                            !(S_ISCHR(a.st_mode) && S_ISCHR(b.st_mode) && a.st_rdev == b.st_rdev),
                         "serial paths alias one device");
-            if(!c.rs422.release_root.empty() && std::filesystem::path(c.rs422.release_root).is_relative())
-                c.rs422.release_root = (std::filesystem::absolute(path).parent_path()/c.rs422.release_root).lexically_normal().string();
+            if (!c.rs422.release_root.empty() &&
+                std::filesystem::path(c.rs422.release_root).is_relative())
+                c.rs422.release_root =
+                    (std::filesystem::absolute(path).parent_path() / c.rs422.release_root)
+                        .lexically_normal()
+                        .string();
         }
-        if(const auto sim = root["simulator"]) {
+        if (const auto sim = root["simulator"]) {
             require(sim.IsMap(), "simulator must be a map");
             std::set<std::string> keys;
-            for(const auto& item : sim) {
+            for (const auto& item : sim) {
                 const auto key = string(item.first);
                 require(keys.insert(key).second, "duplicate simulator key: " + key);
-                if(key == "require_joystick") c.simulator.require_joystick = boolean(item.second);
-                else if(key == "send_a") c.simulator.send_a = boolean(item.second);
-                else if(key == "send_b") c.simulator.send_b = boolean(item.second);
-                else if(key == "corrupt_every") c.simulator.corrupt_every = number(item.second,100000,true);
-                else require(false, "unknown simulator key: " + key);
+                if (key == "require_joystick")
+                    c.simulator.require_joystick = boolean(item.second);
+                else if (key == "send_a")
+                    c.simulator.send_a = boolean(item.second);
+                else if (key == "send_b")
+                    c.simulator.send_b = boolean(item.second);
+                else if (key == "corrupt_every")
+                    c.simulator.corrupt_every = number(item.second, 100000, true);
+                else
+                    require(false, "unknown simulator key: " + key);
             }
         }
         require(c.role != "flight_simulator" || (c.source == "joystick" && root["rs422"]),

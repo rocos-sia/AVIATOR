@@ -102,14 +102,17 @@ RELEASING中的回位仍显示RELEASING，不另显示HOMING。急停及阻断�
 
 ### 5.1 RS422失联：回位后进入ERROR
 
-在FLIGHT来源的CONTROL中，有效控制输入丢失达到现有输入保护期限，且设备反馈和释放授权可用时，执行：
+启用Managed Gateway且来源为FLIGHT时，所有状态均监测RS422有效输入。启动从首次监测起等待首个有效输入最多5秒；建立通信后，连续输入失效使用100 ms恢复窗口，CONTROL的控制输入租约到期仍可提前触发。计时不随业务状态切换重置。设备反馈和释放授权可用时，执行：
 
 ```text
-CONTROL → RELEASING → ERROR
-          减速停稳 → 恢复默认阻抗 → 松手撤离 → 回home并验证
+READY / STANDBY / HOMING / GRASPING / FOLLOWING / CONTROL
+    → RELEASING → ERROR
+      停止旧任务并停稳 → 恢复默认阻抗 → 松手撤离 → 回home并验证
 ```
 
 回程期间关闭控制入口，锁存原始通信错误，`system.returning_on_fault=true`；通信恢复不取消回程、不恢复CONTROL。六个普通操作均BUSY，完成后直接ERROR，不经过STANDBY。设备反馈失效、授权丢失、动作失败或超时会停止并进入ERROR；急停优先。
+
+INIT／INITIALIZING中先锁存故障并完成回程必需的初始化，再松手回home；初始化保持原有超时，准备期间同样BUSY。HOMING先停止原轨迹再松手回位；已在home时只确认位置及停稳。已有RELEASING任务转换为故障回程，保持任务代次和截止时间。已有ERROR或EMERGENCY_STOP时只追加通信故障诊断，不自动清错或启动运动。故障处置只执行一次，持续失联不能复位；通信恢复且设备条件满足后，才允许显式RESET_ERROR。
 
 有新鲜、来源及序号有效的网关通道证据时，A接收超时报7101，B接收超时报7102，双路同时超时优先7101；偏移4独立显示实时通道状态。
 当前及历史故障均锁存对应码，故障状态为20。收到新的有效控制输入不会清除已锁存故障；成功复位后当前故障为0，历史仍为7101/7102。

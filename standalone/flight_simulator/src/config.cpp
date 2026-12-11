@@ -87,18 +87,25 @@ Config load_config(const std::string& path) {
                 require(seen.insert(key).second, "duplicate keyboard key");
                 const double v = item.second.as<double>();
                 require(std::isfinite(v), "keyboard value must be finite");
-                if (key == "roll_speed_deg_s") c.keyboard.roll_speed_deg_s = v;
-                else if (key == "pitch_speed_mm_s") c.keyboard.pitch_speed_mm_s = v;
-                else if (key == "roll_limit_deg") c.keyboard.roll_limit_deg = v;
-                else if (key == "pitch_min_mm") c.keyboard.pitch_min_mm = v;
-                else if (key == "pitch_max_mm") c.keyboard.pitch_max_mm = v;
-                else require(false, "unknown keyboard key (ICD 1120 physical units required): " + key);
+                if (key == "roll_speed_deg_s")
+                    c.keyboard.roll_speed_deg_s = v;
+                else if (key == "pitch_speed_mm_s")
+                    c.keyboard.pitch_speed_mm_s = v;
+                else if (key == "roll_limit_deg")
+                    c.keyboard.roll_limit_deg = v;
+                else if (key == "pitch_min_mm")
+                    c.keyboard.pitch_min_mm = v;
+                else if (key == "pitch_max_mm")
+                    c.keyboard.pitch_max_mm = v;
+                else
+                    require(false,
+                            "unknown keyboard key (ICD 1120 physical units required): " + key);
             }
             require(c.keyboard.roll_speed_deg_s > 0 && c.keyboard.pitch_speed_mm_s > 0,
                     "keyboard speeds must be finite and positive");
             require(c.keyboard.roll_limit_deg > 0 && c.keyboard.roll_limit_deg <= 50 &&
-                    c.keyboard.pitch_min_mm >= -80 && c.keyboard.pitch_min_mm < 0 &&
-                    c.keyboard.pitch_max_mm > 0 && c.keyboard.pitch_max_mm <= 70,
+                        c.keyboard.pitch_min_mm >= -80 && c.keyboard.pitch_min_mm < 0 &&
+                        c.keyboard.pitch_max_mm > 0 && c.keyboard.pitch_max_mm <= 70,
                     "keyboard limits must be within roll +/-50 deg and pitch [-80,70] mm");
         }
         const auto rs = root["rs422"];

@@ -3,8 +3,6 @@
 #include "rokae_joint_reader.hpp"
 #endif
 
-#include <nlohmann/json.hpp>
-#include <yaml-cpp/yaml.h>
 #include <algorithm>
 #include <array>
 #include <cerrno>
@@ -17,14 +15,16 @@
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <nlohmann/json.hpp>
 #include <numbers>
 #include <set>
 #include <stdexcept>
 #include <string>
 #include <thread>
-#include <vector>
 #include <time.h>
 #include <unistd.h>
+#include <vector>
+#include <yaml-cpp/yaml.h>
 
 namespace {
 using Json = nlohmann::json;
@@ -33,7 +33,8 @@ using Clock = std::chrono::steady_clock;
 namespace fs = std::filesystem;
 
 void require(bool condition, const std::string& message) {
-    if (!condition) throw std::runtime_error(message);
+    if (!condition)
+        throw std::runtime_error(message);
 }
 
 struct Options {
@@ -71,15 +72,20 @@ Options parseOptions(int argc, char** argv) {
             options.read_robot = true;
             continue;
         }
-        require(key == "--robot-config" || key == "--joints-file" ||
-                key == "--samples" || key == "--interval-ms", "Unknown argument " + key);
+        require(key == "--robot-config" || key == "--joints-file" || key == "--samples" ||
+                    key == "--interval-ms",
+                "Unknown argument " + key);
         require(i + 1 < argc, "Missing value for " + key);
         const std::string value = argv[++i];
         require(!value.empty(), "Empty value for " + key);
-        if (key == "--robot-config") options.robot_config = value;
-        else if (key == "--joints-file") options.joints_file = value;
-        else if (key == "--samples") options.samples = integerOption(value, key);
-        else options.interval_ms = integerOption(value, key);
+        if (key == "--robot-config")
+            options.robot_config = value;
+        else if (key == "--joints-file")
+            options.joints_file = value;
+        else if (key == "--samples")
+            options.samples = integerOption(value, key);
+        else
+            options.interval_ms = integerOption(value, key);
     }
     require(options.read_robot != !options.joints_file.empty(),
             "Choose exactly one of --read-robot and --joints-file");
@@ -107,7 +113,7 @@ std::int64_t monoUs() {
 // Preserve a dedicated output descriptor and route SDK/library stdout to
 // stderr, so even vendor diagnostics cannot corrupt the machine-readable pipe.
 class JsonLines {
- public:
+  public:
     JsonLines() {
         std::cout.flush();
         std::fflush(stdout);
@@ -124,13 +130,18 @@ class JsonLines {
             throw std::runtime_error("Cannot redirect SDK diagnostics to stderr");
         }
     }
-    ~JsonLines() { if (output_) std::fclose(output_); }
+    ~JsonLines() {
+        if (output_)
+            std::fclose(output_);
+    }
     void write(const Json& value) {
         const std::string line = value.dump() + '\n';
         require(std::fwrite(line.data(), 1, line.size(), output_) == line.size() &&
-                std::fflush(output_) == 0, "Cannot write JSON sample");
+                    std::fflush(output_) == 0,
+                "Cannot write JSON sample");
     }
- private:
+
+  private:
     FILE* output_ = nullptr;
 };
 
@@ -138,7 +149,8 @@ fs::path configPath(const YAML::Node& config, const char* key, const fs::path& d
     require(config[key] && config[key].IsScalar(), std::string("Missing path: ") + key);
     fs::path path = config[key].as<std::string>();
     require(!path.empty(), std::string("Empty path: ") + key);
-    if (path.is_relative()) path = directory / path;
+    if (path.is_relative())
+        path = directory / path;
     return path.lexically_normal();
 }
 
@@ -159,18 +171,21 @@ Json armPose(aviator::Kinematics& kinematics, aviator::Side side, const Joints& 
     const std::string name = side == aviator::Side::Left ? "left" : "right";
     for (int axis = 0; axis < 7; ++axis)
         require(std::isfinite(joints[axis]) && joints[axis] >= kinematics.jointLower(side, axis) &&
-                joints[axis] <= kinematics.jointUpper(side, axis),
+                    joints[axis] <= kinematics.jointUpper(side, axis),
                 name + " J" + std::to_string(axis + 1) +
-                " is non-finite or outside the physical URDF position limits (radians)");
+                    " is non-finite or outside the physical URDF position limits (radians)");
     pinocchio::SE3 flange;
     require(kinematics.solveFk(side, joints, flange) && flange.translation().allFinite() &&
-            flange.rotation().allFinite(), name + " flange FK failed");
+                flange.rotation().allFinite(),
+            name + " flange FK failed");
     auto quaternion = Eigen::Quaterniond(flange.rotation()).normalized();
-    if (quaternion.w() < 0) quaternion.coeffs() *= -1;
+    if (quaternion.w() < 0)
+        quaternion.coeffs() *= -1;
     const auto& p = flange.translation();
     return {{"joint_position", joints},
-            {"flange", {{"position", {p.x(), p.y(), p.z()}},
-                        {"quaternion", {quaternion.w(), quaternion.x(), quaternion.y(), quaternion.z()}}}}};
+            {"flange",
+             {{"position", {p.x(), p.y(), p.z()}},
+              {"quaternion", {quaternion.w(), quaternion.x(), quaternion.y(), quaternion.z()}}}}};
 }
 
 void run(const Options& options) {
@@ -178,11 +193,12 @@ void run(const Options& options) {
     const fs::path robot_path = fs::absolute(options.robot_config).lexically_normal();
     const auto config = YAML::LoadFile(robot_path.string());
     require(config.IsMap(), "Robot config must be a mapping");
-    const auto posture = YAML::LoadFile(configPath(config, "posture", robot_path.parent_path()).string());
+    const auto posture =
+        YAML::LoadFile(configPath(config, "posture", robot_path.parent_path()).string());
     const auto limits = posture["joint2_limits_deg"].as<std::vector<double>>();
     const double margin = posture["joint2_planning_margin_deg"].as<double>();
     require(limits.size() == 2 && std::isfinite(limits[0]) && std::isfinite(limits[1]) &&
-            std::isfinite(margin) && margin >= 0 && limits[0] + margin < limits[1] - margin,
+                std::isfinite(margin) && margin >= 0 && limits[0] + margin < limits[1] - margin,
             "Invalid posture J2 limits/planning margin");
     constexpr double radians = std::numbers::pi / 180.0;
     auto kinematics = aviator::makePinIkKinematics(
@@ -206,10 +222,11 @@ void run(const Options& options) {
 #ifdef AVIATOR_GRASP_HAVE_ROKAE
         const auto rokae = config["rokae"];
         require(rokae && rokae.IsMap(), "Missing rokae configuration");
-        const std::array<std::string, 2> ips{
-            rokae["left_ip"].as<std::string>(), rokae["right_ip"].as<std::string>()};
+        const std::array<std::string, 2> ips{rokae["left_ip"].as<std::string>(),
+                                             rokae["right_ip"].as<std::string>()};
         for (const auto& ip : ips)
-            require(!ip.empty() && ip.size() <= 255 && ip.find_first_of(" \t\r\n") == std::string::npos,
+            require(!ip.empty() && ip.size() <= 255 &&
+                        ip.find_first_of(" \t\r\n") == std::string::npos,
                     "Invalid robot IP address");
         require(ips[0] != ips[1], "Left and right robot addresses must be different");
         std::cerr << "Reading static joint positions; no motion/mode/power/tool commands. "
@@ -230,14 +247,17 @@ void run(const Options& options) {
         }
 #endif
         const auto end = monoUs();
-        output.write({{"sample_index", index}, {"sample_start_mono_us", start},
-                      {"sample_end_mono_us", end}, {"sample_mono_us", start + (end - start) / 2},
+        output.write({{"sample_index", index},
+                      {"sample_start_mono_us", start},
+                      {"sample_end_mono_us", end},
+                      {"sample_mono_us", start + (end - start) / 2},
                       {"source", options.read_robot ? "robot" : "offline"},
                       {"frame", "aircraft"},
                       {"left", armPose(*kinematics, aviator::Side::Left, joints[0])},
                       {"right", armPose(*kinematics, aviator::Side::Right, joints[1])}});
         // Never catch up with a burst if an SDK read took longer than a period.
-        next_sample = std::max(next_sample + std::chrono::milliseconds(options.interval_ms), Clock::now());
+        next_sample =
+            std::max(next_sample + std::chrono::milliseconds(options.interval_ms), Clock::now());
     }
 }
 } // namespace

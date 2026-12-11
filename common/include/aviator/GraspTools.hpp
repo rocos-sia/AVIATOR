@@ -7,7 +7,7 @@
 namespace aviator {
 
 // Per-arm transforms must be supplied as a pair. Legacy shared poses remain valid.
-inline YAML::Node toolFrameConfig(const YAML::Node &grasp, int side) {
+inline YAML::Node toolFrameConfig(const YAML::Node& grasp, int side) {
     const auto tool = grasp["tool"];
     if (!tool || !tool.IsMap())
         throw std::runtime_error("grasp.tool must be a map");
@@ -23,7 +23,7 @@ inline YAML::Node toolFrameConfig(const YAML::Node &grasp, int side) {
 
 // FK distances correspond to the actual 1 ms arm samples. Each hand uses its
 // own trigger and a quintic trajectory ending at the common arm endpoint.
-template<class Distance>
+template <class Distance>
 void planHandClosure(std::vector<JointFrame>& frames, double threshold, Distance distance) {
     if (!std::isfinite(threshold) || threshold <= 0 || frames.empty())
         throw std::runtime_error("Invalid hand closing distance/trajectory");
@@ -33,17 +33,20 @@ void planHandClosure(std::vector<JointFrame>& frames, double threshold, Distance
             const auto d = distance(side, frames[k]);
             if (!std::isfinite(d) || d < 0)
                 throw std::runtime_error("Invalid tool-to-grasp distance");
-            if (d <= threshold && start == frames.size()) start = k;
+            if (d <= threshold && start == frames.size())
+                start = k;
             if (start != frames.size() && d > threshold)
                 throw std::runtime_error("Approach leaves hand closing range after entering it");
         }
         if (start >= frames.size() - 1 && frames.size() > 1)
-            throw std::runtime_error("No remaining approach trajectory for synchronized hand closure");
+            throw std::runtime_error(
+                "No remaining approach trajectory for synchronized hand closure");
         if (start == frames.size())
             throw std::runtime_error("Approach never enters hand closing range");
         for (size_t k = 0; k < frames.size(); ++k) {
-            const double u = frames.size() == 1 ? 1 : k <= start ? 0 :
-                double(k - start) / (frames.size() - 1 - start);
+            const double u = frames.size() == 1 ? 1
+                             : k <= start       ? 0
+                                                : double(k - start) / (frames.size() - 1 - start);
             frames[k].hand_closure[side] = u * u * u * (10 + u * (-15 + 6 * u));
         }
     }

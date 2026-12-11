@@ -172,7 +172,7 @@ if(TARGET aviator_core_servo AND TARGET simulation)
   if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(aviator_control_nodes_test PRIVATE $<$<CONFIG:Debug>:-O2>)
   endif()
-  target_link_libraries(aviator_control_nodes_test PRIVATE aviator_motion_protocol)
+  target_link_libraries(aviator_control_nodes_test PRIVATE aviator_motion_protocol aviator_core_control)
   add_dependencies(aviator_control_nodes_test aviator_bus aviator_core aviator_core_servo simulation)
   foreach(mode IN ITEMS flight flight_auto flight_hold)
     add_test(NAME control_nodes_${mode} COMMAND aviator_control_nodes_test
@@ -200,7 +200,7 @@ if(TARGET aviator_core_servo AND TARGET simulation)
     execute_process(COMMAND ${Python3_EXECUTABLE} -c "import zmq, yaml"
       RESULT_VARIABLE FSM_PYTHON_DEPS OUTPUT_QUIET ERROR_QUIET)
     if(FSM_PYTHON_DEPS EQUAL 0)
-      foreach(startup_case IN ITEMS success default already-open already-home stuck-left stuck-right stale-right invalid-right bad-ack disabled emergency custom-tolerance flapping)
+      foreach(startup_case IN ITEMS success default already-open already-home stuck-left stuck-right stale-right invalid-right bad-ack disabled emergency custom-tolerance flapping rs422-loss rs422-stuck)
         add_test(NAME auto_home_${startup_case} COMMAND ${Python3_EXECUTABLE}
           ${CMAKE_CURRENT_SOURCE_DIR}/auto_home_process_test.py
           $<TARGET_FILE:aviator_bus> $<TARGET_FILE:simulation> $<TARGET_FILE:aviator_core_managed> ${PROJECT_SOURCE_DIR} ${startup_case})
@@ -469,6 +469,9 @@ endif()
 if(Python3_Interpreter_FOUND)
   add_test(NAME scripts COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts_test.py)
   set_tests_properties(scripts PROPERTIES TIMEOUT 90)
+  add_test(NAME hand_ip_config COMMAND ${Python3_EXECUTABLE} -B -m unittest discover
+    -s ${PROJECT_SOURCE_DIR}/tools/hand_ip_config -p "test_*.py" -v)
+  set_tests_properties(hand_ip_config PROPERTIES TIMEOUT 30)
   execute_process(COMMAND ${Python3_EXECUTABLE} -c "import yaml"
     RESULT_VARIABLE RS422_LOSS_PYTHON_DEPS OUTPUT_QUIET ERROR_QUIET)
   if(RS422_LOSS_PYTHON_DEPS EQUAL 0)
@@ -538,6 +541,13 @@ if(TARGET aviator_core_managed AND TARGET simulation AND Python3_Interpreter_FOU
     ${CMAKE_CURRENT_SOURCE_DIR}/managed_gateway_process_test.py
     $<TARGET_FILE:aviator_bus> $<TARGET_FILE:simulation> $<TARGET_FILE:aviator_core_managed> ${PROJECT_SOURCE_DIR})
   set_tests_properties(managed_flight_process PROPERTIES TIMEOUT 300 ENVIRONMENT "AVIATOR_TEST_FLIGHT_SOURCE=FLIGHT")
+  foreach(loss_phase IN ITEMS startup startup-silent READY HOMING STANDBY GRASPING FOLLOWING RELEASING)
+    add_test(NAME managed_rs422_loss_${loss_phase} COMMAND ${Python3_EXECUTABLE}
+      ${CMAKE_CURRENT_SOURCE_DIR}/managed_gateway_process_test.py
+      $<TARGET_FILE:aviator_bus> $<TARGET_FILE:simulation> $<TARGET_FILE:aviator_core_managed> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(managed_rs422_loss_${loss_phase} PROPERTIES TIMEOUT 220
+      ENVIRONMENT "AVIATOR_TEST_FLIGHT_SOURCE=FLIGHT;AVIATOR_TEST_RS422_LOSS_PHASE=${loss_phase}")
+  endforeach()
 endif()
 
 if(Python3_Interpreter_FOUND)

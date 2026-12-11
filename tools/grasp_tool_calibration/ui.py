@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """本机静态抓握校准 UI；点击准备环境后才连接设备。"""
+
 from __future__ import annotations
 
 import argparse
@@ -28,13 +29,22 @@ WEB = Path(__file__).resolve().parent / "web"
 
 def python_default(env, candidate):
     # A venv's Python is commonly a symlink; resolving it loses the environment.
-    return Path(os.environ.get(env, str(candidate if candidate.is_file() else Path(sys.executable)))).expanduser().absolute()
+    return (
+        Path(os.environ.get(env, str(candidate if candidate.is_file() else Path(sys.executable))))
+        .expanduser()
+        .absolute()
+    )
 
 
 def prepare_log_directory(requested):
     """Keep an explicit path strict; a default path must not require sudo."""
-    directory = (requested if requested is not None else
-                 log_root(ROOT) / "grasp_calibration_ui" / f"{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}")
+    directory = (
+        requested
+        if requested is not None
+        else log_root(ROOT)
+        / "grasp_calibration_ui"
+        / f"{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}"
+    )
     directory = Path(directory).expanduser().resolve()
     try:
         directory.mkdir(parents=True, exist_ok=True)
@@ -44,15 +54,21 @@ def prepare_log_directory(requested):
             pass
     except OSError as exc:
         if requested is not None or os.environ.get("AVIATOR_LOG_ROOT"):
-            raise CalibrationError(f"无法写入指定日志目录 {directory}：{exc}。"
-                                   "请用 --log-dir 指定可写目录，或省略此参数以自动选择。") from exc
+            raise CalibrationError(
+                f"无法写入指定日志目录 {directory}：{exc}。"
+                "请用 --log-dir 指定可写目录，或省略此参数以自动选择。"
+            ) from exc
         state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
         if not state.is_absolute():
             state = Path.home() / ".local/state"
         fallback_root = state / "aviator/logs"
         fallback_root.mkdir(parents=True, exist_ok=True)
         fallback = Path(tempfile.mkdtemp(prefix="aviator-grasp-calibration-ui-", dir=fallback_root))
-        print(f"默认日志目录不可写：{directory}（{exc}）；已改用 {fallback}", file=sys.stderr, flush=True)
+        print(
+            f"默认日志目录不可写：{directory}（{exc}）；已改用 {fallback}",
+            file=sys.stderr,
+            flush=True,
+        )
         return fallback
     return directory
 
@@ -67,24 +83,45 @@ def parse_args(argv=None):
     parser.add_argument("--camera-config", type=Path, default=ROOT / "config/camera.yaml")
     parser.add_argument("--fake-hand", action="store_true", help="真实机械臂搭配独立模拟手节点")
     parser.add_argument("--hand-config", type=Path, default=ROOT / "config/rh56ftp_hand.yaml")
-    parser.add_argument("--photoelectric-config", type=Path,
-                        default=os.environ.get("PHOTOELECTRIC_CONFIG"),
-                        help="光电配置；默认使用 system 配置同目录的 photoelectric.yaml")
+    parser.add_argument(
+        "--photoelectric-config",
+        type=Path,
+        default=os.environ.get("PHOTOELECTRIC_CONFIG"),
+        help="光电配置；默认使用 system 配置同目录的 photoelectric.yaml",
+    )
     binary_dir = Path(os.environ.get("AVIATOR_BIN", ROOT / "build/bin"))
-    parser.add_argument("--session-helper", type=Path, default=binary_dir / "aviator_grasp_tool_session")
+    parser.add_argument(
+        "--session-helper", type=Path, default=binary_dir / "aviator_grasp_tool_session"
+    )
     parser.add_argument("--bus-helper", type=Path, default=binary_dir / "aviator_bus")
-    parser.add_argument("--photoelectric-helper", type=Path, default=binary_dir / "aviator_photoelectric")
+    parser.add_argument(
+        "--photoelectric-helper", type=Path, default=binary_dir / "aviator_photoelectric"
+    )
     conda = Path(os.environ.get("CONDA_ROOT", str(Path.home() / "miniconda3")))
-    parser.add_argument("--hand-python", type=Path,
-                        default=python_default("HAND_PYTHON", conda / "envs/rh56-pendant/bin/python3"))
-    parser.add_argument("--camera-python", type=Path,
-                        default=python_default("CAMERA_PYTHON", conda / "envs/apriltag_realsense/bin/python"))
+    parser.add_argument(
+        "--hand-python",
+        type=Path,
+        default=python_default("HAND_PYTHON", conda / "envs/rh56-pendant/bin/python3"),
+    )
+    parser.add_argument(
+        "--camera-python",
+        type=Path,
+        default=python_default("CAMERA_PYTHON", conda / "envs/apriltag_realsense/bin/python"),
+    )
     parser.add_argument("--camera-id", default="cockpit")
-    parser.add_argument("--max-wheel-displacement-span-mm", type=float,
-                        help="轮盘位移采样最大值减最小值的上限，mm（默认 3）；确认实物静止后按测量噪声设置")
-    parser.add_argument("--log-dir", type=Path,
-                        help="指定日志目录；默认优先使用仓库 logs，无法写入时使用用户持久化目录；AVIATOR_LOG_ROOT 可统一指定日志根目录")
-    parser.add_argument("--lease-timeout", type=float, default=10, help="浏览器失联清理等待秒数（3..60）")
+    parser.add_argument(
+        "--max-wheel-displacement-span-mm",
+        type=float,
+        help="轮盘位移采样最大值减最小值的上限，mm（默认 3）；确认实物静止后按测量噪声设置",
+    )
+    parser.add_argument(
+        "--log-dir",
+        type=Path,
+        help="指定日志目录；默认优先使用仓库 logs，无法写入时使用用户持久化目录；AVIATOR_LOG_ROOT 可统一指定日志根目录",
+    )
+    parser.add_argument(
+        "--lease-timeout", type=float, default=10, help="浏览器失联清理等待秒数（3..60）"
+    )
     options = parser.parse_args(argv)
     if options.photoelectric_config is None:
         options.photoelectric_config = options.system_config.with_name("photoelectric.yaml")
@@ -96,7 +133,11 @@ def parse_args(argv=None):
     for name, value in vars(options).items():
         if isinstance(value, Path):
             path = value.expanduser()
-            setattr(options, name, path.absolute() if name in ("camera_python", "hand_python") else path.resolve())
+            setattr(
+                options,
+                name,
+                path.absolute() if name in ("camera_python", "hand_python") else path.resolve(),
+            )
     return options
 
 
@@ -117,8 +158,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; "
-                         "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self'; style-src 'self'; "
+            "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+        )
         self.end_headers()
         try:
             self.wfile.write(data)
@@ -157,10 +201,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.server.controller.heartbeat()
                 self._reply(200, self.server.controller.snapshot())
             return
-        assets = {"/": ("index.html", "text/html; charset=utf-8"),
-                  "/index.html": ("index.html", "text/html; charset=utf-8"),
-                  "/app.js": ("app.js", "text/javascript; charset=utf-8"),
-                  "/style.css": ("style.css", "text/css; charset=utf-8")}
+        assets = {
+            "/": ("index.html", "text/html; charset=utf-8"),
+            "/index.html": ("index.html", "text/html; charset=utf-8"),
+            "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+            "/style.css": ("style.css", "text/css; charset=utf-8"),
+        }
         if path not in assets:
             self._reply(404, {"error": "Not found"})
             return
@@ -213,11 +259,13 @@ def main(argv=None):
         print(f"日志目录：{options.log_dir}", flush=True)
         print("点击准备环境后才连接设备；结束会话/关闭页面会请求结束拖动并张开双手。", flush=True)
         stop = threading.Event()
+
         def interrupt(*_):
             stop.set()
+
         signal.signal(signal.SIGINT, interrupt)
         signal.signal(signal.SIGTERM, interrupt)
-        server.timeout = .25
+        server.timeout = 0.25
         if not options.no_browser:
             threading.Thread(target=partial(webbrowser.open, url), daemon=True).start()
         while not stop.is_set():

@@ -12,7 +12,7 @@ class CollisionChecker {
     // q: 14 轴关节角（左臂 0-6，右臂 7-13）
     // wheel_angle: 轮盘转角 (rad)
     // wheel_displacement: 轮盘推拉位移 (m)
-    virtual void check(const std::array<double, 14> &q, double wheel_angle,
+    virtual void check(const std::array<double, 14>& q, double wheel_angle,
                        double wheel_displacement) = 0;
 };
 

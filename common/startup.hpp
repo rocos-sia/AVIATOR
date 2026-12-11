@@ -1,8 +1,8 @@
 #pragma once
 
 #include "Logger.hpp"
-#include <iomanip>
 #include <initializer_list>
+#include <iomanip>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -13,11 +13,11 @@ namespace aviator {
 inline void print_startup(const std::string& node,
                           std::initializer_list<std::pair<std::string, std::string>> rows) {
     std::ostringstream out;
-    out << '\n' << "  +--- AVIATOR / " << node
-        << " ------------------------------------------------" << '\n';
+    out << '\n'
+        << "  +--- AVIATOR / " << node << " ------------------------------------------------"
+        << '\n';
     for (const auto& row : rows)
-        out << "  | " << std::left << std::setw(14) << row.first
-            << " " << row.second << '\n';
+        out << "  | " << std::left << std::setw(14) << row.first << " " << row.second << '\n';
     out << "  +--------------------------------------------------------------------------"
         << "\n\n";
     Logger::info("{}", out.str());

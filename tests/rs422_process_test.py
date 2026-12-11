@@ -10,6 +10,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 import yaml
@@ -69,6 +70,38 @@ def main():
         pending_bytes = [bytearray(), bytearray()]
         next_tick = time.monotonic()
         last_request_count = 0
+        collector_stop = threading.Event()
+        collector_errors = []
+        io_trace = []
+        received_at = [[], []]
+
+        def collect():
+            # These sockets belong exclusively to this collector after thread.start().
+            # Continuous draining must not depend on the producer's 4 ms poll window.
+            try:
+                while not collector_stop.is_set():
+                    for i, (master, _) in enumerate(pairs):
+                        try:
+                            data = os.read(master, 4096)
+                        except BlockingIOError:
+                            continue
+                        buffers[i].extend(data)
+                        for frame in frames(buffers[i], 64):
+                            received[i].append(frame)
+                            received_at[i].append(time.monotonic_ns() // 1000)
+                    while commands.poll(0):
+                        seen_commands.append(json.loads(commands.recv_multipart()[1]))
+                    while service.poll(0):
+                        route, payload = service.recv_multipart()
+                        requests.append(json.loads(payload))
+                        # Deliberately no reply: operation timeout must not replay.
+                    collector_stop.wait(.0005)
+            except BaseException as error:
+                collector_errors.append(repr(error))
+                collector_stop.set()
+
+        collector = threading.Thread(target=collect, name='rs422-test-receiver')
+        collector.start()
 
         def cycle(operation=0, a=True, b=True, roll=125, pitch=-250, malformed=False, core=True,
                   prefix_operation=0, camera=True, camera_valid=True, fk_valid=True, core_state='FOLLOWING',
@@ -78,6 +111,8 @@ def main():
             if next_tick > now:
                 time.sleep(next_tick-now)
             next_tick = max(next_tick+.0125, time.monotonic())
+            io_trace.append(dict(sent_mono_us=time.monotonic_ns() // 1000,
+                                 operation=operation, camera=camera, core_state=core_state))
             tick += 1
             data = down(tick, operation, roll, pitch)
             if prefix_operation:
@@ -121,24 +156,10 @@ def main():
                               publisher_id='aviator_photoelectric', session_id='test-x1', clock_id=clock,
                               valid=x1_valid, channel='X1', value=x1)
                 status.send_multipart([b'photoelectric.state', json.dumps(signal).encode()])
-            until = time.monotonic()+.004
-            while time.monotonic() < until:
-                for i, (master, _) in enumerate(pairs):
-                    try:
-                        data = os.read(master, 4096)
-                    except BlockingIOError:
-                        continue
-                    buffers[i].extend(data)
-                    received[i].extend(frames(buffers[i], 64))
-                while commands.poll(0):
-                    seen_commands.append(json.loads(commands.recv_multipart()[1]))
-                while service.poll(0):
-                    route, payload = service.recv_multipart()
-                    req = json.loads(payload)
-                    requests.append(req)
-                    # Deliberately do not answer: timeout must not retry the operation.
-                assert child.poll() is None, 'gateway exited'
-                time.sleep(.0005)
+            # Finish this unchanged 80 Hz producer cycle while the receiver drains.
+            collector_stop.wait(max(0., next_tick - time.monotonic()))
+            assert not collector_errors, collector_errors
+            assert child.poll() is None, 'gateway exited'
 
         try:
             for _ in range(65): cycle()
@@ -297,9 +318,25 @@ def main():
                 assert last[21] == 0x40, last.hex()
             print('PASS: real dual-PTY robot, operations, failover, stale Core, X1 high/low/invalid/stale handbrake feedback')
         except Exception:
+            print(json.dumps(dict(requests=requests, last_command=seen_commands[-1:] or None,
+                                  uplinks=[x[-1].hex() if x else None for x in received],
+                                  received_at=[x[-1:] for x in received_at],
+                                  recent_inputs=io_trace[-25:], collector_errors=collector_errors)), file=sys.stderr)
             log.flush();log.seek(0);print(log.read(), file=sys.stderr)
             raise
         finally:
+            collector_stop.set()
+            collector.join(timeout=3)
+            assert not collector.is_alive(), 'test receiver failed to stop'
+            evidence_dir = os.environ.get('AVIATOR_RS422_TEST_EVIDENCE')
+            if evidence_dir:
+                evidence = Path(evidence_dir); evidence.mkdir(parents=True, exist_ok=True)
+                stamp = str(time.time_ns())
+                log.flush(); log.seek(0)
+                (evidence / (stamp + '-gateway.log')).write_text(log.read())
+                (evidence / (stamp + '.json')).write_text(json.dumps(dict(inputs=io_trace,
+                    uplinks=[[f.hex() for f in xs] for xs in received], received_at=received_at,
+                    commands=seen_commands, requests=requests, collector_errors=collector_errors)))
             child.terminate()
             try: child.wait(timeout=3)
             except subprocess.TimeoutExpired: child.kill();child.wait()

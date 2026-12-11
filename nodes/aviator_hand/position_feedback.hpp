@@ -10,20 +10,22 @@ namespace inspire_hand {
 // snapshot atomically; partial cycles never mix old and new channel values.
 // CAN has no transaction ID: times are host observations, not sensor timestamps.
 class PositionFeedback {
-public:
+  public:
     PositionFeedback(int hand_id, int poll_rate_hz, std::uint64_t response_timeout_us)
         : hand_id_(hand_id), period_us_(1000000 / poll_rate_hz),
           response_timeout_us_(response_timeout_us) {}
 
     void step(InspireHand& hand, std::uint64_t now) {
         if (pending_) {
-            if (now >= requested_at_ && now - requested_at_ < response_timeout_us_) return;
+            if (now >= requested_at_ && now - requested_at_ < response_timeout_us_)
+                return;
             ++timeouts_;
             pending_ = false;
             channel_ = 0;
         }
         if (channel_ == 0) {
-            if (now < next_cycle_) return;
+            if (now < next_cycle_)
+                return;
             cycle_start_ = now;
             next_cycle_ = now + period_us_;
         }
@@ -41,11 +43,13 @@ public:
         // error frames, other devices, unexpected registers and invalid values.
         if (!pending_ || now < requested_at_ || now - requested_at_ >= response_timeout_us_ ||
             !(frame.can_id & CAN_EFF_FLAG) || (frame.can_id & (CAN_RTR_FLAG | CAN_ERR_FLAG)) ||
-            frame.can_id != (CAN_EFF_FLAG | InspireHand::can_id(
-                kActualPositionRegisters[channel_], hand_id_, false)) || frame.len != 2)
+            frame.can_id != (CAN_EFF_FLAG | InspireHand::can_id(kActualPositionRegisters[channel_],
+                                                                hand_id_, false)) ||
+            frame.len != 2)
             return false;
         const int value = frame.data[0] | (frame.data[1] << 8);
-        if (value > kMaxValue) return false; // Includes negative short/sentinel 0xffff.
+        if (value > kMaxValue)
+            return false; // Includes negative short/sentinel 0xffff.
         staged_[channel_] = value;
         pending_ = false;
         if (++channel_ == staged_.size()) {
@@ -69,7 +73,8 @@ public:
         next_cycle_ = now + period_us_;
     }
     bool fresh(std::uint64_t now, std::uint64_t timeout) const {
-        return received_ && !io_failed_ && now >= sample_mono_us_ && now - sample_mono_us_ < timeout;
+        return received_ && !io_failed_ && now >= sample_mono_us_ &&
+               now - sample_mono_us_ < timeout;
     }
     bool received() const { return received_; }
     const std::array<int, 6>& values() const { return values_; }
@@ -79,7 +84,7 @@ public:
     std::uint64_t io_errors() const { return io_errors_; }
     const std::string& last_error() const { return last_error_; }
 
-private:
+  private:
     int hand_id_;
     std::uint64_t period_us_, response_timeout_us_;
     std::array<int, 6> values_{}, staged_{};

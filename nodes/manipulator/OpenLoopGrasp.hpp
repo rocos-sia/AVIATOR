@@ -9,16 +9,12 @@ class OpenLoopGrasp {
     bool enabled_ = false;
 
   public:
-    OpenLoopGrasp() {
-        state_.open_loop = true;
-    }
+    OpenLoopGrasp() { state_.open_loop = true; }
     void reference(double angle, double displacement) {
         state_.angle = angle;
         state_.displacement = displacement;
     }
-    const GraspState &state() const {
-        return state_;
-    }
+    const GraspState& state() const { return state_; }
     GraspState update(double now, double feedback_time, bool enabled, const double position[2],
                       const double rotation[2], double /*speed*/) {
         enabled_ = enabled;

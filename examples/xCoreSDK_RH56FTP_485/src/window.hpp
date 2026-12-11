@@ -1,7 +1,7 @@
 #pragma once
 #include "backend.hpp"
-#include <QWidget>
 #include <QTimer>
+#include <QWidget>
 class QCheckBox;
 class QGroupBox;
 class QLabel;
@@ -13,12 +13,14 @@ class QSpinBox;
 namespace demo {
 Config loadConfig(const QString& file);
 class Window : public QWidget {
-public:
+  public:
     explicit Window(Config config, QWidget* parent = nullptr);
     void requestStop();
-protected:
+
+  protected:
     void closeEvent(QCloseEvent* event) override;
-private:
+
+  private:
     struct Panel {
         QLineEdit* robotIp{};
         QSpinBox* id{};

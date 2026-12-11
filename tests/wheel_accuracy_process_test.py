@@ -39,6 +39,7 @@ def main():
     for sock in reservations:
         sock.close()
     config = yaml.safe_load((root / "config/system.yaml").read_text())
+    config["startup"] = {"auto_home": False}  # This fixture explicitly exercises manual startup.
     config["core_hand"]["grasp_verification_config"] = str(root / "config/inspire_hand.yaml")
     config["photoelectric_emergency"] = {"enabled": False}
     config.update(robot="robot.yaml", bus=dict(publish=endpoints[0], subscribe=endpoints[1]),
@@ -91,6 +92,11 @@ def main():
         start("bus", [bus, "--input", endpoints[0], "--output", endpoints[1],
                       "--lock-file", str(directory / "bus.lock")])
         start("simulation", [simulation, "--config", str(directory / "system.yaml"), "--headless", "--no-camera"])
+        ready_deadline = time.monotonic() + 30
+        while 'READY simulation' not in (directory / 'simulation.log').read_text():
+            if time.monotonic() >= ready_deadline:
+                raise RuntimeError('Simulation setup did not become ready in 30 s')
+            time.sleep(.01)
         start("gateway", [gateway, "--config", str(directory / "flight.yaml"),
                           "--test-ui-socket", controller.path])
         start("core", [core, "--config", str(directory / "system.yaml"), "--operation-service", endpoints[3]])

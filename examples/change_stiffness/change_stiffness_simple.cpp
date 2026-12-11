@@ -1,5 +1,4 @@
 // 原地关节阻抗：运行两秒后退出并重进 RT，设置 J7 刚度后重新开始保持。
-#include <rokae/robot.h>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -8,6 +7,7 @@
 #include <functional>
 #include <iostream>
 #include <memory>
+#include <rokae/robot.h>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -19,8 +19,9 @@ namespace {
 std::atomic<bool> interrupted{false};
 static_assert(std::atomic<bool>::is_always_lock_free);
 void requestStop(int) { interrupted.store(true); }
-void check(const std::error_code &ec, const char *action = "SDK call") {
-    if (ec) throw std::runtime_error(std::string(action) + ": " + ec.message());
+void check(const std::error_code& ec, const char* action = "SDK call") {
+    if (ec)
+        throw std::runtime_error(std::string(action) + ": " + ec.message());
 }
 void waitUntil(std::chrono::steady_clock::time_point deadline) {
     while (!interrupted.load() && std::chrono::steady_clock::now() < deadline)
@@ -28,11 +29,12 @@ void waitUntil(std::chrono::steady_clock::time_point deadline) {
 }
 } // namespace
 
-int main(int argc, char **argv) {
+int main(int argc, char** argv) {
     const bool help = argc == 2 && std::string(argv[1]) == "--help";
     if (help || argc != 3) {
         std::cout << "Usage: change_stiffness_simple <robot_ip> <local_ip>\n"
-                     "Hold for 2 seconds; leave and re-enter RT, set J7 stiffness, then hold for 8 seconds.\n";
+                     "Hold for 2 seconds; leave and re-enter RT, set J7 stiffness, then hold for 8 "
+                     "seconds.\n";
         return help ? 0 : 2;
     }
     std::signal(SIGINT, requestStop);
@@ -50,12 +52,14 @@ int main(int argc, char **argv) {
         check(ec);
         robot.setOperateMode(OperateMode::automatic, ec);
         check(ec);
-        if (interrupted.load()) throw std::runtime_error("Interrupted before power on");
+        if (interrupted.load())
+            throw std::runtime_error("Interrupted before power on");
         powered = true;
         robot.setPowerState(true, ec);
         check(ec);
         rtCon = robot.getRtMotionController().lock();
-        if (!rtCon) throw std::runtime_error("No realtime controller");
+        if (!rtCon)
+            throw std::runtime_error("No realtime controller");
         receiving = true;
         robot.startReceiveRobotState(1ms, {RtSupportedFields::jointPos_m});
         rtCon->setJointImpedance({500, 500, 500, 500, 50, 50, 50}, ec);
@@ -65,15 +69,19 @@ int main(int argc, char **argv) {
         jntPos = robot.jointPos(ec);
         check(ec);
         for (double q : jntPos)
-            if (!std::isfinite(q)) throw std::runtime_error("Invalid joint position");
+            if (!std::isfinite(q))
+                throw std::runtime_error("Invalid joint position");
         std::function<JointPosition()> callback = [&jntPos] {
             JointPosition cmd(7);
-            for (unsigned i = 0; i < jntPos.size(); ++i) cmd.joints[i] = jntPos[i];
-            if (interrupted.load()) cmd.setFinished();
+            for (unsigned i = 0; i < jntPos.size(); ++i)
+                cmd.joints[i] = jntPos[i];
+            if (interrupted.load())
+                cmd.setFinished();
             return cmd;
         };
         rtCon->setControlLoop(callback);
-        if (interrupted.load()) throw std::runtime_error("Interrupted before startMove");
+        if (interrupted.load())
+            throw std::runtime_error("Interrupted before startMove");
         moving = true;
         rtCon->startMove(RtControllerMode::jointImpedance);
         const auto start = std::chrono::steady_clock::now();
@@ -96,7 +104,8 @@ int main(int argc, char **argv) {
             receiving = true;
             robot.startReceiveRobotState(1ms, {RtSupportedFields::jointPos_m});
             // rtCon->setControlLoop(callback); // 继续使用启动时读取的固定目标位置。
-            if (interrupted.load()) throw std::runtime_error("Interrupted before restarting motion");
+            if (interrupted.load())
+                throw std::runtime_error("Interrupted before restarting motion");
             moving = true;
             rtCon->startMove(RtControllerMode::jointImpedance);
             looping = true;
@@ -104,7 +113,7 @@ int main(int argc, char **argv) {
             std::cout << "Re-entered RT mode; holding for 8 seconds" << std::endl;
             waitUntil(std::chrono::steady_clock::now() + 8s);
         }
-    } catch (const std::exception &e) {
+    } catch (const std::exception& e) {
         std::cerr << "Control error: " << e.what() << std::endl;
         result = 1;
     }
@@ -112,19 +121,33 @@ int main(int argc, char **argv) {
     // 包括异常路径：每项独立清理，停止失败也继续尝试下电。
     interrupted.store(true);
     const auto cleanup = [&](auto operation) {
-        try { operation(); }
-        catch (const std::exception &e) {
+        try {
+            operation();
+        } catch (const std::exception& e) {
             std::cerr << "Cleanup error: " << e.what() << std::endl;
             result = 1;
         }
     };
-    if (looping) cleanup([&] { rtCon->stopLoop(); });
-    if (moving) cleanup([&] { rtCon->stopMove(); });
-    if (receiving) robot.stopReceiveRobotState();
-    if (powered) cleanup([&] { robot.setPowerState(false, ec); check(ec); });
+    if (looping)
+        cleanup([&] { rtCon->stopLoop(); });
+    if (moving)
+        cleanup([&] { rtCon->stopMove(); });
+    if (receiving)
+        robot.stopReceiveRobotState();
+    if (powered)
+        cleanup([&] {
+            robot.setPowerState(false, ec);
+            check(ec);
+        });
     if (connected) {
-        cleanup([&] { robot.setMotionControlMode(MotionControlMode::NrtCommand, ec); check(ec); });
-        cleanup([&] { robot.disconnectFromRobot(ec); check(ec); });
+        cleanup([&] {
+            robot.setMotionControlMode(MotionControlMode::NrtCommand, ec);
+            check(ec);
+        });
+        cleanup([&] {
+            robot.disconnectFromRobot(ec);
+            check(ec);
+        });
     }
     return result;
 }

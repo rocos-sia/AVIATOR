@@ -1,36 +1,36 @@
-#include "Logger.hpp"
 #include "aviator/Aviator.hpp"
-#include "ServoPlanner.hpp"
-#include "ServoBufferConfig.hpp"
 #include "GraspWheelInput.hpp"
-#include "aviator/Kinematics.hpp"
+#include "Logger.hpp"
+#include "ServoBufferConfig.hpp"
+#include "ServoPlanner.hpp"
 #include "aviator/CollisionChecker.hpp"
-#include "aviator/backend.hpp"
 #include "aviator/GraspTools.hpp"
-#include <yaml-cpp/yaml.h>
+#include "aviator/Kinematics.hpp"
 #include "aviator/Pose.hpp"
-#include <ruckig/ruckig.hpp>
-#include <condition_variable>
-#include <atomic>
+#include "aviator/backend.hpp"
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <filesystem>
+#include <future>
 #include <iomanip>
-#include <sstream>
 #include <mutex>
+#include <ruckig/ruckig.hpp>
+#include <sstream>
 #include <thread>
 #include <vector>
-#include <future>
+#include <yaml-cpp/yaml.h>
 
 namespace aviator {
 
 using Joints = std::array<double, 14>;
 
 namespace {
-[[noreturn]] void fail(const std::string &message) { throw std::runtime_error(message); }
+[[noreturn]] void fail(const std::string& message) { throw std::runtime_error(message); }
 
-void require(bool ok, const std::string &message, FaultCode code = FaultCode::unmapped) {
+void require(bool ok, const std::string& message, FaultCode code = FaultCode::unmapped) {
     if (!ok)
         throw CodedFault(code, message);
 }
@@ -44,13 +44,15 @@ struct ServoTimeout : std::runtime_error {
     ServoTimeout() : std::runtime_error("Servo command timeout; holding position") {}
 };
 
-pinocchio::SE3 parseFrame(const YAML::Node &node) {
+pinocchio::SE3 parseFrame(const YAML::Node& node) {
     const auto p = node["position"].as<std::vector<double>>();
     const auto q = node["quaternion"].as<std::vector<double>>();
     require(p.size() == 3 && q.size() == 4, "Invalid frame dimensions");
-    for (double value : p) require(std::isfinite(value), "Nonfinite frame position");
+    for (double value : p)
+        require(std::isfinite(value), "Nonfinite frame position");
     double norm = 0;
-    for (double val : q) norm += val * val;
+    for (double val : q)
+        norm += val * val;
     require(std::abs(norm - 1) < 1e-6, "Quaternion must be normalized (wxyz)");
     return {Eigen::Quaterniond(q[0], q[1], q[2], q[3]).normalized(),
             Eigen::Vector3d(p[0], p[1], p[2])};
@@ -62,7 +64,7 @@ pinocchio::SE3 parseFrame(const YAML::Node &node) {
 class Aviator::Impl {
   public:
     Impl(std::unique_ptr<DataLink> datalink, std::unique_ptr<Kinematics> kinematics,
-         std::unique_ptr<CollisionChecker> collision_checker, const std::string &config_file)
+         std::unique_ptr<CollisionChecker> collision_checker, const std::string& config_file)
         : datalink_(std::move(datalink)), kinematics_(std::move(kinematics)),
           collision_checker_(std::move(collision_checker)), config_file_(config_file) {}
 
@@ -70,7 +72,8 @@ class Aviator::Impl {
         cancel_ = true;
         shutdown_ = true;
         servo_cv_.notify_all();
-        if (servo_thread_.joinable()) servo_thread_.join();
+        if (servo_thread_.joinable())
+            servo_thread_.join();
     }
 
     void init() {
@@ -82,10 +85,12 @@ class Aviator::Impl {
         YAML::Node config = YAML::LoadFile(config_file_);
         grasp_wheel_ = GraspWheelConfig::load(config);
         collision_check_enabled_ = config["collision_check_enabled"].as<bool>(true);
-        aviator::Logger::info("Planning collision checks: {}", (collision_check_enabled_ ? "enabled" : "disabled"));
+        aviator::Logger::info("Planning collision checks: {}",
+                              (collision_check_enabled_ ? "enabled" : "disabled"));
 
         home_position_tolerance_ = config["home_position_tolerance"].as<double>(0.02);
-        require(std::isfinite(home_position_tolerance_) && home_position_tolerance_ > 0 && home_position_tolerance_ <= 0.15,
+        require(std::isfinite(home_position_tolerance_) && home_position_tolerance_ > 0 &&
+                    home_position_tolerance_ <= 0.15,
                 "Invalid home_position_tolerance (rad): expected (0, 0.15]");
         home_speed_ = config["home_speed"].as<double>(0.1);
         approach_speed_ = config["approach_speed"].as<double>(0.1);
@@ -106,12 +111,16 @@ class Aviator::Impl {
                        config["wheel_linear_jerk"].as<double>(0.005)};
         for (int i = 0; i < 2; ++i)
             require(std::isfinite(wheel_acceleration_[i]) && wheel_acceleration_[i] > 0 &&
-                    std::isfinite(wheel_jerk_[i]) && wheel_jerk_[i] > 0, "Invalid wheel acceleration/jerk");
+                        std::isfinite(wheel_jerk_[i]) && wheel_jerk_[i] > 0,
+                    "Invalid wheel acceleration/jerk");
         if (!datalink_->latestServoSupported()) {
             servo_buffer_ = ServoBufferConfig::load(config, servo_period_);
             aviator::Logger::info("Legacy Servo buffer: prefill_ms={} lookahead_ms={} block_ms={}",
-                servo_buffer_.effective_prefill_ms, servo_buffer_.lookahead_ms, std::llround(servo_period_ * 1000));
-        } else aviator::Logger::info("Servo: latest target, device Ruckig at 1 ms, no prefill/lookahead");
+                                  servo_buffer_.effective_prefill_ms, servo_buffer_.lookahead_ms,
+                                  std::llround(servo_period_ * 1000));
+        } else
+            aviator::Logger::info(
+                "Servo: latest target, device Ruckig at 1 ms, no prefill/lookahead");
 
         // 加载抓取配置
         std::string config_dir = std::filesystem::absolute(config_file_).parent_path().string();
@@ -155,21 +164,22 @@ class Aviator::Impl {
 
         require(std::isfinite(planning_period_) && planning_period_ > 0 && planning_period_ <= 0.05,
                 "planning_period must be in (0, 0.05]");
-        require(std::isfinite(home_speed_) && home_speed_ > 0 &&
-                std::isfinite(approach_speed_) && approach_speed_ > 0 &&
-                std::isfinite(joint_acceleration_) && joint_acceleration_ > 0 &&
-                std::isfinite(joint_jerk_) && joint_jerk_ > 0 &&
-                std::isfinite(final_approach_duration_) && final_approach_duration_ >= 1 &&
-                std::isfinite(joint_speed_) && joint_speed_ > 0 &&
-                std::isfinite(stop_acceleration_) && stop_acceleration_ > 0 &&
-                std::isfinite(settle_duration_) && settle_duration_ >= 0,
+        require(std::isfinite(home_speed_) && home_speed_ > 0 && std::isfinite(approach_speed_) &&
+                    approach_speed_ > 0 && std::isfinite(joint_acceleration_) &&
+                    joint_acceleration_ > 0 && std::isfinite(joint_jerk_) && joint_jerk_ > 0 &&
+                    std::isfinite(final_approach_duration_) && final_approach_duration_ >= 1 &&
+                    std::isfinite(joint_speed_) && joint_speed_ > 0 &&
+                    std::isfinite(stop_acceleration_) && stop_acceleration_ > 0 &&
+                    std::isfinite(settle_duration_) && settle_duration_ >= 0,
                 "Invalid duration, joint speed, acceleration or jerk");
         require(std::isfinite(joint2_margin_) && joint2_margin_ >= 0 &&
-                joint2_min_ + joint2_margin_ < joint2_max_ - joint2_margin_, "Invalid J2 limits/margin");
+                    joint2_min_ + joint2_margin_ < joint2_max_ - joint2_margin_,
+                "Invalid J2 limits/margin");
         require(std::isfinite(wheel_angular_speed_) && wheel_angular_speed_ > 0 &&
-                std::isfinite(wheel_linear_speed_) && wheel_linear_speed_ > 0 &&
-                std::isfinite(servo_period_) && servo_period_ >= 0.01 && servo_period_ <= 0.05 &&
-                std::isfinite(servo_timeout_) && servo_timeout_ >= 2 * servo_period_,
+                    std::isfinite(wheel_linear_speed_) && wheel_linear_speed_ > 0 &&
+                    std::isfinite(servo_period_) && servo_period_ >= 0.01 &&
+                    servo_period_ <= 0.05 && std::isfinite(servo_timeout_) &&
+                    servo_timeout_ >= 2 * servo_period_,
                 "Invalid wheel speed or servo period/timeout");
         checkElbows(home_);
         checkElbows(approach_seed_);
@@ -185,7 +195,8 @@ class Aviator::Impl {
             kinematics_ = makePinIkKinematics(urdf, ik_lo, ik_hi);
         }
         if (collision_check_enabled_ && !collision_checker_) {
-            collision_checker_ = makePinocchioCollisionChecker(resolvePath(config, "urdf", config_dir));
+            collision_checker_ =
+                makePinocchioCollisionChecker(resolvePath(config, "urdf", config_dir));
         }
 
         last_target_ = measured();
@@ -196,7 +207,8 @@ class Aviator::Impl {
     void enable() {
         std::unique_lock<std::mutex> lock(mutex_, std::try_to_lock);
         require(lock.owns_lock() && !servo_active_, "Another control operation is running");
-        require(GetState() == "INITIALIZED" || GetState() == "DISABLED", "Invalid state for enable");
+        require(GetState() == "INITIALIZED" || GetState() == "DISABLED",
+                "Invalid state for enable");
 
         cancel_ = false;
         backend_stop_requested_ = false;
@@ -207,8 +219,14 @@ class Aviator::Impl {
             datalink_->enable(Side::Right);
         } catch (...) {
             auto error = std::current_exception();
-            try { datalink_->disable(Side::Right); } catch (...) {}
-            try { datalink_->disable(Side::Left); } catch (...) {}
+            try {
+                datalink_->disable(Side::Right);
+            } catch (...) {
+            }
+            try {
+                datalink_->disable(Side::Left);
+            } catch (...) {
+            }
             std::rethrow_exception(error);
         }
 
@@ -228,15 +246,25 @@ class Aviator::Impl {
     void disable() {
         std::unique_lock<std::mutex> lock(mutex_, std::try_to_lock);
         require(lock.owns_lock() && !servo_active_, "Another control operation is running");
-        if (grasp().locked || GetState() == "APPROACHED") command(GraspCommand::Unlock);
+        if (grasp().locked || GetState() == "APPROACHED")
+            command(GraspCommand::Unlock);
 
         stopDrives();
 
         setState("DISABLED");
     }
 
-    void homeMotion(bool verify_position) {
-        moveJoints(home_, home_speed_);
+    void homeMotion(bool verify_position, bool skip_if_home = false) {
+        bool at_home = skip_if_home;
+        if (skip_if_home) {
+            const auto actual = measured();
+            for (size_t i = 0; i < home_.size(); ++i)
+                at_home = at_home && std::isfinite(actual[i]) &&
+                          std::abs(actual[i] - home_[i]) <= home_position_tolerance_ &&
+                          std::abs(last_target_[i] - home_[i]) <= home_position_tolerance_;
+        }
+        if (!at_home)
+            moveJoints(home_, home_speed_);
         const double deadline = datalink_->time() + 5.0;
         double stable_since = -1;
         double longest_stable = 0;
@@ -256,12 +284,16 @@ class Aviator::Impl {
                 velocity[i] = datalink_->getJointVelocity(static_cast<Side>(i / 7), i % 7);
                 require(std::isfinite(velocity[i]), "Nonfinite joint velocity while homing");
                 settled = settled && std::abs(velocity[i]) < 0.02 &&
-                    (!verify_position || std::abs(actual[i] - home_[i]) <= home_position_tolerance_);
+                          (!verify_position ||
+                           std::abs(actual[i] - home_[i]) <= home_position_tolerance_);
             }
             const double now = datalink_->time();
-            if (!settled) stable_since = -1;
-            else if (stable_since < 0) stable_since = now;
-            if (stable_since >= 0) longest_stable = std::max(longest_stable, now - stable_since);
+            if (!settled)
+                stable_since = -1;
+            else if (stable_since < 0)
+                stable_since = now;
+            if (stable_since >= 0)
+                longest_stable = std::max(longest_stable, now - stable_since);
             if (stable_since >= 0 && now - stable_since >= 0.15) {
                 stopped = true;
                 break;
@@ -277,32 +309,46 @@ class Aviator::Impl {
             // Include every joint: the final sample can pass even though the stable window did not.
             for (int i = 0; i < 14; ++i) {
                 const double error = actual[i] - home_[i];
-                detail << '\n' << (i < 7 ? "left" : "right") << ".J" << i % 7 + 1
+                detail << '\n'
+                       << (i < 7 ? "left" : "right") << ".J" << i % 7 + 1
                        << " target_rad=" << home_[i] << " actual_rad=" << actual[i]
                        << " error_rad=" << error << " velocity_rad_s=" << velocity[i]
-                       << " position_ok=" << (!verify_position || std::abs(error) <= home_position_tolerance_)
+                       << " position_ok="
+                       << (!verify_position || std::abs(error) <= home_position_tolerance_)
                        << " speed_ok=" << (std::abs(velocity[i]) < 0.02);
             }
             requireBackend(false, detail.str().c_str());
         }
-
     }
 
-    void moveHome() {
+    void moveHome(bool skip_if_home = false) {
         std::unique_lock<std::mutex> lock(mutex_, std::try_to_lock);
         require(lock.owns_lock() && !servo_active_, "Another control operation is running");
-        require(GetState() == "ENABLED" && !grasp().locked &&
-                datalink_->isEnabled(Side::Left) && datalink_->isEnabled(Side::Right),
+        require(GetState() == "ENABLED" && !grasp().locked && datalink_->isEnabled(Side::Left) &&
+                    datalink_->isEnabled(Side::Right),
                 "Home requires enabled, unlocked arms");
         cancel_ = false;
         setState("HOMING");
         try {
-            homeMotion(true);
+            homeMotion(true, skip_if_home);
             setState("ENABLED");
+        } catch (const MotionCancelled&) {
+            // A global RS422 return can interrupt HOMING. Preserve the stopped
+            // target so its replacement can open the hands before replanning.
+            hold();
+            checkMotionState();
+            setState("ENABLED");
+            throw;
         } catch (const std::exception& e) {
             setMotionError(std::string("MoveHome: ") + e.what(), faultCode(e));
-            stopSafely(); setState("FAULT"); throw;
-        } catch (...) { stopSafely(); setState("FAULT"); throw; }
+            stopSafely();
+            setState("FAULT");
+            throw;
+        } catch (...) {
+            stopSafely();
+            setState("FAULT");
+            throw;
+        }
     }
 
     void approachHandles(bool from_home = false, const std::atomic<bool>* cancelled = nullptr) {
@@ -319,31 +365,41 @@ class Aviator::Impl {
         setState("APPROACHING");
 
         std::optional<Joints> approach_goal;
-        const char *phase = "open hands";
+        const char* phase = "open hands";
         try {
-            if (cancelled && *cancelled) throw MotionCancelled();
+            if (cancelled && *cancelled)
+                throw MotionCancelled();
             checkCancelled();
-            command(GraspCommand::Unlock, &cancel_); // Also reopen after an unlatched/aborted approach.
+            command(GraspCommand::Unlock,
+                    &cancel_); // Also reopen after an unlatched/aborted approach.
             phase = "home trajectory";
-            if (!from_home) homeMotion(false); // Preserve the Direct demo home stage.
+            if (!from_home)
+                homeMotion(false); // Preserve the Direct demo home stage.
 
             // One synchronized joint trajectory from home to the final grasp pose.
             auto wheel0 = grasp();
             if (grasp_wheel_.camera) {
                 phase = "camera wheel acquisition";
-                const auto observed = datalink_->readCameraWheel(grasp_wheel_.camera_id,
-                    grasp_wheel_.freshness_us, grasp_wheel_.wait_us, [this] { checkMotionState(); checkCancelled(); });
+                const auto observed =
+                    datalink_->readCameraWheel(grasp_wheel_.camera_id, grasp_wheel_.freshness_us,
+                                               grasp_wheel_.wait_us, [this] {
+                                                   checkMotionState();
+                                                   checkCancelled();
+                                               });
                 wheel0.angle = observed[0];
                 wheel0.displacement = observed[1];
-                require(std::isfinite(wheel0.angle) && std::abs(wheel0.angle) <= .8726646259971648 &&
-                        std::isfinite(wheel0.displacement) && wheel0.displacement >= -.150 &&
-                        wheel0.displacement <= 0, "Invalid camera grasp wheel pose");
+                require(std::isfinite(wheel0.angle) &&
+                            std::abs(wheel0.angle) <= .8726646259971648 &&
+                            std::isfinite(wheel0.displacement) && wheel0.displacement >= -.150 &&
+                            wheel0.displacement <= 0,
+                        "Invalid camera grasp wheel pose");
                 aviator::Logger::info("Grasp camera={} angle={} rad displacement={} m",
-                    grasp_wheel_.camera_id, wheel0.angle, wheel0.displacement);
+                                      grasp_wheel_.camera_id, wheel0.angle, wheel0.displacement);
             }
             phase = "synchronized approach";
             const auto goal = solve({target(0, wheel0.angle, wheel0.displacement),
-                                     target(1, wheel0.angle, wheel0.displacement)}, approach_seed_);
+                                     target(1, wheel0.angle, wheel0.displacement)},
+                                    approach_seed_);
             // Freeze this pose for IK, collision checks, hand closure and every wire frame.
             // Executing those frames also rebases the device's wheel reference.
             approach_goal = goal;
@@ -370,10 +426,11 @@ class Aviator::Impl {
             approach_complete_ = approach_goal.has_value();
             if (approach_goal)
                 for (size_t j = 0; j < last_target_.size(); ++j)
-                    approach_complete_ = approach_complete_ && std::abs(last_target_[j] - (*approach_goal)[j]) < 1e-6;
+                    approach_complete_ = approach_complete_ &&
+                                         std::abs(last_target_[j] - (*approach_goal)[j]) < 1e-6;
             setState("ENABLED");
             throw;
-        } catch (const std::exception &e) {
+        } catch (const std::exception& e) {
             const std::string error = std::string("ApproachHandles [") + phase + "]: " + e.what();
             setMotionError(error, faultCode(e));
             stopSafely();
@@ -402,7 +459,8 @@ class Aviator::Impl {
         std::unique_lock<std::mutex> lock(mutex_, std::try_to_lock);
         require(lock.owns_lock() && !servo_active_, "Another control operation is running");
         require(GetState() == "APPROACHED" || GetState() == "LOCKED", "Approach before locking");
-        command(GraspCommand::Lock, cancelled); // RemoteLink also waits for physical hand command acceptance when configured.
+        command(GraspCommand::Lock, cancelled); // RemoteLink also waits for physical hand command
+                                                // acceptance when configured.
         recovery_pose_known_ = true;
         setState("LOCKED");
     }
@@ -419,8 +477,9 @@ class Aviator::Impl {
         try {
             const double a0 = wheel_angle_, d0 = wheel_displacement_;
             // Sample by geometry at full speed; reducing v must not multiply memory/IK work.
-            const double nominal = std::max({0.5, 1.875 * std::abs(angle - a0) / wheel_angular_speed_,
-                1.875 * std::abs(displacement - d0) / wheel_linear_speed_});
+            const double nominal =
+                std::max({0.5, 1.875 * std::abs(angle - a0) / wheel_angular_speed_,
+                          1.875 * std::abs(displacement - d0) / wheel_linear_speed_});
             const size_t steps = static_cast<size_t>(std::ceil(nominal / planning_period_));
             Path path{{planningStart(), a0, d0}};
             for (size_t k = 1; k <= steps; ++k) {
@@ -437,7 +496,7 @@ class Aviator::Impl {
             execute(path, duration, true);
             dwell(settle_duration_);
             setState("LOCKED");
-        } catch (const std::exception &error) {
+        } catch (const std::exception& error) {
             setMotionError(error.what(), faultCode(error));
             stopSafely();
             setState("FAULT");
@@ -477,7 +536,8 @@ class Aviator::Impl {
     void releaseHandles() {
         std::unique_lock<std::mutex> lock(mutex_, std::try_to_lock);
         require(lock.owns_lock() && !servo_active_, "Another control operation is running");
-        require(GetState() == "LOCKED" || GetState() == "ENABLED", "Release requires a stable enabled executor");
+        require(GetState() == "LOCKED" || GetState() == "ENABLED",
+                "Release requires a stable enabled executor");
         requireBackend(!grasp().fault, "Backend fault before release");
         cancel_ = false;
         setMotionError("");
@@ -493,19 +553,24 @@ class Aviator::Impl {
                 for (int side = 0; side < 2; ++side) {
                     std::array<double, 7> q{};
                     std::copy_n(seed.begin() + side * 7, 7, q.begin());
-                    require(kinematics_->solveFk(static_cast<Side>(side), q, from[side]), "Release FK failed");
+                    require(kinematics_->solveFk(static_cast<Side>(side), q, from[side]),
+                            "Release FK failed");
                     // Retreat from the synchronized hold, not a stale wheel reference.
                     to[side] = from[side];
-                    to[side].translation() -= from[side].rotation() * Eigen::Vector3d(0, 0, approach_distance_);
+                    to[side].translation() -=
+                        from[side].rotation() * Eigen::Vector3d(0, 0, approach_distance_);
                 }
                 phase = "retreat inverse kinematics";
-                const auto steps = static_cast<size_t>(std::ceil(final_approach_duration_ / planning_period_));
+                const auto steps =
+                    static_cast<size_t>(std::ceil(final_approach_duration_ / planning_period_));
                 for (size_t k = 0; k <= steps; ++k) {
                     checkCancelled();
                     std::array<pinocchio::SE3, 2> targets;
                     for (int side = 0; side < 2; ++side)
-                        targets[side] = interpolatePose(from[side], to[side], smooth(double(k) / steps));
-                    if (k) seed = solve(targets, seed);
+                        targets[side] =
+                            interpolatePose(from[side], to[side], smooth(double(k) / steps));
+                    if (k)
+                        seed = solve(targets, seed);
                     path.push_back({seed, wheel.angle, wheel.displacement});
                 }
                 phase = "retreat validation";
@@ -516,7 +581,8 @@ class Aviator::Impl {
             recovery_pose_known_ = false;
             command(GraspCommand::Unlock);
             phase = "retreat execution";
-            if (!path.empty()) execute(path, final_approach_duration_, false);
+            if (!path.empty())
+                execute(path, final_approach_duration_, false);
             recovery_pose_known_ = true;
             approach_complete_ = false;
             setState("ENABLED");
@@ -524,11 +590,14 @@ class Aviator::Impl {
             const auto error = std::string("ReleaseHandles [") + phase + "]: " + e.what();
             // Publish the original cause before the owner observes FAULT.
             setMotionError(error, faultCode(e));
-            stopSafely(); setState("FAULT");
+            stopSafely();
+            setState("FAULT");
             throw CodedFault(faultCode(e), error);
         } catch (...) {
             setMotionError(std::string("ReleaseHandles [") + phase + "]: unknown exception");
-            stopSafely(); setState("FAULT"); throw;
+            stopSafely();
+            setState("FAULT");
+            throw;
         }
     }
 
@@ -536,7 +605,10 @@ class Aviator::Impl {
     // approach has no Cartesian retreat endpoint: open first, then validate a new
     // joint trajectory from the acknowledged stop target to home.
     void returnStandby(const std::atomic<bool>& cancelled) {
-        const auto check = [&] { if (cancelled) throw MotionCancelled(); };
+        const auto check = [&] {
+            if (cancelled)
+                throw MotionCancelled();
+        };
         check();
         while (GetState() == "SERVO") {
             check();
@@ -546,13 +618,16 @@ class Aviator::Impl {
         cancel_ = false;
         const bool release = approach_complete_ || grasp().locked;
         // APPROACHED is a valid stable phase, but impedance expects ENABLED/LOCKED.
-        if (GetState() == "APPROACHED") setState("ENABLED");
+        if (GetState() == "APPROACHED")
+            setState("ENABLED");
         setImpedanceProfile(false, cancelled);
         check();
-        if (release) releaseHandles();
-        else command(GraspCommand::Unlock); // Also cancels partial hand closure.
+        if (release)
+            releaseHandles();
+        else
+            command(GraspCommand::Unlock); // Also cancels partial hand closure.
         check();
-        moveHome();
+        moveHome(true);
         recovery_pose_known_ = true;
     }
 
@@ -579,7 +654,8 @@ class Aviator::Impl {
         last_target_ = datalink_->jointTargets();
         setMotionError("");
         if (GetState() == "FAULT") {
-            const bool enabled = datalink_->isEnabled(Side::Left) && datalink_->isEnabled(Side::Right);
+            const bool enabled =
+                datalink_->isEnabled(Side::Left) && datalink_->isEnabled(Side::Right);
             setState(enabled ? (feedback.locked == 3 ? "LOCKED" : "ENABLED") : "DISABLED");
         }
         // The Core owns subsequent motion authorization; do not restart a trajectory here.
@@ -597,40 +673,51 @@ class Aviator::Impl {
         const bool release = approach_complete_ || grasp().locked;
         // A completed but unverified grasp has no software lock. Preserve its
         // retreat requirement while normalizing the executor for impedance/release.
-        if (GetState() == "APPROACHED") setState("ENABLED");
+        if (GetState() == "APPROACHED")
+            setState("ENABLED");
         setImpedanceProfile(false, cancelled);
         check();
-        if (release) { releaseHandles(); check(); }
+        if (release) {
+            releaseHandles();
+            check();
+        }
         moveHome();
     }
 
     void setImpedanceProfile(bool following, const std::atomic<bool>& cancelled) {
-        // EXIT_CONTROL / direct release already requested the normal Servo deceleration. Wait for it
-        // without blocking the Managed owner, which continues protection/heartbeats.
+        // EXIT_CONTROL / direct release already requested the normal Servo deceleration. Wait for
+        // it without blocking the Managed owner, which continues protection/heartbeats.
         while (GetState() == "SERVO") {
-            if (cancelled) throw MotionCancelled();
+            if (cancelled)
+                throw MotionCancelled();
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
-        if (!following && default_impedance_confirmed_) return;
+        if (!following && default_impedance_confirmed_)
+            return;
         std::unique_lock<std::mutex> lock(mutex_, std::try_to_lock);
         require(lock.owns_lock() && !servo_active_, "Executor busy during impedance update");
-        if (cancelled) throw MotionCancelled();
+        if (cancelled)
+            throw MotionCancelled();
         const auto previous = GetState();
-        require(previous == "LOCKED" || previous == "ENABLED", "Impedance update requires stable enabled executor");
+        require(previous == "LOCKED" || previous == "ENABLED",
+                "Impedance update requires stable enabled executor");
         setState("STIFFNESS");
         try {
             // A cancelled request may have reached the device: require a confirmed
             // default restoration before the next home/release even if this call fails.
             default_impedance_confirmed_ = false;
             std::ostringstream target_log;
-            target_log << std::setprecision(17) << "Core impedance target profile=" << (following ? "following" : "default")
+            target_log << std::setprecision(17)
+                       << "Core impedance target profile=" << (following ? "following" : "default")
                        << " target_rad=[";
             const auto held = datalink_->jointTargets();
-            for (size_t j = 0; j < held.size(); ++j) target_log << (j ? "," : "") << held[j];
+            for (size_t j = 0; j < held.size(); ++j)
+                target_log << (j ? "," : "") << held[j];
             target_log << ']';
             Logger::info("{}", target_log.str());
             datalink_->setImpedanceProfile(following);
-            if (cancelled) throw MotionCancelled();
+            if (cancelled)
+                throw MotionCancelled();
             last_target_ = datalink_->jointTargets();
             const auto wheel = datalink_->graspState();
             wheel_angle_ = wheel.angle;
@@ -648,9 +735,7 @@ class Aviator::Impl {
         }
     }
 
-    void stop() noexcept {
-        cancel_ = true;
-    }
+    void stop() noexcept { cancel_ = true; }
 
     Status GetStatus() {
         auto gs = grasp();
@@ -675,10 +760,14 @@ class Aviator::Impl {
         return status;
     }
 
-    std::string GetState() const { std::lock_guard<std::mutex> lock(status_mutex_); return state_; }
-    void setState(const std::string &value) {
+    std::string GetState() const {
         std::lock_guard<std::mutex> lock(status_mutex_);
-        if (state_ != value) aviator::Logger::info("Core executor from={} to={}", state_, value);
+        return state_;
+    }
+    void setState(const std::string& value) {
+        std::lock_guard<std::mutex> lock(status_mutex_);
+        if (state_ != value)
+            aviator::Logger::info("Core executor from={} to={}", state_, value);
         state_ = value;
     }
 
@@ -694,13 +783,14 @@ class Aviator::Impl {
     };
 
     static void validateWheelInput(double angle, double displacement, double v) {
-        require(std::isfinite(angle) && angle >= -0.8726646259971648 && angle <= 0.8726646259971648 &&
-                std::isfinite(displacement) && displacement >= -0.150 && displacement <= 0 &&
-                std::isfinite(v) && v > 0 && v <= 1,
+        require(std::isfinite(angle) && angle >= -0.8726646259971648 &&
+                    angle <= 0.8726646259971648 && std::isfinite(displacement) &&
+                    displacement >= -0.150 && displacement <= 0 && std::isfinite(v) && v > 0 &&
+                    v <= 1,
                 "Wheel target out of range or speed ratio v not in (0, 1]");
     }
 
-    void setMotionError(const std::string &error, FaultCode code = FaultCode::unmapped) {
+    void setMotionError(const std::string& error, FaultCode code = FaultCode::unmapped) {
         std::lock_guard<std::mutex> lock(status_mutex_);
         if (!error.empty() && motion_error_ != error)
             aviator::Logger::error("Core executor state={} motion failed: {}", state_, error);
@@ -708,11 +798,12 @@ class Aviator::Impl {
         motion_error_code_ = error.empty() ? FaultCode::none : code;
     }
 
-    double jointTravelTime(const Joints &from, const Joints &to, double v) const {
+    double jointTravelTime(const Joints& from, const Joints& to, double v) const {
         double duration = 0;
         for (int i = 0; i < 14; ++i) {
-            const double limit = v * std::min(joint_speed_,
-                datalink_->jointVelLimit(static_cast<Side>(i / 7), i % 7));
+            const double limit =
+                v *
+                std::min(joint_speed_, datalink_->jointVelLimit(static_cast<Side>(i / 7), i % 7));
             duration = std::max(duration, std::abs(to[i] - from[i]) / limit);
         }
         return duration;
@@ -721,7 +812,8 @@ class Aviator::Impl {
     bool servoExpired() {
         std::lock_guard<std::mutex> lock(servo_mutex_);
         return std::chrono::duration<double>(std::chrono::steady_clock::now() -
-                                            servo_target_.received).count() > servo_timeout_;
+                                             servo_target_.received)
+                   .count() > servo_timeout_;
     }
 
     void runServo() {
@@ -733,11 +825,15 @@ class Aviator::Impl {
                     break;
                 }
                 ServoTarget command;
-                { std::lock_guard<std::mutex> lock(servo_mutex_); command = servo_target_; }
+                {
+                    std::lock_guard<std::mutex> lock(servo_mutex_);
+                    command = servo_target_;
+                }
                 const auto stamp = std::chrono::duration_cast<std::chrono::microseconds>(
-                    command.received.time_since_epoch()).count();
+                                       command.received.time_since_epoch())
+                                       .count();
                 if (!datalink_->latestServo({command.angle, command.displacement, command.v,
-                        static_cast<uint64_t>(stamp), false})) {
+                                             static_cast<uint64_t>(stamp), false})) {
                     timed_out = true;
                     break;
                 }
@@ -749,19 +845,20 @@ class Aviator::Impl {
             const auto wheel = datalink_->graspState();
             wheel_angle_ = wheel.angle;
             wheel_displacement_ = wheel.displacement;
-            if (timed_out) setMotionError(ServoTimeout().what());
+            if (timed_out)
+                setMotionError(ServoTimeout().what());
             return;
         }
         JointFrame last{last_target_, wheel_angle_, wheel_displacement_};
         double takeover_speed_limit = joint_speed_;
         for (int i = 0; i < 14; ++i)
-            takeover_speed_limit = std::min(takeover_speed_limit,
-                datalink_->jointVelLimit(static_cast<Side>(i / 7), i % 7));
-        ServoPlanner planner(*kinematics_,
-            [this](int side, double a, double d) { return target(side, a, d); },
-            [this](const JointFrame &f) { check(f.q, f.angle, f.displacement); },
-            wheel_origin_, last, servo_period_,
-            {wheel_angular_speed_, wheel_linear_speed_}, wheel_acceleration_, wheel_jerk_, takeover_speed_limit);
+            takeover_speed_limit = std::min(
+                takeover_speed_limit, datalink_->jointVelLimit(static_cast<Side>(i / 7), i % 7));
+        ServoPlanner planner(
+            *kinematics_, [this](int side, double a, double d) { return target(side, a, d); },
+            [this](const JointFrame& f) { check(f.q, f.angle, f.displacement); }, wheel_origin_,
+            last, servo_period_, {wheel_angular_speed_, wheel_linear_speed_}, wheel_acceleration_,
+            wheel_jerk_, takeover_speed_limit);
         // Immutable future samples; the executor advances one shared dual-arm tick.
         // Refill below the configured lead; each append contributes one whole block.
         std::vector<JointFrame> prefill{last};
@@ -776,10 +873,14 @@ class Aviator::Impl {
                 continue;
             }
             ServoTarget command;
-            { std::lock_guard<std::mutex> lock(servo_mutex_); command = servo_target_; }
+            {
+                std::lock_guard<std::mutex> lock(servo_mutex_);
+                command = servo_target_;
+            }
             auto frames = planner.advance(command.angle, command.displacement, command.v, stopping);
             last = frames.back();
-            if (started) datalink_->appendStream(frames);
+            if (started)
+                datalink_->appendStream(frames);
             else {
                 prefill.insert(prefill.end(), frames.begin() + 1, frames.end());
                 if (prefill.size() >= servo_buffer_.effective_prefill_ms + 1) {
@@ -793,7 +894,8 @@ class Aviator::Impl {
                 last_velocity_ = {};
                 wheel_angle_ = last.angle;
                 wheel_displacement_ = last.displacement;
-                if (timed_out) setMotionError(ServoTimeout().what());
+                if (timed_out)
+                    setMotionError(ServoTimeout().what());
                 return;
             }
         }
@@ -804,7 +906,8 @@ class Aviator::Impl {
             {
                 std::unique_lock<std::mutex> mailbox(servo_mutex_);
                 servo_cv_.wait(mailbox, [this] { return shutdown_ || servo_active_; });
-                if (shutdown_) return;
+                if (shutdown_)
+                    return;
             }
             std::unique_lock<std::mutex> control(mutex_);
             std::string next_state = "LOCKED";
@@ -812,11 +915,14 @@ class Aviator::Impl {
                 runServo();
             } catch (const MotionCancelled& error) {
                 setMotionError(error.what(), faultCode(error));
-                if (stopSafely()) setMotionError("");
-                else next_state = "FAULT";
-            } catch (const std::exception &error) {
+                if (stopSafely())
+                    setMotionError("");
+                else
+                    next_state = "FAULT";
+            } catch (const std::exception& error) {
                 setMotionError(error.what(), faultCode(error));
-                // Stop and stale commands hold in the current impedance mode. Other failures latch FAULT.
+                // Stop and stale commands hold in the current impedance mode. Other failures latch
+                // FAULT.
                 next_state = "FAULT";
                 stopSafely();
             }
@@ -824,28 +930,29 @@ class Aviator::Impl {
             std::lock_guard<std::mutex> status(status_mutex_);
             servo_active_ = false;
             if (state_ != next_state)
-                aviator::Logger::info("Core Servo from={} to={} reason={}", state_, next_state, motion_error_);
+                aviator::Logger::info("Core Servo from={} to={} reason={}", state_, next_state,
+                                      motion_error_);
             state_ = next_state;
             control.unlock();
         }
     }
 
     // 配置里的相对路径按 YAML 所在目录解析（与原项目一致）。
-    static std::string resolvePath(const YAML::Node &config, const char *key,
-                                   const std::string &base_dir) {
+    static std::string resolvePath(const YAML::Node& config, const char* key,
+                                   const std::string& base_dir) {
         const std::string value = config[key].as<std::string>();
         if (!value.empty() && value[0] == '/')
             return value;
         return base_dir + "/" + value;
     }
 
-    void checkElbows(const Joints &q) const {
+    void checkElbows(const Joints& q) const {
         for (int side = 0; side < 2; ++side) {
             const double value = q[7 * side + 1];
             if (!(std::isfinite(value) && value >= joint2_min_ && value <= joint2_max_))
-                fail(std::string(side == 0 ? "Left" : "Right") + " joint 2 outside elbow-down range: " +
-                     std::to_string(value * 180 / M_PI) + " deg, expected [" +
-                     std::to_string(joint2_min_ * 180 / M_PI) + ", " +
+                fail(std::string(side == 0 ? "Left" : "Right") +
+                     " joint 2 outside elbow-down range: " + std::to_string(value * 180 / M_PI) +
+                     " deg, expected [" + std::to_string(joint2_min_ * 180 / M_PI) + ", " +
                      std::to_string(joint2_max_ * 180 / M_PI) + "] deg");
         }
     }
@@ -853,17 +960,24 @@ class Aviator::Impl {
     GraspState grasp() {
         require(datalink_ != nullptr, "Call Init first");
         auto state = datalink_->graspState();
-        const bool fresh = std::isfinite(state.heartbeat) && datalink_->time() - state.heartbeat < 0.5;
-        if (!fresh || state.fault) backend_stop_requested_ = true;
+        const bool fresh =
+            std::isfinite(state.heartbeat) && datalink_->time() - state.heartbeat < 0.5;
+        if (!fresh || state.fault)
+            backend_stop_requested_ = true;
         requireBackend(fresh, "Backend feedback timeout (>500 ms)");
         return state;
     }
 
-    void requireBackend(bool ok, const char *message) {
-        if (ok) return;
+    void requireBackend(bool ok, const char* message) {
+        if (ok)
+            return;
         std::string details;
-        try { if (datalink_) details = datalink_->diagnostics(); }
-        catch (const std::exception &e) { details = std::string("Diagnostics unavailable: ") + e.what(); }
+        try {
+            if (datalink_)
+                details = datalink_->diagnostics();
+        } catch (const std::exception& e) {
+            details = std::string("Diagnostics unavailable: ") + e.what();
+        }
         fail(std::string(message) + (details.empty() ? "" : "\n" + details));
     }
 
@@ -876,7 +990,8 @@ class Aviator::Impl {
     }
 
     void checkCancelled() {
-        if (!cancel_) return;
+        if (!cancel_)
+            return;
         checkMotionState(); // A real device fault wins over ordinary cancellation.
         throw MotionCancelled();
     }
@@ -890,7 +1005,8 @@ class Aviator::Impl {
             const auto actual = measured();
             checkElbows(actual);
             for (int i = 0; i < 14; ++i)
-                if (!std::isfinite(actual[i])) fail("Nonfinite joint feedback on axis " + std::to_string(i));
+                if (!std::isfinite(actual[i]))
+                    fail("Nonfinite joint feedback on axis " + std::to_string(i));
         } catch (...) {
             backend_stop_requested_ = true;
             throw;
@@ -905,10 +1021,15 @@ class Aviator::Impl {
     void stopDrives() {
         std::exception_ptr error;
         for (Side side : {Side::Left, Side::Right}) {
-            try { datalink_->disable(side); }
-            catch (...) { if (!error) error = std::current_exception(); }
+            try {
+                datalink_->disable(side);
+            } catch (...) {
+                if (!error)
+                    error = std::current_exception();
+            }
         }
-        if (error) std::rethrow_exception(error);
+        if (error)
+            std::rethrow_exception(error);
     }
 
     // 按共同的速度比例制动双臂，保持最终指令；绝不跳回实测位置。
@@ -921,8 +1042,10 @@ class Aviator::Impl {
     }
 
     bool stopSafely() {
-        try { hold(); return true; }
-        catch (const std::exception &e) {
+        try {
+            hold();
+            return true;
+        } catch (const std::exception& e) {
             std::lock_guard<std::mutex> lock(status_mutex_);
             motion_error_ += std::string("; smooth stop unavailable: ") + e.what();
             return false;
@@ -933,7 +1056,8 @@ class Aviator::Impl {
         uint64_t seq = datalink_->sendGraspCommand(cmd, cancelled);
         double until = datalink_->time() + 2;
         while (datalink_->time() < until) {
-            if (cancelled && *cancelled) throw MotionCancelled();
+            if (cancelled && *cancelled)
+                throw MotionCancelled();
             auto g = grasp();
             if (g.ack == seq) {
                 require(g.result == GraspResult::Ok, "Backend rejected grasp command");
@@ -956,7 +1080,7 @@ class Aviator::Impl {
         return flange;
     }
 
-    Joints solve(const std::array<pinocchio::SE3, 2> &targets, const Joints &seed) {
+    Joints solve(const std::array<pinocchio::SE3, 2>& targets, const Joints& seed) {
         Joints result{};
         for (int side = 0; side < 2; ++side) {
             checkCancelled();
@@ -964,14 +1088,15 @@ class Aviator::Impl {
             for (int axis = 0; axis < 7; ++axis)
                 initial[axis] = seed[side * 7 + axis];
             require(kinematics_->solveIk(static_cast<Side>(side), initial, targets[side], output),
-                    std::string(side == 0 ? "Left" : "Right") + " arm IK failed", FaultCode::inverse_kinematics_failed);
+                    std::string(side == 0 ? "Left" : "Right") + " arm IK failed",
+                    FaultCode::inverse_kinematics_failed);
             for (int axis = 0; axis < 7; ++axis)
                 result[side * 7 + axis] = output[axis];
         }
         return result;
     }
 
-    void check(const Joints &q, double angle, double translation) {
+    void check(const Joints& q, double angle, double translation) {
         checkElbows(q);
         for (int i = 0; i < 14; ++i)
             require(std::isfinite(q[i]) &&
@@ -982,7 +1107,7 @@ class Aviator::Impl {
             collision_checker_->check(q, angle, translation);
     }
 
-    void validate(const Path &path, double duration, double v = 1.0) {
+    void validate(const Path& path, double duration, double v = 1.0) {
         require(path.size() >= 2, "Empty trajectory");
         double dt = duration / (path.size() - 1);
         for (size_t k = 0; k < path.size(); ++k) {
@@ -991,11 +1116,10 @@ class Aviator::Impl {
             if (k == 0)
                 continue;
             for (int axis = 0; axis < 14; ++axis)
-                require(
-                    std::abs(path[k].q[axis] - path[k - 1].q[axis]) / dt <=
-                        v * std::min(joint_speed_,
-                                 datalink_->jointVelLimit(static_cast<Side>(axis / 7), axis % 7)),
-                    "Planned joint speed exceeds limit on axis " + std::to_string(axis));
+                require(std::abs(path[k].q[axis] - path[k - 1].q[axis]) / dt <=
+                            v * std::min(joint_speed_, datalink_->jointVelLimit(
+                                                           static_cast<Side>(axis / 7), axis % 7)),
+                        "Planned joint speed exceeds limit on axis " + std::to_string(axis));
 
             Joints mid{};
             for (int axis = 0; axis < 14; ++axis)
@@ -1006,7 +1130,7 @@ class Aviator::Impl {
     }
 
     // 两臂共用一条 Ruckig 轨迹。先完整规划/检查，运行时只按 1 ms 取样。
-    void moveJoints(const Joints &goal, double speed, bool close_hands = false,
+    void moveJoints(const Joints& goal, double speed, bool close_hands = false,
                     const GraspState* wheel_reference = nullptr) {
         ruckig::Ruckig<14> planner{command_period};
         ruckig::InputParameter<14> input;
@@ -1021,14 +1145,16 @@ class Aviator::Impl {
         input.synchronization = ruckig::Synchronization::Time;
         input.duration_discretization = ruckig::DurationDiscretization::Discrete;
         for (int i = 0; i < 14; ++i)
-            input.max_velocity[i] = std::min({speed, joint_speed_,
-                datalink_->jointVelLimit(static_cast<Side>(i / 7), i % 7)});
+            input.max_velocity[i] = std::min(
+                {speed, joint_speed_, datalink_->jointVelLimit(static_cast<Side>(i / 7), i % 7)});
 
         ruckig::Trajectory<14> trajectory;
         const auto result = planner.calculate(input, trajectory);
-        require(result >= 0, "Ruckig joint planning failed: " + std::to_string(int(result)), FaultCode::trajectory_planning_failed);
+        require(result >= 0, "Ruckig joint planning failed: " + std::to_string(int(result)),
+                FaultCode::trajectory_planning_failed);
         const double duration = trajectory.get_duration();
-        require(std::isfinite(duration) && duration >= 0, "Invalid Ruckig duration", FaultCode::trajectory_planning_failed);
+        require(std::isfinite(duration) && duration >= 0, "Invalid Ruckig duration",
+                FaultCode::trajectory_planning_failed);
         const auto w = wheel_reference ? *wheel_reference : grasp();
         // 沿实际曲线检查，包括原规划间隔的中点，不能用端点间直线替代。
         const size_t checks = std::max<size_t>(1, std::ceil(duration / (planning_period_ * 0.5)));
@@ -1055,7 +1181,8 @@ class Aviator::Impl {
                 pinocchio::SE3 flange;
                 require(kinematics_->solveFk(static_cast<Side>(side), joints, flange), "FK failed");
                 return ((flange * tools_[side]).translation() -
-                        (wheel_pose * handles_[side]).translation()).norm();
+                        (wheel_pose * handles_[side]).translation())
+                    .norm();
             });
         }
         datalink_->runTrajectory(frames, cancel_);
@@ -1063,7 +1190,7 @@ class Aviator::Impl {
         last_velocity_ = {};
     }
 
-    void execute(const Path &path, double duration, bool) {
+    void execute(const Path& path, double duration, bool) {
         for (int i = 0; i < 14; ++i)
             require(std::abs(path.front().q[i] - last_target_[i]) < 1e-10,
                     "Trajectory start differs from last command");
@@ -1077,9 +1204,11 @@ class Aviator::Impl {
             const size_t k = std::min(size_t(coordinate), path.size() - 2);
             const double f = coordinate - k;
             JointFrame frame;
-            for (int i = 0; i < 14; ++i) frame.q[i] = path[k].q[i] + f * (path[k + 1].q[i] - path[k].q[i]);
+            for (int i = 0; i < 14; ++i)
+                frame.q[i] = path[k].q[i] + f * (path[k + 1].q[i] - path[k].q[i]);
             frame.angle = path[k].angle + f * (path[k + 1].angle - path[k].angle);
-            frame.displacement = path[k].translation + f * (path[k + 1].translation - path[k].translation);
+            frame.displacement =
+                path[k].translation + f * (path[k + 1].translation - path[k].translation);
             frames.push_back(frame);
         }
         datalink_->runTrajectory(frames, cancel_);
@@ -1156,18 +1285,22 @@ class Aviator::Impl {
 namespace {
 uint64_t managedNow() {
     return std::chrono::duration_cast<std::chrono::microseconds>(
-        std::chrono::steady_clock::now().time_since_epoch()).count();
+               std::chrono::steady_clock::now().time_since_epoch())
+        .count();
 }
-}
+} // namespace
 
 // The FSM is owned by Aviator, not by the console or a worker thread.
 class Aviator::Managed {
-public:
+  public:
     Managed(Impl& executor, ManagedOptions options)
         : executor_(executor), options_(std::move(options)), owner_(std::this_thread::get_id()) {
-        require(options_.snapshot && options_.allow_motion && options_.heartbeat && options_.request_brake,
-                "Managed Aviator requires live evidence, motion gate, heartbeat and brake adapters");
-        require(!options_.auto_home || (options_.confirm_startup_hands && options_.check_startup_hands),
+        require(
+            options_.snapshot && options_.allow_motion && options_.heartbeat &&
+                options_.request_brake,
+            "Managed Aviator requires live evidence, motion gate, heartbeat and brake adapters");
+        require(!options_.auto_home ||
+                    (options_.confirm_startup_hands && options_.check_startup_hands),
                 "Automatic Home requires confirmed hand opening adapters");
         startup_home_pending_ = options_.auto_home;
         options_.allow_motion(false);
@@ -1175,14 +1308,27 @@ public:
     ~Managed() {
         cancelled_ = true;
         executor_.stop();
-        try { options_.allow_motion(false); } catch (...) {}
-        while (worker_.valid() && worker_.wait_for(std::chrono::milliseconds(5)) != std::future_status::ready) {
-            try { options_.heartbeat(); } catch (...) {}
+        try {
+            options_.allow_motion(false);
+        } catch (...) {
         }
-        if (worker_.valid()) { try { worker_.get(); } catch (...) {} }
+        while (worker_.valid() &&
+               worker_.wait_for(std::chrono::milliseconds(5)) != std::future_status::ready) {
+            try {
+                options_.heartbeat();
+            } catch (...) {
+            }
+        }
+        if (worker_.valid()) {
+            try {
+                worker_.get();
+            } catch (...) {
+            }
+        }
     }
     void owner() const {
-        require(owner_ == std::this_thread::get_id(), "Managed Aviator API must run on its owner thread");
+        require(owner_ == std::this_thread::get_id(),
+                "Managed Aviator API must run on its owner thread");
     }
     fsm::Snapshot snapshot() const {
         auto s = options_.snapshot();
@@ -1201,14 +1347,17 @@ public:
                     s.fault = diagnostic.motion_error;
                     s.fault_code = diagnostic.motion_error_code;
                     if (s.fault_code == FaultCode::none || s.fault_code == FaultCode::unmapped)
-                        s.fault_code = restoring_default_ ? FaultCode::start_control_failed : machine_.taskFaultCode();
+                        s.fault_code = restoring_default_ ? FaultCode::start_control_failed
+                                                          : machine_.taskFaultCode();
                 }
-                if (s.fault.empty()) s.fault = "Executor entered FAULT without a diagnostic";
+                if (s.fault.empty())
+                    s.fault = "Executor entered FAULT without a diagnostic";
             }
         }
         if (machine_.acceptsControl() && !restoring_default_) {
             const auto now = managedNow();
-            const auto last = input_at_ ? input_at_ : std::max(machine_.controlSince(), control_ready_at_);
+            const auto last =
+                input_at_ ? input_at_ : std::max(machine_.controlSince(), control_ready_at_);
             s.input_timed_out = now < last || now - last >= 100000;
             s.input_ready = s.input_ready && !s.input_timed_out;
         }
@@ -1221,11 +1370,20 @@ public:
         // never briefly advertise a settled FOLLOWING state to service clients.
         conditions.executor_idle = conditions.executor_idle && machine_.job() == fsm::Job::none;
         conditions.settled = conditions.settled && conditions.executor_idle;
-        return {machine_.state(), machine_.currentError(), machine_.lastError(), machine_.stateCode(),
-                machine_.generation(), machine_.acceptsControl() && !restoring_default_ && conditions.ready &&
-                conditions.following_authorized && conditions.source_authorized && conditions.input_ready,
-                brake_requested_, conditions, machine_.returningOnFault(), machine_.returningAfterGraspRejection(),
-                machine_.currentErrorCode(), machine_.lastErrorCode()};
+        return {machine_.state(),
+                machine_.currentError(),
+                machine_.lastError(),
+                machine_.stateCode(),
+                machine_.generation(),
+                machine_.acceptsControl() && !restoring_default_ && conditions.ready &&
+                    conditions.following_authorized && conditions.source_authorized &&
+                    conditions.input_ready,
+                brake_requested_,
+                conditions,
+                machine_.returningOnFault(),
+                machine_.returningAfterGraspRejection(),
+                machine_.currentErrorCode(),
+                machine_.lastErrorCode()};
     }
     void init() {
         owner();
@@ -1234,7 +1392,8 @@ public:
         options_.heartbeat();
         machine_.boot(snapshot(), managedNow());
         if (options_.auto_home) {
-            Logger::info("Startup automatic Home requested; both hands must be confirmed open first");
+            Logger::info(
+                "Startup automatic Home requested; both hands must be confirmed open first");
             machine_.request(fsm::Operation::enter_standby, snapshot(), managedNow());
         }
         effects();
@@ -1244,7 +1403,8 @@ public:
         require(booted_, "Call managed Init first");
         options_.heartbeat();
         machine_.supervise(snapshot(), managedNow()); // Fault/emergency precedes completion.
-        if (worker_.valid() && worker_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        if (worker_.valid() &&
+            worker_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             if (restoring_default_) {
                 try {
                     worker_.get();
@@ -1253,40 +1413,49 @@ public:
                         input_at_ = 0;
                     }
                 } catch (const MotionCancelled& e) {
-                    if (restore_generation_ == machine_.generation()) machine_.fault(e.what(), faultCode(e, FaultCode::start_control_failed));
+                    if (restore_generation_ == machine_.generation())
+                        machine_.fault(e.what(), faultCode(e, FaultCode::start_control_failed));
                 } catch (const std::exception& e) {
-                    if (restore_generation_ == machine_.generation() || machine_.job() == fsm::Job::release)
+                    if (restore_generation_ == machine_.generation() ||
+                        machine_.job() == fsm::Job::release)
                         machine_.fault(e.what(), faultCode(e, FaultCode::start_control_failed));
                 } catch (...) {
-                    if (restore_generation_ == machine_.generation() || machine_.job() == fsm::Job::release)
-                        machine_.fault("Default impedance restoration failed", FaultCode::start_control_failed);
+                    if (restore_generation_ == machine_.generation() ||
+                        machine_.job() == fsm::Job::release)
+                        machine_.fault("Default impedance restoration failed",
+                                       FaultCode::start_control_failed);
                 }
                 restoring_default_ = false;
             } else {
-                try { worker_.get(); completion_ = active_; }
-                catch (const MotionCancelled& e) { machine_.failed(active_->generation, e.what()); }
-                catch (const GraspNotConfirmed& e) {
+                try {
+                    worker_.get();
+                    completion_ = active_;
+                } catch (const MotionCancelled& e) {
+                    machine_.failed(active_->generation, e.what());
+                } catch (const GraspNotConfirmed& e) {
                     machine_.graspRejected(active_->generation, snapshot(), managedNow(), e.what());
-                }
-                catch (const std::exception& e) {
+                } catch (const std::exception& e) {
                     // An old task may be superseded by a standby request, but a
                     // genuine failure while it drains must still stop the return.
-                    if (active_->generation == machine_.generation() || machine_.job() == fsm::Job::release)
+                    if (active_->generation == machine_.generation() ||
+                        machine_.job() == fsm::Job::release)
                         machine_.fault(e.what(), faultCode(e, machine_.taskFaultCode()));
-                }
-                catch (...) {
-                    if (active_->generation == machine_.generation() || machine_.job() == fsm::Job::release)
+                } catch (...) {
+                    if (active_->generation == machine_.generation() ||
+                        machine_.job() == fsm::Job::release)
                         machine_.fault("Unknown executor failure", machine_.taskFaultCode());
                 }
                 active_.reset();
             }
         }
         if (completion_) {
-            if (completion_->generation != machine_.generation()) completion_.reset();
+            if (completion_->generation != machine_.generation())
+                completion_.reset();
             else {
                 auto s = snapshot();
                 if (s.settled || completion_->job == fsm::Job::grasp) {
-                    if (machine_.done(completion_->generation, s, managedNow())) completion_.reset();
+                    if (machine_.done(completion_->generation, s, managedNow()))
+                        completion_.reset();
                 }
             }
         }
@@ -1306,9 +1475,8 @@ public:
             restore_generation_ = machine_.generation();
             cancelled_ = false;
             try {
-                worker_ = std::async(std::launch::async, [this] {
-                    executor_.setImpedanceProfile(false, cancelled_);
-                });
+                worker_ = std::async(std::launch::async,
+                                     [this] { executor_.setImpedanceProfile(false, cancelled_); });
             } catch (const std::exception& e) {
                 restoring_default_ = false;
                 machine_.fault(e.what(), faultCode(e, FaultCode::start_control_failed));
@@ -1317,8 +1485,9 @@ public:
         effects();
         if ((reply == fsm::Reply::accepted ||
              (reply == fsm::Reply::completed && (operation == fsm::Operation::reset_error ||
-                                               operation == fsm::Operation::start_control))) &&
-            std::string(machine_.state()) == "ERROR") return fsm::Reply::capability_unavailable;
+                                                 operation == fsm::Operation::start_control))) &&
+            std::string(machine_.state()) == "ERROR")
+            return fsm::Reply::capability_unavailable;
         return reply;
     }
     bool servo(double angle, double displacement, double speed, uint64_t sample) {
@@ -1326,42 +1495,58 @@ public:
         const auto now = managedNow();
         const auto conditions = snapshot();
         if (!machine_.acceptsControl() || restoring_default_ || !conditions.ready ||
-            !conditions.following_authorized || !conditions.source_authorized || !conditions.input_ready ||
+            !conditions.following_authorized || !conditions.source_authorized ||
+            !conditions.input_ready ||
             sample < std::max(machine_.controlSince(), control_ready_at_) || sample > now ||
-            now - sample >= 100000 || (input_at_ && sample <= input_at_)) return false;
+            now - sample >= 100000 || (input_at_ && sample <= input_at_))
+            return false;
         try {
             executor_.servoWheel(angle, displacement, speed);
             input_at_ = sample; // Never refresh the lease with a replayed old target.
             ++timing_inputs_;
-            if (!timing_input_at_) timing_input_at_ = now;
+            if (!timing_input_at_)
+                timing_input_at_ = now;
             if (now - timing_input_at_ >= 1000000) {
                 const auto actual = executor_.GetStatus();
                 Logger::info("Control timing input_hz={:.1f} input_age_ms={:.2f} "
-                    "requested_angle_rad={:.5f} reference_angle_rad={:.5f} "
-                    "requested_displacement_m={:.5f} reference_displacement_m={:.5f} speed_ratio={:.3f}",
-                    timing_inputs_ * 1e6 / (now - timing_input_at_), (now - sample) / 1000.0,
-                    angle, actual.angle, displacement, actual.displacement, speed);
+                             "requested_angle_rad={:.5f} reference_angle_rad={:.5f} "
+                             "requested_displacement_m={:.5f} reference_displacement_m={:.5f} "
+                             "speed_ratio={:.3f}",
+                             timing_inputs_ * 1e6 / (now - timing_input_at_),
+                             (now - sample) / 1000.0, angle, actual.angle, displacement,
+                             actual.displacement, speed);
                 timing_inputs_ = 0;
                 timing_input_at_ = now;
             }
             return true;
         } catch (const std::exception& e) {
-            machine_.fault(e.what(), faultCode(e, machine_.taskFaultCode())); effects(); return false;
+            machine_.fault(e.what(), faultCode(e, machine_.taskFaultCode()));
+            effects();
+            return false;
         }
     }
     void emergency(const std::string& reason, FaultCode code) {
-        owner(); machine_.emergency(reason, code); effects();
+        owner();
+        machine_.emergency(reason, code);
+        effects();
     }
-private:
-    void report() { if (options_.report) options_.report(status()); }
+
+  private:
+    void report() {
+        if (options_.report)
+            options_.report(status());
+    }
     void protection() {
         // Submit emergency power-off before allow_motion(false) can queue an ordinary stop.
         if (machine_.takeBrake()) {
             cancelled_ = true;
             executor_.stop();
             brake_requested_ = true;
-            try { options_.request_brake(); }
-            catch (const std::exception& e) { machine_.fault(e.what(), faultCode(e, machine_.taskFaultCode())); }
+            try {
+                options_.request_brake();
+            } catch (const std::exception& e) {
+                machine_.fault(e.what(), faultCode(e, machine_.taskFaultCode()));
+            }
         }
         if (machine_.takeStop()) {
             cancelled_ = true;
@@ -1369,45 +1554,69 @@ private:
             input_at_ = 0;
             if (machine_.job() != fsm::Job::following_impedance &&
                 std::string(machine_.state()) != "FOLLOWING" &&
-                std::string(machine_.state()) != "RELEASING") options_.allow_motion(false);
+                std::string(machine_.state()) != "RELEASING")
+                options_.allow_motion(false);
         }
     }
     void effects() {
         protection();
         report(); // Publish the transition before submitting a blocking executor task.
         // EXIT_CONTROL can cancel restoration and queue Following while it drains.
-        if (worker_.valid() || !snapshot().ready) return;
+        if (worker_.valid() || !snapshot().ready)
+            return;
         if (auto task = machine_.takeTask()) {
             machine_.supervise(snapshot(), managedNow());
-            if (task->generation != machine_.generation()) { protection(); report(); return; }
-            if (worker_.valid()) { machine_.failed(task->generation, "Executor slot occupied"); protection(); report(); return; }
+            if (task->generation != machine_.generation()) {
+                protection();
+                report();
+                return;
+            }
+            if (worker_.valid()) {
+                machine_.failed(task->generation, "Executor slot occupied");
+                protection();
+                report();
+                return;
+            }
             active_ = task;
             cancelled_ = false;
             const bool startup_home = task->job == fsm::Job::home && startup_home_pending_;
-            if (startup_home) startup_home_pending_ = false;
+            if (startup_home)
+                startup_home_pending_ = false;
             try {
                 options_.allow_motion(true);
                 worker_ = std::async(std::launch::async, [this, job = task->job, startup_home] {
-                    const auto check = [&] { if (cancelled_) throw MotionCancelled(); };
+                    const auto check = [&] {
+                        if (cancelled_)
+                            throw MotionCancelled();
+                    };
                     check();
                     if (job == fsm::Job::initialize) {
-                        if (executor_.GetState() == "UNINITIALIZED") executor_.init();
+                        if (executor_.GetState() == "UNINITIALIZED")
+                            executor_.init();
                         check();
-                        executor_.enable(); // Rokae prepare/start configures joint impedance and holds current pose.
+                        executor_.enable(); // Rokae prepare/start configures joint impedance and
+                                            // holds current pose.
                         check();
-                        if (options_.auto_home) options_.confirm_startup_hands(cancelled_);
+                        if (options_.auto_home)
+                            options_.confirm_startup_hands(cancelled_);
                         check();
                     } else if (job == fsm::Job::home) {
-                        if (executor_.GetState() == "INITIALIZED" || executor_.GetState() == "DISABLED") {
-                            executor_.enable(); check();
+                        if (executor_.GetState() == "INITIALIZED" ||
+                            executor_.GetState() == "DISABLED") {
+                            executor_.enable();
+                            check();
                         }
-                        executor_.setImpedanceProfile(false, cancelled_); check();
-                        if (startup_home) options_.check_startup_hands();
+                        executor_.setImpedanceProfile(false, cancelled_);
+                        check();
+                        if (startup_home)
+                            options_.check_startup_hands();
                         check();
                         executor_.moveHome();
                     } else if (job == fsm::Job::grasp) {
-                        executor_.prepareGrasp(); check();
-                        executor_.approachHandles(true, &cancelled_); check();
+                        executor_.prepareGrasp();
+                        check();
+                        executor_.approachHandles(true, &cancelled_);
+                        check();
                         executor_.lockHandles(&cancelled_);
                     } else if (job == fsm::Job::following_impedance) {
                         executor_.setImpedanceProfile(true, cancelled_);
@@ -1418,7 +1627,10 @@ private:
                     }
                 });
             } catch (const std::exception& e) {
-                active_.reset(); machine_.failed(task->generation, e.what(), faultCode(e)); protection(); report();
+                active_.reset();
+                machine_.failed(task->generation, e.what(), faultCode(e));
+                protection();
+                report();
             }
         }
     }
@@ -1438,14 +1650,17 @@ private:
 };
 
 Aviator::Aviator(std::unique_ptr<DataLink> datalink, std::unique_ptr<Kinematics> kinematics,
-                 std::unique_ptr<CollisionChecker> collision_checker, const std::string& config_file,
-                 std::optional<ManagedOptions> options)
+                 std::unique_ptr<CollisionChecker> collision_checker,
+                 const std::string& config_file, std::optional<ManagedOptions> options)
     : impl_(std::make_unique<Impl>(std::move(datalink), std::move(kinematics),
                                    std::move(collision_checker), config_file)) {
-    if (options) managed_ = std::make_unique<Managed>(*impl_, std::move(*options));
+    if (options)
+        managed_ = std::make_unique<Managed>(*impl_, std::move(*options));
 }
 Aviator::~Aviator() = default;
-void Aviator::requireDirect() const { require(!managed_, "Direct action is disabled on a managed Aviator"); }
+void Aviator::requireDirect() const {
+    require(!managed_, "Direct action is disabled on a managed Aviator");
+}
 Aviator::Managed& Aviator::managed() const {
     require(bool(managed_), "State-machine operation requires ManagedOptions");
     managed_->owner();
@@ -1462,21 +1677,59 @@ fsm::Reply Aviator::ResetError() { return managed().request(fsm::Operation::rese
 bool Aviator::ServoWheel(double angle, double displacement, double speed, uint64_t sample) {
     return managed().servo(angle, displacement, speed, sample);
 }
-void Aviator::EmergencyStop(const std::string& reason, FaultCode code) { managed().emergency(reason, code); }
+void Aviator::EmergencyStop(const std::string& reason, FaultCode code) {
+    managed().emergency(reason, code);
+}
 SystemStatus Aviator::GetSystemStatus() const { return managed().status(); }
 std::string Aviator::GetSystemState() const { return GetSystemStatus().state; }
-void Aviator::init() { requireDirect(); impl_->init(); }
-void Aviator::enable() { requireDirect(); impl_->enable(); }
-void Aviator::disable() { requireDirect(); impl_->disable(); }
-void Aviator::approachHandles() { requireDirect(); impl_->approachHandles(); }
-void Aviator::lockHandles() { requireDirect(); impl_->lockHandles(); }
-void Aviator::moveWheel(double a, double d, double v) { requireDirect(); impl_->moveWheel(a, d, v); }
-void Aviator::servoWheel(double a, double d, double v) { requireDirect(); impl_->servoWheel(a, d, v); }
-void Aviator::unlockHandles() { requireDirect(); impl_->unlockHandles(); }
-void Aviator::releaseHandles() { requireDirect(); impl_->releaseHandles(); }
-void Aviator::resetFault() { requireDirect(); impl_->resetFault(); }
-void Aviator::acknowledgeFault() { requireDirect(); impl_->acknowledgeFault(); }
-void Aviator::stop() { requireDirect(); impl_->stop(); }
+void Aviator::init() {
+    requireDirect();
+    impl_->init();
+}
+void Aviator::enable() {
+    requireDirect();
+    impl_->enable();
+}
+void Aviator::disable() {
+    requireDirect();
+    impl_->disable();
+}
+void Aviator::approachHandles() {
+    requireDirect();
+    impl_->approachHandles();
+}
+void Aviator::lockHandles() {
+    requireDirect();
+    impl_->lockHandles();
+}
+void Aviator::moveWheel(double a, double d, double v) {
+    requireDirect();
+    impl_->moveWheel(a, d, v);
+}
+void Aviator::servoWheel(double a, double d, double v) {
+    requireDirect();
+    impl_->servoWheel(a, d, v);
+}
+void Aviator::unlockHandles() {
+    requireDirect();
+    impl_->unlockHandles();
+}
+void Aviator::releaseHandles() {
+    requireDirect();
+    impl_->releaseHandles();
+}
+void Aviator::resetFault() {
+    requireDirect();
+    impl_->resetFault();
+}
+void Aviator::acknowledgeFault() {
+    requireDirect();
+    impl_->acknowledgeFault();
+}
+void Aviator::stop() {
+    requireDirect();
+    impl_->stop();
+}
 Status Aviator::GetStatus() { return impl_->GetStatus(); }
 std::string Aviator::GetState() const { return impl_->GetState(); }
 } // namespace aviator

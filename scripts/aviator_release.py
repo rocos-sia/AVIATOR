@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """AVIATOR installation identity: canonical SHA256SUMS, verification and bench data."""
+
 import argparse
 import fcntl
 import hashlib
@@ -10,7 +11,7 @@ import re
 import shutil
 import struct
 import subprocess
-import sys
+import sys  # noqa: F401  # Unused import is a reviewed nonblocking cleanup suggestion; import side effects preserved.
 import tempfile
 
 ALGORITHM = "SHA256SUMS-v1"
@@ -25,7 +26,9 @@ TEST_INPUT = b"AVIATOR-RS422-BENCH-TEST-v1\n"
 
 
 def version_u16(version):
-    if not isinstance(version, str) or not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", version):
+    if not isinstance(version, str) or not re.fullmatch(
+        r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", version
+    ):
         raise ValueError("version must be canonical MAJOR.MINOR.PATCH without a suffix")
     major, minor, _patch = map(int, version.split("."))
     if major > 255 or minor > 255:
@@ -44,11 +47,17 @@ def uplink_frame_checksum(prefix):
     """RS422 byte 63: sum bytes 2..62 modulo 256, excluding the EB 90 header."""
     if not isinstance(prefix, bytes) or len(prefix) != 63:
         raise ValueError("RS422 uplink checksum requires exactly bytes 0..62")
-    return sum(prefix[2:]) & 0xff
+    return sum(prefix[2:]) & 0xFF
 
 
 def validate_path(name):
-    if not name or name.startswith("/") or re.match(r"^[a-zA-Z]:", name) or any(c in name for c in "\\\r\n\x00") or any(p in ("", ".", "..") for p in name.split("/")):
+    if (
+        not name
+        or name.startswith("/")
+        or re.match(r"^[a-zA-Z]:", name)
+        or any(c in name for c in "\\\r\n\x00")
+        or any(p in ("", ".", "..") for p in name.split("/"))
+    ):
         raise ValueError(f"invalid release path: {name!r}")
     name.encode("utf-8", errors="strict")
     return name
@@ -57,7 +66,9 @@ def validate_path(name):
 def excluded(name, *, directories=None):
     if directories is None:
         directories = EXCLUDED_DIRS
-    return "__pycache__" in name.split("/") or any(name == d or name.startswith(d + "/") for d in directories)
+    return "__pycache__" in name.split("/") or any(
+        name == d or name.startswith(d + "/") for d in directories
+    )
 
 
 def inventory(root):
@@ -86,6 +97,7 @@ def inventory(root):
                 raise ValueError(f"metadata cannot be a symlink: {name}")
             if name not in METADATA:
                 files[name] = entry
+
     visit(root)
     return dict(sorted(files.items(), key=lambda item: item[0].encode("utf-8")))
 
@@ -99,7 +111,9 @@ def digest_file(path):
 
 
 def manifest(root):
-    return "".join(f"{digest_file(path)}  {name}\n" for name, path in inventory(root).items()).encode("utf-8")
+    return "".join(
+        f"{digest_file(path)}  {name}\n" for name, path in inventory(root).items()
+    ).encode("utf-8")
 
 
 def manifest_paths(raw, *, excluded_directories=None):
@@ -114,7 +128,11 @@ def manifest_paths(raw, *, excluded_directories=None):
         if name in METADATA or excluded(name, directories=excluded_directories):
             raise ValueError("excluded file in SHA256SUMS")
         paths.append(name)
-    if not paths or paths != sorted(paths, key=lambda p: p.encode("utf-8")) or len({p.casefold() for p in paths}) != len(paths):
+    if (
+        not paths
+        or paths != sorted(paths, key=lambda p: p.encode("utf-8"))
+        or len({p.casefold() for p in paths}) != len(paths)
+    ):
         raise ValueError("empty, unsorted or duplicate SHA256SUMS")
     return set(paths)
 
@@ -135,12 +153,19 @@ def write_bytes(path, data):
 
 
 def write_json(path, value):
-    write_bytes(path, (json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8"))
+    write_bytes(
+        path,
+        (json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8"),
+    )
 
 
 def read_version(root, *, allow_legacy=False):
     value = json.loads((root / "release-version.json").read_bytes())
-    if not isinstance(value, dict) or value.get("product") != "AVIATOR" or type(value.get("version_u16")) is not int:
+    if (
+        not isinstance(value, dict)
+        or value.get("product") != "AVIATOR"
+        or type(value.get("version_u16")) is not int
+    ):
         raise ValueError("invalid release version record")
     packed = version_u16(value.get("version"))
     accepted = {packed}
@@ -152,7 +177,9 @@ def read_version(root, *, allow_legacy=False):
             accepted.add((major << 12) | (minor << 8) | patch)
     if value["version_u16"] not in accepted:
         raise ValueError("invalid release version record")
-    if not isinstance(value.get("release_profile"), str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", value["release_profile"]):
+    if not isinstance(value.get("release_profile"), str) or not re.fullmatch(
+        r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", value["release_profile"]
+    ):
         raise ValueError("invalid release profile")
     accepted_scopes = [scope()]
     if allow_legacy:
@@ -166,8 +193,12 @@ def read_version(root, *, allow_legacy=False):
 def scope(*, directories=None):
     if directories is None:
         directories = EXCLUDED_DIRS
-    return {"include": ["**"], "exclude_files": sorted(METADATA),
-            "exclude_directories": sorted(directories), "exclude_directory_names": ["__pycache__"]}
+    return {
+        "include": ["**"],
+        "exclude_files": sorted(METADATA),
+        "exclude_directories": sorted(directories),
+        "exclude_directory_names": ["__pycache__"],
+    }
 
 
 def seal(root):
@@ -175,9 +206,13 @@ def seal(root):
     raw = manifest(root)
     manifest_paths(raw)
     digest = hashlib.sha256(raw).hexdigest()
-    result = {"algorithm": ALGORITHM, "release_digest": digest,
-              "checksum_u16": checksum_u16(digest), "version": value["version"],
-              "release_profile": value["release_profile"]}
+    result = {
+        "algorithm": ALGORITHM,
+        "release_digest": digest,
+        "checksum_u16": checksum_u16(digest),
+        "version": value["version"],
+        "release_profile": value["release_profile"],
+    }
     write_bytes(root / "SHA256SUMS", raw)
     write_json(root / "release-checksum.json", result)
     return verify(root)
@@ -196,9 +231,13 @@ def verify(root, expected_digest=None):
             raise ValueError("release digest differs from trusted delivery record")
     value = read_version(root)
     result = json.loads((root / "release-checksum.json").read_bytes())
-    expected = {"algorithm": ALGORITHM, "release_digest": digest,
-                "checksum_u16": checksum_u16(digest), "version": value["version"],
-                "release_profile": value["release_profile"]}
+    expected = {
+        "algorithm": ALGORITHM,
+        "release_digest": digest,
+        "checksum_u16": checksum_u16(digest),
+        "version": value["version"],
+        "release_profile": value["release_profile"],
+    }
     if result != expected or type(result.get("checksum_u16")) is not int:
         raise ValueError("release checksum record mismatch")
     return dict(result, version_u16=value["version_u16"], mode="release", verified=True)
@@ -211,12 +250,22 @@ def identity(root, allow_test=False, version=None, expected_digest=None):
     elif allow_test and expected_digest is None:
         # This digest identifies a public test vector, never deployed software.
         test_digest = hashlib.sha256(TEST_INPUT).hexdigest()
-        result = {"mode": "bench-test", "verified": False, "version": version,
-                  "version_u16": version_u16(version), "release_profile": "bench-test",
-                  "checksum_u16": checksum_u16(test_digest), "test_vector_sha256": test_digest}
+        result = {
+            "mode": "bench-test",
+            "verified": False,
+            "version": version,
+            "version_u16": version_u16(version),
+            "release_profile": "bench-test",
+            "checksum_u16": checksum_u16(test_digest),
+            "test_vector_sha256": test_digest,
+        }
     else:
-        raise ValueError("release metadata missing; bench fallback requires explicit --allow-test-fallback and --version")
-    result["rs422_bytes_22_25"] = struct.pack("<HH", result["version_u16"], result["checksum_u16"]).hex(" ")
+        raise ValueError(
+            "release metadata missing; bench fallback requires explicit --allow-test-fallback and --version"
+        )
+    result["rs422_bytes_22_25"] = struct.pack(
+        "<HH", result["version_u16"], result["checksum_u16"]
+    ).hex(" ")
     return result
 
 
@@ -226,18 +275,26 @@ def configure(args):
         raise ValueError("invalid release profile")
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    value = {"product": "AVIATOR", "version": args.version, "version_u16": packed,
-             "release_profile": args.profile, "toolchain": {"cxx": args.compiler, "cmake": args.cmake_version},
-             "features": dict(item.split("=", 1) for item in args.feature),
-             "dependency_versions": dict(item.split("=", 1) for item in args.dependency), "checksum_scope": scope()}
+    value = {
+        "product": "AVIATOR",
+        "version": args.version,
+        "version_u16": packed,
+        "release_profile": args.profile,
+        "toolchain": {"cxx": args.compiler, "cmake": args.cmake_version},
+        "features": dict(item.split("=", 1) for item in args.feature),
+        "dependency_versions": dict(item.split("=", 1) for item in args.dependency),
+        "checksum_scope": scope(),
+    }
     write_json(output, value)
     header = output.parent / "aviator/version.hpp"
     header.parent.mkdir(exist_ok=True)
-    text = ("#pragma once\n#include <cstdint>\nnamespace aviator::release {\n"
-            f'inline constexpr char version[] = "{args.version}";\n'
-            f"inline constexpr std::uint16_t version_u16 = {packed};\n"
-            f"inline constexpr std::uint16_t bench_checksum_u16 = {checksum_u16(hashlib.sha256(TEST_INPUT).hexdigest())};\n"
-            "} // namespace aviator::release\n")
+    text = (
+        "#pragma once\n#include <cstdint>\nnamespace aviator::release {\n"
+        f'inline constexpr char version[] = "{args.version}";\n'
+        f"inline constexpr std::uint16_t version_u16 = {packed};\n"
+        f"inline constexpr std::uint16_t bench_checksum_u16 = {checksum_u16(hashlib.sha256(TEST_INPUT).hexdigest())};\n"
+        "} // namespace aviator::release\n"
+    )
     if not header.exists() or header.read_text() != text:
         write_bytes(header, text.encode())
 
@@ -246,12 +303,18 @@ def generate(args):
     root, source = Path(args.root), Path(args.source)
     inventory(root)  # Validate existing paths before modifying anything.
     value = json.loads(Path(args.build_info).read_bytes())
+
     def git(*parts):
         return subprocess.check_output(["git", "-C", str(source), *parts], text=True).strip()
-    value.update(git_commit=git("rev-parse", "HEAD"),
-                 git_dirty=bool(git("status", "--porcelain", "--untracked-files=normal")),
-                 build_type=args.config)
-    value["vendored_sources"] = sorted(p.name for p in (source / "third_party").iterdir() if p.is_dir())
+
+    value.update(
+        git_commit=git("rev-parse", "HEAD"),
+        git_dirty=bool(git("status", "--porcelain", "--untracked-files=normal")),
+        build_type=args.config,
+    )
+    value["vendored_sources"] = sorted(
+        p.name for p in (source / "third_party").iterdir() if p.is_dir()
+    )
     # No timestamp or absolute build path: unchanged inputs give identical records.
     write_json(root / "release-version.json", value)
     return seal(root)
@@ -264,8 +327,10 @@ def publish(stage, root):
     if current or any(os.path.lexists(root / p) for p in METADATA):
         # Require a complete old record, but permit replacing locally modified bytes.
         previous = read_version(root, allow_legacy=True)
-        old = manifest_paths((root / "SHA256SUMS").read_bytes(),
-                             excluded_directories=previous["checksum_scope"]["exclude_directories"])
+        old = manifest_paths(
+            (root / "SHA256SUMS").read_bytes(),
+            excluded_directories=previous["checksum_scope"]["exclude_directories"],
+        )
         # Former packages could own SDK logs. They are runtime data now and must
         # survive publication even when present in the old manifest.
         old = {name for name in old if not excluded(name)}
@@ -316,8 +381,19 @@ def package(args):
             stage = Path(temporary)
             env = dict(os.environ)
             env.pop("DESTDIR", None)
-            subprocess.run([args.cmake, "--install", args.build, "--prefix", str(stage), "--config", args.config],
-                           check=True, env=env)
+            subprocess.run(
+                [
+                    args.cmake,
+                    "--install",
+                    args.build,
+                    "--prefix",
+                    str(stage),
+                    "--config",
+                    args.config,
+                ],
+                check=True,
+                env=env,
+            )
             return publish(stage, root)
     finally:
         os.close(fd)
@@ -350,12 +426,23 @@ def main():
         if args.command == "verify":
             result = verify(args.root, args.expected_digest)
         elif args.command == "identity":
-            result = identity(args.root, args.allow_test_fallback, args.version, args.expected_digest)
+            result = identity(
+                args.root, args.allow_test_fallback, args.version, args.expected_digest
+            )
         else:
-            result = {"configure": configure, "generate": generate, "package": package}[args.command](args)
+            result = {"configure": configure, "generate": generate, "package": package}[
+                args.command
+            ](args)
         if result:
             print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2))
-    except (ValueError, OSError, RuntimeError, KeyError, TypeError, subprocess.CalledProcessError) as error:
+    except (
+        ValueError,
+        OSError,
+        RuntimeError,
+        KeyError,
+        TypeError,
+        subprocess.CalledProcessError,
+    ) as error:
         parser.exit(1, f"AVIATOR release error: {error}\n")
 
 

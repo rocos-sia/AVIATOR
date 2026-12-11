@@ -1,7 +1,7 @@
 #!/bin/bash
 # Sweep CSP damping kd at fixed kp (default aviator.xml, gravity-comped).
 set -uo pipefail
-cd /home/rocos/sia/AVIATOR
+cd /home/rocos/sia/AVIATOR || exit 1
 SIM=reference/rocos-mujoco/build/aviator-visual/bin/rocos_mujoco_sim
 PROBE=AviatorRobot/build/bin/aviator_joint_step_probe
 CONFIG=AviatorRobot/config/aviator.yaml

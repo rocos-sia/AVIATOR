@@ -10,4 +10,4 @@ struct ManagedGatewayOptions {
 // Device/console adapter for Aviator managed API. main_sml remains offline only.
 int runStateMachine(const MotionConfig&, const volatile std::sig_atomic_t& interrupted,
                     const ManagedGatewayOptions& gateway = {});
-}
+} // namespace aviator

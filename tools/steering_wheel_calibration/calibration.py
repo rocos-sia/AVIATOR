@@ -1,4 +1,5 @@
 """Shared calibration YAML loader for the camera publisher and validation CLI."""
+
 from pathlib import Path
 from typing import Any
 
@@ -31,11 +32,18 @@ def load_calibration(path: Path) -> tuple[dict[str, Any], np.ndarray, np.ndarray
     if not np.allclose(matrix[3], [0, 0, 0, 1], atol=1e-7):
         raise CalibrationError("zero pose matrix has an invalid homogeneous row")
     rotation = matrix[:3, :3]
-    if not np.allclose(rotation.T @ rotation, np.eye(3), atol=1e-6) or not np.isclose(np.linalg.det(rotation), 1):
+    if not np.allclose(rotation.T @ rotation, np.eye(3), atol=1e-6) or not np.isclose(
+        np.linalg.det(rotation), 1
+    ):
         raise CalibrationError("zero pose must contain a proper rotation")
     axis_array = np.asarray(axis, dtype=float)
     norm = float(np.linalg.norm(axis_array))
-    if axis_array.shape != (3,) or not np.all(np.isfinite(axis_array)) or not np.isfinite(norm) or norm < 1e-8:
+    if (
+        axis_array.shape != (3,)
+        or not np.all(np.isfinite(axis_array))
+        or not np.isfinite(norm)
+        or norm < 1e-8
+    ):
         raise CalibrationError("motion.axis_direction must be a non-zero finite vector")
     if not isinstance(calibration.get("source", {}), dict):
         raise CalibrationError("calibration.source must be an object")

@@ -22,12 +22,14 @@ class FakeRH56FTPHand:
         self.session = str(uuid.uuid4())
         self.lock = threading.Lock()
         self.stop = threading.Event()
+        self.pause_feedback = threading.Event()
         self.fault_published = threading.Event()
         self.error = None
         self.actual = {side: list(pose) for side, pose in self.open.items()}
         self.fault_code = 0
         self.unavailable = False
         self.startup_case = None
+        self.startup_open_delay = .25
         self.startup_open_tolerance = hand_config.get('startup_open_tolerance', .5)
         self.startup_actions = []
         self.startup_open_at = None
@@ -180,7 +182,7 @@ class FakeRH56FTPHand:
                             code = self.fault_code if blocked else 0
                             if not blocked:
                                 for side in self.actual:
-                                    if self.startup_case and (self.startup_open_at is None or now-self.startup_open_at < .25 or
+                                    if self.startup_case and (self.startup_open_at is None or now-self.startup_open_at < self.startup_open_delay or
                                             self.startup_case == 'stuck-' + side or (self.startup_case == 'flapping' and side == 'right')):
                                         continue
                                     self.actual[side] = [a + max(-.08, min(.08, b-a))
@@ -241,10 +243,11 @@ class FakeRH56FTPHand:
                             accepted_command=({**ack, 'session_id': 'previous-core-session'} if ack and self.startup_case == 'bad-ack' else ack),
                             hold_control_error=('overcurrent' if reported_code == 4 else 'overtemperature') if reported_code else '',
                             hands=hands)
-                        pub.send_multipart([b'hand.state', json.dumps(message).encode()])
-                        trace.write(json.dumps(dict(topic='hand.state', time=now, message=message)) + '\n')
-                        if invalid:
-                            self.fault_published.set()
+                        if not self.pause_feedback.is_set():
+                            pub.send_multipart([b'hand.state', json.dumps(message).encode()])
+                            trace.write(json.dumps(dict(topic='hand.state', time=now, message=message)) + '\n')
+                            if invalid:
+                                self.fault_published.set()
                     self.stop.wait(.002)
         except BaseException as error:
             self.error = error

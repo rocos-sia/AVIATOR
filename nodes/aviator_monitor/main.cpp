@@ -176,7 +176,8 @@ void response(Client& client, monitor::State& state, monitor::Preview& preview,
             body = monitor::Json{{"error", error.what()}}.dump();
         } catch (const std::exception&) {
             status = "503 Service Unavailable";
-            body = monitor::Json{{"error", "日志目录或文件不可读，请检查 --log-dir 和文件权限。"}}.dump();
+            body = monitor::Json{{"error", "日志目录或文件不可读，请检查 --log-dir 和文件权限。"}}
+                       .dump();
         }
     } else if (path == "/api/system") {
         std::lock_guard<std::mutex> lock(resources.mutex);
@@ -243,7 +244,8 @@ int main(int argc, char** argv) {
         ResourceCache resources;
         unsigned port = 8081;
         std::string bind_address = "0.0.0.0";
-        std::string endpoint = aviator::subscribe_endpoint, config_path, preview_endpoint, log_directory;
+        std::string endpoint = aviator::subscribe_endpoint, config_path, preview_endpoint,
+                    log_directory;
         namespace fs = std::filesystem;
         const auto deployed =
             fs::weakly_canonical(fs::path("/proc/self/exe")).parent_path().parent_path() /
@@ -262,13 +264,16 @@ int main(int argc, char** argv) {
             const std::string key = argv[i];
             if (key == "--help" || key == "-h") {
                 aviator::Logger::info("Usage: aviator_monitor [--bind 0.0.0.0] [--port 8081]\n"
-                    "  [--subscribe tcp://127.0.0.1:5556] [--log-dir DIRECTORY]\n"
-                    "  [--config monitor.yaml] [--model-root MODELS] [--preview tcp://127.0.0.1:5561|off]\n"
-                    "  [--gpu-discovery-ms 2000..5000] (default: 3000)\n"
-                    "Monitoring and live configuration Web UI; HTTP listens on all IPv4 interfaces by default.\n"
-                    "Open http://<server-LAN-IP>:PORT/ from another computer; use --bind 127.0.0.1 for "
-                    "local-only access.\n"
-                    "SIGINT/SIGTERM to stop.");
+                                      "  [--subscribe tcp://127.0.0.1:5556] [--log-dir DIRECTORY]\n"
+                                      "  [--config monitor.yaml] [--model-root MODELS] [--preview "
+                                      "tcp://127.0.0.1:5561|off]\n"
+                                      "  [--gpu-discovery-ms 2000..5000] (default: 3000)\n"
+                                      "Monitoring and live configuration Web UI; HTTP listens on "
+                                      "all IPv4 interfaces by default.\n"
+                                      "Open http://<server-LAN-IP>:PORT/ from another computer; "
+                                      "use --bind 127.0.0.1 for "
+                                      "local-only access.\n"
+                                      "SIGINT/SIGTERM to stop.");
                 return 0;
             }
             if (++i == argc)
@@ -287,8 +292,7 @@ int main(int argc, char** argv) {
                 gpu_discovery_ms = number(argv[i], 5000);
                 if (gpu_discovery_ms < 2000)
                     throw std::runtime_error("GPU discovery interval must be 2000–5000 ms");
-            }
-            else if (key == "--model-root")
+            } else if (key == "--model-root")
                 model_root = argv[i];
             else if (key == "--preview") {
                 preview_endpoint = argv[i];
@@ -433,7 +437,8 @@ int main(int argc, char** argv) {
         const auto local_url = "http://" +
                                (bind_address == "0.0.0.0" ? "127.0.0.1" : bind_address) + ":" +
                                std::to_string(port) + "/";
-        aviator::Logger::info("aviator_monitor 已启动，HTTP 监听：{}\n本机浏览器打开：{}", listen_url, local_url);
+        aviator::Logger::info("aviator_monitor 已启动，HTTP 监听：{}\n本机浏览器打开：{}",
+                              listen_url, local_url);
         if (bind_address == "0.0.0.0")
             aviator::Logger::info("局域网浏览器打开：http://<本机局域网IP>:{}/", port);
         aviator::Logger::info("subscribe={}", endpoint);
@@ -497,7 +502,8 @@ int main(int argc, char** argv) {
                         complete = true;
                     }
                     if (complete)
-                        response(client, state, preview, assets, logs, resources, clock, configuration);
+                        response(client, state, preview, assets, logs, resources, clock,
+                                 configuration);
                 }
                 if (!client.response.empty()) {
                     const auto n =

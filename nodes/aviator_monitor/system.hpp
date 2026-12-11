@@ -40,7 +40,7 @@ class SystemStats {
     std::uint64_t gpu_discovered_at_ = 0;
     bool gpu_discovered_ = false;
     Json gpuPercent(std::uint64_t now, double seconds);
-    Json intelGpuSample(const std::set<std::string>& devices, std::uint64_t now,
-                        double seconds, double& total, unsigned& samples);
+    Json intelGpuSample(const std::set<std::string>& devices, std::uint64_t now, double seconds,
+                        double& total, unsigned& samples);
 };
 } // namespace monitor

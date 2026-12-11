@@ -12,17 +12,17 @@ enum class GraspResult { Ok, NotAligned, NotEnabled, Fault };
 
 // 抓取状态
 struct GraspState {
-    bool open_loop = false; // true: wheel pose/latch state are software references, not feedback
-    double heartbeat = 0;              // 后端存活时间戳
-    uint32_t locked = 0;               // bit0=左侧，bit1=右侧；两侧锁定为 3
-    uint32_t ready = 0;                // 0=未就绪, 1=就绪
-    uint32_t fault = 0;                // 0=正常, 1=故障
-    std::string fault_reason;          // 保留首次故障原因，ResetFault 时清除
-    double position_error[2]{};        // 左右抓取位置误差 (m)
-    double rotation_error[2]{};        // 左右抓取旋转误差 (rad)
-    double angle = 0;                  // 轮盘当前转角 (rad)
-    double displacement = 0;           // 轮盘当前推拉位移 (m)
-    uint64_t ack = 0;                  // 命令确认序号
+    bool open_loop = false;   // true: wheel pose/latch state are software references, not feedback
+    double heartbeat = 0;     // 后端存活时间戳
+    uint32_t locked = 0;      // bit0=左侧，bit1=右侧；两侧锁定为 3
+    uint32_t ready = 0;       // 0=未就绪, 1=就绪
+    uint32_t fault = 0;       // 0=正常, 1=故障
+    std::string fault_reason; // 保留首次故障原因，ResetFault 时清除
+    double position_error[2]{}; // 左右抓取位置误差 (m)
+    double rotation_error[2]{}; // 左右抓取旋转误差 (rad)
+    double angle = 0;           // 轮盘当前转角 (rad)
+    double displacement = 0;    // 轮盘当前推拉位移 (m)
+    uint64_t ack = 0;           // 命令确认序号
     GraspResult result = GraspResult::Ok;
 };
 
@@ -34,13 +34,13 @@ class DataLink {
     // 臂IO
     virtual double getJointPosition(Side side, int axis) const = 0;
     virtual double getJointVelocity(Side side, int axis) const = 0;
-    virtual void setJointPositions(const std::array<double, 14> &q) = 0;
+    virtual void setJointPositions(const std::array<double, 14>& q) = 0;
     // 使能后读取后端实际保持的目标，不能用实测反馈替代上一条指令。
     virtual std::array<double, 14> jointTargets() const = 0;
     virtual double jointVelLimit(Side side, int axis) const = 0;
     virtual bool isEnabled(Side side) const = 0;
-    virtual void enable(Side side) = 0;   // 失败抛 std::runtime_error
-    virtual void disable(Side side) = 0;  // 失败抛 std::runtime_error
+    virtual void enable(Side side) = 0;  // 失败抛 std::runtime_error
+    virtual void disable(Side side) = 0; // 失败抛 std::runtime_error
 
     // 抓取IO
     virtual GraspState graspState() const = 0;
@@ -49,7 +49,8 @@ class DataLink {
     virtual uint64_t sendGraspCommand(GraspCommand command) = 0; // 返回请求序号
 
     // 周期同步
-    // Update the wheel reference alongside joint targets; simulations keep reading the physical wheel.
+    // Update the wheel reference alongside joint targets; simulations keep reading the physical
+    // wheel.
     virtual void setWheelReference(double /*angle*/, double /*displacement*/) {}
 
     virtual void waitTick() = 0; // 推进/等待一个控制周期（1 ms）
@@ -68,7 +69,7 @@ class DataLink {
     //
     // 只有自带物理线程的后端需要它（仿真）。真机没有物理步进，
     // 返回 nullptr 表示"无需加锁"，调用方据此跳过加锁。
-    virtual std::mutex *physicsMutex() { return nullptr; }
+    virtual std::mutex* physicsMutex() { return nullptr; }
 };
 
 } // namespace aviator

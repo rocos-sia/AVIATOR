@@ -1,5 +1,5 @@
-#include "Logger.hpp"
 #include "camera_output.hpp"
+#include "Logger.hpp"
 #include "transport.hpp"
 #include <yaml-cpp/yaml.h>
 extern "C" {
@@ -127,8 +127,9 @@ CameraOutput::CameraOutput(PreviewSettings preview, const std::string& recording
         throw;
     }
     aviator::Logger::info("Camera images: preview={} recording={} camera_id={}",
-        (preview_.enabled ? preview_.endpoint : "off"),
-        (recording_.mode != "disabled" ? recording_.record_endpoint : "off"), camera_id_);
+                          (preview_.enabled ? preview_.endpoint : "off"),
+                          (recording_.mode != "disabled" ? recording_.record_endpoint : "off"),
+                          camera_id_);
 }
 CameraOutput::~CameraOutput() {
     {

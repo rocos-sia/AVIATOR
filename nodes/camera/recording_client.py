@@ -8,15 +8,18 @@ Logger owns codec selection. This module never touches the business PUB socket.
 # Shared logging module in source and installed share/aviator layouts.
 import sys as _log_sys
 from pathlib import Path as _LogPath
-_log_sys.path.insert(0, str(_LogPath(__file__).resolve().parents[1] / "common")
-                     if (_LogPath(__file__).resolve().parents[1] / "common").is_dir()
-                     else str(_LogPath(__file__).resolve().parents[2] / "common"))
+
+_log_sys.path.insert(
+    0,
+    str(_LogPath(__file__).resolve().parents[1] / "common")
+    if (_LogPath(__file__).resolve().parents[1] / "common").is_dir()
+    else str(_LogPath(__file__).resolve().parents[2] / "common"),
+)
 from aviator_logger import Logger
 
 import json
 import queue
 import threading
-
 
 
 def _varint(value):
@@ -48,6 +51,7 @@ class RecordingClient:
         if not path:
             return
         import yaml
+
         with open(path, encoding="utf-8") as stream:
             config = yaml.safe_load(stream)
         if config.get("config_version") != 1:
@@ -58,8 +62,14 @@ class RecordingClient:
             raise ValueError("invalid camera.mode")
         if mode == "disabled":
             return
-        source = next((source for source in camera.get("sources", [{"camera_id": "cockpit"}])
-                       if source["camera_id"] == camera_id), None)
+        source = next(
+            (
+                source
+                for source in camera.get("sources", [{"camera_id": "cockpit"}])
+                if source["camera_id"] == camera_id
+            ),
+            None,
+        )
         if source is None:
             raise ValueError("--camera-id must match recording camera.sources")
         self.record_depth = source.get("record_depth", True)
@@ -69,13 +79,18 @@ class RecordingClient:
         self.limit = camera.get("max_record_bytes", 16777216)
         self.budget = camera.get("queue_bytes", 268435456)
         self.hwm = camera.get("receive_hwm", 16)
-        if (not self.endpoint.startswith("tcp://") or self.limit <= 0 or
-                self.budget < self.limit or self.hwm <= 0):
+        if (
+            not self.endpoint.startswith("tcp://")
+            or self.limit <= 0
+            or self.budget < self.limit
+            or self.hwm <= 0
+        ):
             raise ValueError("invalid camera recording endpoint/limits")
         self.enabled = True
 
     def _run(self):
         import zmq
+
         try:
             with zmq.Context() as context:
                 with context.socket(zmq.PUSH) as socket:

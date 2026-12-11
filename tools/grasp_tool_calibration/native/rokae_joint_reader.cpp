@@ -1,20 +1,21 @@
 #include "rokae_joint_reader.hpp"
 
-#include <rokae/robot.h>
 #include <iostream>
+#include <rokae/robot.h>
 #include <stdexcept>
 #include <system_error>
 
 namespace aviator::calibration {
 
 class RokaeJointReader::Impl {
- public:
+  public:
     rokae::ArRobot robot;
     std::string endpoint;
     bool connected = false;
 
     ~Impl() {
-        if (!connected) return;
+        if (!connected)
+            return;
         // The SDK documents that disconnect itself stops robot motion. Run this
         // static calibration only after ending teaching/motion and exiting the
         // control nodes. We never issue stopMove, switch modes or change power.
@@ -41,14 +42,15 @@ std::array<double, 7> RokaeJointReader::position() {
     if (ec)
         throw std::runtime_error("operationState " + impl_->endpoint + ": " + ec.message());
     if (state != rokae::OperationState::idle && state != rokae::OperationState::jog)
-        throw std::runtime_error("Robot " + impl_->endpoint + " operationState=" +
-            std::to_string(static_cast<int>(state)) +
+        throw std::runtime_error(
+            "Robot " + impl_->endpoint +
+            " operationState=" + std::to_string(static_cast<int>(state)) +
             "; finish teaching/dragging and exit motion controllers before static calibration");
     ec.clear();
     const auto joints = impl_->robot.jointPos(ec); // SDK units: radians.
     if (ec)
-        throw std::runtime_error("jointPos " + impl_->endpoint + ": " + ec.message() +
-            " [" + ec.category().name() + ":" + std::to_string(ec.value()) + "]");
+        throw std::runtime_error("jointPos " + impl_->endpoint + ": " + ec.message() + " [" +
+                                 ec.category().name() + ":" + std::to_string(ec.value()) + "]");
     return joints;
 }
 

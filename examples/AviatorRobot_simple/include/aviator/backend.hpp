@@ -40,8 +40,8 @@ struct GraspGeometry {
 // 仿真需要 mjModel/mjData 句柄，真机不需要——两者通过同一个工厂创建，
 // 由 config 的 backend 字段分发，因此这里把"可能为空的仿真句柄"显式建模。
 struct BackendContext {
-    mjModel *model = nullptr; // 仅 backend: mujoco 需要
-    mjData *data = nullptr;   // 同上
+    mjModel* model = nullptr; // 仅 backend: mujoco 需要
+    mjData* data = nullptr;   // 同上
 
     bool hasSimulation() const { return model != nullptr && data != nullptr; }
 };
@@ -64,31 +64,29 @@ struct RokaeConfig {
 // 按配置创建数据链接。
 //   backend: mujoco → MuJoCoDirectDataLink（要求 context.hasSimulation()）
 //   backend: rokae  → RokaeDataLink（要求 AVIATOR_WITH_ROKAE=ON，否则抛错）
-std::unique_ptr<DataLink> makeDataLink(const std::string &backend, const BackendContext &context,
-                                       const std::string &urdf_path,
-                                       const GraspGeometry &geometry,
-                                       const RokaeConfig &rokae = {});
+std::unique_ptr<DataLink> makeDataLink(const std::string& backend, const BackendContext& context,
+                                       const std::string& urdf_path, const GraspGeometry& geometry,
+                                       const RokaeConfig& rokae = {});
 
 // MuJoCo 单进程后端：直接读写 mjModel/mjData，物理步进由 waitTick() 驱动。
-std::unique_ptr<DataLink> makeMuJoCoDirectDataLink(mjModel *model, mjData *data,
-                                                   const std::string &urdf_path);
+std::unique_ptr<DataLink> makeMuJoCoDirectDataLink(mjModel* model, mjData* data,
+                                                   const std::string& urdf_path);
 
 // 珞石 AR 真机后端。仅当编译期定义了 AVIATOR_HAVE_ROKAE 时可用。
 // 臂基座 → 轮盘的安装变换由 URDF 的固定关节推算，因此只需传入 grasp.json 的几何。
 #ifdef AVIATOR_HAVE_ROKAE
-std::unique_ptr<DataLink> makeRokaeDataLink(const std::string &urdf_path,
-                                            const RokaeConfig &config,
-                                            const GraspGeometry &geometry);
+std::unique_ptr<DataLink> makeRokaeDataLink(const std::string& urdf_path, const RokaeConfig& config,
+                                            const GraspGeometry& geometry);
 #endif
 
 // PIN-IK / Pinocchio 运动学后端。joint2_min/max 为 J2 规划限位，弧度。
-std::unique_ptr<Kinematics> makePinIkKinematics(const std::string &urdf_path, double joint2_min,
-                                                 double joint2_max);
+std::unique_ptr<Kinematics> makePinIkKinematics(const std::string& urdf_path, double joint2_min,
+                                                double joint2_max);
 
 // Pinocchio + hpp-fcl/coal 碰撞后端。
 // 碰撞 URDF 由 scripts/generate_aviator.py 导出（分片凸网格 + 圆柱工具 + SRDF 排除对）。
-std::unique_ptr<CollisionChecker> makePinocchioCollisionChecker(const std::string &urdf_path,
-                                                               const std::string &srdf_path,
-                                                               const GraspCylinder &cylinder);
+std::unique_ptr<CollisionChecker> makePinocchioCollisionChecker(const std::string& urdf_path,
+                                                                const std::string& srdf_path,
+                                                                const GraspCylinder& cylinder);
 
 } // namespace aviator

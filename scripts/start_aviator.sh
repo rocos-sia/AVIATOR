@@ -137,9 +137,9 @@ AVIATOR_RECORDING_DIR=${AVIATOR_RECORDING_DIR:-$ROOT/logs}
 [[ $AVIATOR_RECORDING_DIR == /* ]] || { echo 'AVIATOR_RECORDING_DIR 必须为绝对目录' >&2; exit 2; }
 [[ $START_DELAY =~ ^[0-9]+([.][0-9]+)?$ ]] || { echo 'START_DELAY 必须为非负秒数' >&2; exit 2; }
 DEVICE_READY_TIMEOUT=${DEVICE_READY_TIMEOUT:-60}
-[[ $DEVICE_READY_TIMEOUT =~ ^[1-9][0-9]{0,3}$ ]] && ((DEVICE_READY_TIMEOUT <= 3600)) || {
+if ! [[ $DEVICE_READY_TIMEOUT =~ ^[1-9][0-9]{0,3}$ ]] || ((DEVICE_READY_TIMEOUT > 3600)); then
     echo 'DEVICE_READY_TIMEOUT 必须为 1..3600 的整数秒数' >&2; exit 2;
-}
+fi
 SESSION_FILE=/tmp/aviator_session.uuid
 PIDS=()
 NAMES=()
@@ -170,15 +170,15 @@ signal_node() {
 
 # Verify bounded cleanup without waiting forever on an uninterruptible SDK process.
 reap_nodes() {
-    local index node_group groups="${PIDS[*]}" remaining= pid state attempt
+    local index node_group node_groups="${PIDS[*]}" remaining='' pid state attempt
     for index in "${!PIDS[@]}"; do
         if [[ ${ROOT_PIDS[index]} == true && -r $LOG_DIR/${NAMES[index]}.pid ]]; then
             read -r node_group < "$LOG_DIR/${NAMES[index]}.pid" || true
-            if [[ $node_group =~ ^[0-9]+$ ]] && ((node_group > 1)); then groups+=" $node_group"; fi
+            if [[ $node_group =~ ^[0-9]+$ ]] && ((node_group > 1)); then node_groups+=" $node_group"; fi
         fi
     done
     for ((attempt=0; attempt<20; attempt++)); do
-        remaining=$(ps -eo pid=,pgid=,stat=,comm= | awk -v groups="$groups" '
+        remaining=$(ps -eo pid=,pgid=,stat=,comm= | awk -v groups="$node_groups" '
             BEGIN { n=split(groups,a," "); for(i=1;i<=n;i++) owned[a[i]]=1 }
             ($2 in owned) && $3 !~ /^Z/ { print }
         ')
@@ -269,6 +269,8 @@ start() {
         # The only elevated launch uses: sudo -S -p '' executable [arguments].
         # Create the node session *inside* sudo, record its leader, and keep sudo
         # waiting even when setsid must fork. Positional arguments preserve quoting.
+        # Expand PID and positional parameters in the child shell, not here.
+        # shellcheck disable=SC2016
         setsid "${@:1:4}" setsid --wait bash -c '
             printf "%s\n" "$$" > "$1"
             shift

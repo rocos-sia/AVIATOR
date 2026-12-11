@@ -24,20 +24,23 @@ struct MotionConfig {
     unsigned period_us = 10000, timeout_us = 50000, origin_timeout_us = 100000;
     PhotoelectricEmergencyConfig photoelectric;
 };
-MotionConfig loadMotionConfig(const std::filesystem::path &file);
-struct WheelReference { double angle = 0, displacement = 0; };
+MotionConfig loadMotionConfig(const std::filesystem::path& file);
+struct WheelReference {
+    double angle = 0, displacement = 0;
+};
 WheelReference loadInitialWheel(const std::filesystem::path& robot_file);
 // ICD pitch in mm to model displacement: -80 -> 0, 0 -> -0.080, +70 -> -0.150 m.
 double joystickWheelDisplacement(double pitch);
 std::filesystem::path defaultSystemConfig();
-Message motionMessage(Topic, const std::string &publisher, const std::string &session, uint64_t sequence,
-                      bool valid = true);
-void publishMessage(zmq::socket_t &, const Message &);
+Message motionMessage(Topic, const std::string& publisher, const std::string& session,
+                      uint64_t sequence, bool valid = true);
+void publishMessage(zmq::socket_t&, const Message&);
 // Consumes the message even if encoding or sending fails.
-void publishMessage(zmq::socket_t &, Message &&);
+void publishMessage(zmq::socket_t&, Message&&);
 Json parseService(std::string_view); // Same size, depth, duplicate/numeric rules as bus JSON.
-Json serviceRequest(const std::string &session, const std::string &operation, const Json &parameters);
-Json callService(zmq::context_t &, const MotionConfig &, const Json &request);
+Json serviceRequest(const std::string& session, const std::string& operation,
+                    const Json& parameters);
+Json callService(zmq::context_t&, const MotionConfig&, const Json& request);
 
 // Fixed capacity transport window. Only typed data crosses into the executor.
 // Tick cursor, not wall-clock catch-up, is authoritative for both arms.
@@ -52,9 +55,9 @@ struct TrajectoryWindow {
     uint64_t sample = 0, origin_sample = 0, start = 0;
     std::array<JointFrame, servo_window_points> frames{};
 };
-Json encodeWindow(const TrajectoryWindow &, const std::string &session, const std::string &epoch);
-TrajectoryWindow decodeWindow(const Message &, const Joints &lower, const Joints &upper,
-                              const Joints &max_velocity);
+Json encodeWindow(const TrajectoryWindow&, const std::string& session, const std::string& epoch);
+TrajectoryWindow decodeWindow(const Message&, const Joints& lower, const Joints& upper,
+                              const Joints& max_velocity);
 struct ServoCommand {
     ServoGoal goal;
     uint64_t id = 0, sequence = 0, sample = 0, origin_sample = 0;

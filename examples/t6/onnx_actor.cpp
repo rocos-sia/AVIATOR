@@ -39,22 +39,23 @@ Actor::~Actor() = default;
 
 Vec2 Actor::predict(const std::array<float, 40>& observation) const {
     for (float v : observation)
-        if (!std::isfinite(v)) throw std::invalid_argument("Non-finite t6 observation");
+        if (!std::isfinite(v))
+            throw std::invalid_argument("Non-finite t6 observation");
     auto input_data = observation;
     constexpr std::array<int64_t, 2> shape{1, 40};
     auto memory = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
     auto input = Ort::Value::CreateTensor<float>(memory, input_data.data(), input_data.size(),
-                                                  shape.data(), shape.size());
+                                                 shape.data(), shape.size());
     const char* input_names[] = {impl_->input_name.c_str()};
     const char* output_names[] = {impl_->output_name.c_str()};
-    auto outputs = impl_->session->Run(Ort::RunOptions{nullptr}, input_names, &input, 1,
-                                       output_names, 1);
+    auto outputs =
+        impl_->session->Run(Ort::RunOptions{nullptr}, input_names, &input, 1, output_names, 1);
     if (outputs.size() != 1 || !outputs[0].IsTensor() ||
         outputs[0].GetTensorTypeAndShapeInfo().GetElementCount() != 2)
         throw std::runtime_error("Invalid t6 ONNX output");
     const float* action = outputs[0].GetTensorData<float>();
-    if (!std::isfinite(action[0]) || !std::isfinite(action[1]) ||
-        std::abs(action[0]) > 1 || std::abs(action[1]) > 1)
+    if (!std::isfinite(action[0]) || !std::isfinite(action[1]) || std::abs(action[0]) > 1 ||
+        std::abs(action[1]) > 1)
         throw std::runtime_error("Invalid t6 ONNX action");
     return {action[0], action[1]};
 }

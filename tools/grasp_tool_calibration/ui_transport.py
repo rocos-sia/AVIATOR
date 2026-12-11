@@ -3,6 +3,7 @@
 Importing this module does not start processes or connect to hardware. ZMQ sockets
 are created, used and closed by one worker thread; HTTP threads only change targets.
 """
+
 from __future__ import annotations
 
 from collections import deque
@@ -25,7 +26,11 @@ def _mono_us():
 
 
 def _clock_id():
-    return socket.gethostname()[:80] + "-" + Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+    return (
+        socket.gethostname()[:80]
+        + "-"
+        + Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+    )
 
 
 class ManagedNodes:
@@ -54,15 +59,29 @@ class ManagedNodes:
             log_path = self.log_dir / f"{name}-{time.time_ns()}.log"
             output = log_path.open("w", encoding="utf-8")
             try:
-                process = subprocess.Popen(argv, cwd=self.root, stdin=subprocess.DEVNULL,
-                                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                           text=True, encoding="utf-8", errors="replace",
-                                           start_new_session=True, bufsize=1)
+                process = subprocess.Popen(
+                    argv,
+                    cwd=self.root,
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    start_new_session=True,
+                    bufsize=1,
+                )
             except BaseException:
                 output.close()
                 raise
-            node = dict(process=process, log_path=str(log_path), tail=deque(maxlen=120),
-                        ready=threading.Event(), reader=None, output=output)
+            node = dict(
+                process=process,
+                log_path=str(log_path),
+                tail=deque(maxlen=120),
+                ready=threading.Event(),
+                reader=None,
+                output=output,
+            )
             self._nodes[name] = node
 
             def read_output():
@@ -82,7 +101,9 @@ class ManagedNodes:
                     output.close()
                     process.stdout.close()
 
-            reader = threading.Thread(target=read_output, name=f"calibration-log-{name}", daemon=True)
+            reader = threading.Thread(
+                target=read_output, name=f"calibration-log-{name}", daemon=True
+            )
             node["reader"] = reader
             reader.start()
         try:
@@ -90,16 +111,20 @@ class ManagedNodes:
             while True:
                 code = process.poll()
                 if code is not None:
-                    reader.join(timeout=.2)
-                    raise RuntimeError(f"{name} exited ({code}): " + " | ".join(node["tail"])[-3000:])
-                if ready_text is None and time.monotonic() - start >= .15:
+                    reader.join(timeout=0.2)
+                    raise RuntimeError(
+                        f"{name} exited ({code}): " + " | ".join(node["tail"])[-3000:]
+                    )
+                if ready_text is None and time.monotonic() - start >= 0.15:
                     break
                 if ready_text is not None and node["ready"].is_set():
                     break
                 if time.monotonic() - start >= timeout:
-                    raise RuntimeError(f"{name} startup timed out waiting for {ready_text!r}: "
-                                       + " | ".join(node["tail"])[-3000:])
-                node["ready"].wait(.02)
+                    raise RuntimeError(
+                        f"{name} startup timed out waiting for {ready_text!r}: "
+                        + " | ".join(node["tail"])[-3000:]
+                    )
+                node["ready"].wait(0.02)
             self.log(f"{name} started (PID {process.pid}); log: {log_path}")
         except BaseException:
             self.stop(name)
@@ -142,11 +167,18 @@ class ManagedNodes:
 
     def snapshot(self):
         with self._lock:
-            return [dict(name=name, pid=node["process"].pid,
-                         running=node["process"].poll() is None,
-                         returncode=node["process"].returncode, owned=True,
-                         log_path=node["log_path"], tail=list(node["tail"]))
-                    for name, node in self._nodes.items()]
+            return [
+                dict(
+                    name=name,
+                    pid=node["process"].pid,
+                    running=node["process"].poll() is None,
+                    returncode=node["process"].returncode,
+                    owned=True,
+                    log_path=node["log_path"],
+                    tail=list(node["tail"]),
+                )
+                for name, node in self._nodes.items()
+            ]
 
 
 def _conflicting_command(argv):
@@ -173,17 +205,34 @@ def _conflicting_command(argv):
                 break
         if script is None:
             return False
-        if (script.name in ("rh56ftp_node.py", "fake_rh56ftp_hand.py", "hand_command.py") or
-                (script.parent.name == "rh56ftp_hand" and script.name == "launch.py")):
-            return "--feedback-only" not in argv and "--dry-run" not in argv and "--check-config" not in argv
-        return (script.parent.name == "grasp_tool_calibration"
-                and script.name in ("ui.py", "ui_server.py", "calibration_ui.py", "calibrate.py")
-                and "--dry-run" not in argv)
-    return (executable.startswith("aviator_core")
-            or executable in ("manipulator", "aviator_manipulator", "aviator_grasp_calibration",
-                              "aviator_grasp_calibration_session", "aviator_grasp_tool_session",
-                              "xCoreSDK_hand", "xCoreSDK_RH56FTP_485", "rh56_485_probe")
-            or executable.startswith("change_stiffness")) and "--dry-run" not in argv
+        if script.name in ("rh56ftp_node.py", "fake_rh56ftp_hand.py", "hand_command.py") or (
+            script.parent.name == "rh56ftp_hand" and script.name == "launch.py"
+        ):
+            return (
+                "--feedback-only" not in argv
+                and "--dry-run" not in argv
+                and "--check-config" not in argv
+            )
+        return (
+            script.parent.name == "grasp_tool_calibration"
+            and script.name in ("ui.py", "ui_server.py", "calibration_ui.py", "calibrate.py")
+            and "--dry-run" not in argv
+        )
+    return (
+        executable.startswith("aviator_core")
+        or executable
+        in (
+            "manipulator",
+            "aviator_manipulator",
+            "aviator_grasp_calibration",
+            "aviator_grasp_calibration_session",
+            "aviator_grasp_tool_session",
+            "xCoreSDK_hand",
+            "xCoreSDK_RH56FTP_485",
+            "rh56_485_probe",
+        )
+        or executable.startswith("change_stiffness")
+    ) and "--dry-run" not in argv
 
 
 def check_conflicting_processes():
@@ -195,7 +244,11 @@ def check_conflicting_processes():
         try:
             if entry.stat().st_uid != os.getuid():
                 continue
-            argv = [v.decode("utf-8", "replace") for v in (entry / "cmdline").read_bytes().split(b"\0") if v]
+            argv = [
+                v.decode("utf-8", "replace")
+                for v in (entry / "cmdline").read_bytes().split(b"\0")
+                if v
+            ]
             if _conflicting_command(argv):
                 result.append(f"PID {entry.name}: " + " ".join(argv)[:1000])
         except (FileNotFoundError, PermissionError, ProcessLookupError):
@@ -210,9 +263,20 @@ class HandCameraLink:
     mean physical contact or a successful grasp. Context injection is for inproc tests.
     """
 
-    def __init__(self, publish_endpoint, subscribe_endpoint, open_targets, close_targets, log,
-                 camera_id="cockpit", hand_publisher="rh56ftp_hand", *, context=None,
-                 feedback_timeout_ms=500, ack_timeout_ms=200):
+    def __init__(
+        self,
+        publish_endpoint,
+        subscribe_endpoint,
+        open_targets,
+        close_targets,
+        log,
+        camera_id="cockpit",
+        hand_publisher="rh56ftp_hand",
+        *,
+        context=None,
+        feedback_timeout_ms=500,
+        ack_timeout_ms=200,
+    ):
         self.publish_endpoint, self.subscribe_endpoint = publish_endpoint, subscribe_endpoint
         self.camera_id, self.hand_publisher, self.log = camera_id, hand_publisher, log
         self._presets = {"open": self._targets(open_targets), "close": self._targets(close_targets)}
@@ -226,9 +290,16 @@ class HandCameraLink:
         self._context = context
         if feedback_timeout_ms <= 0 or ack_timeout_ms <= 0:
             raise ValueError("feedback and ACK timeouts must be positive")
-        self._feedback_us, self._ack_us = int(feedback_timeout_ms * 1000), int(ack_timeout_ms * 1000)
+        self._feedback_us, self._ack_us = (
+            int(feedback_timeout_ms * 1000),
+            int(ack_timeout_ms * 1000),
+        )
         self._lock = threading.RLock()
-        self._stop, self._started, self._changed = threading.Event(), threading.Event(), threading.Event()
+        self._stop, self._started, self._changed = (
+            threading.Event(),
+            threading.Event(),
+            threading.Event(),
+        )
         self._thread = None
         self._sequence, self._target_sequence = 0, 1
         self._sent = {}
@@ -243,9 +314,17 @@ class HandCameraLink:
         result = {}
         for side in ("left", "right"):
             values = value.get(side) if isinstance(value, dict) else None
-            if not isinstance(values, (list, tuple)) or len(values) != 6 or any(
-                    isinstance(x, bool) or not isinstance(x, (float, int))
-                    or not math.isfinite(x) or not 0 <= x <= 1 for x in values):
+            if (
+                not isinstance(values, (list, tuple))
+                or len(values) != 6
+                or any(
+                    isinstance(x, bool)
+                    or not isinstance(x, (float, int))
+                    or not math.isfinite(x)
+                    or not 0 <= x <= 1
+                    for x in values
+                )
+            ):
                 raise ValueError(f"{side} hand preset must contain six finite values in [0,1]")
             result[side] = list(values)
         return result
@@ -253,7 +332,9 @@ class HandCameraLink:
     def start(self):
         if self._thread is not None:
             raise RuntimeError("HandCameraLink cannot be restarted; create a new session")
-        self._thread = threading.Thread(target=self._run, name="calibration-hand-camera", daemon=True)
+        self._thread = threading.Thread(
+            target=self._run, name="calibration-hand-camera", daemon=True
+        )
         self._thread.start()
         if not self._started.wait(3):
             self.stop()
@@ -269,7 +350,7 @@ class HandCameraLink:
                 raise RuntimeError("hand connection is not running")
             if self._conflict or self._error:
                 raise RuntimeError(self._conflict or self._error)
-            for name in (("left", "right") if side == "both" else (side,)):
+            for name in ("left", "right") if side == "both" else (side,):
                 self._targets_now[name] = list(self._presets[pose][name])
                 self._poses[name] = pose
                 self._revisions[name] += 1
@@ -284,26 +365,54 @@ class HandCameraLink:
             self._sent[seq] = stamp
             while len(self._sent) > 256:
                 del self._sent[next(iter(self._sent))]
-            value = dict(msg_type="HandCommand", version="1.0", sequence=seq,
-                         timestamp=time.time_ns() // 1000, sample_mono_us=stamp,
-                         clock_id=self.clock_id, publisher_id=self.publisher_id,
-                         session_id=self.session_id, control_epoch=self.control_epoch,
-                         valid=targets is not None, mode="NORMALIZED_POSITION")
-            value["origin"] = {key: value[key] for key in (
-                "publisher_id", "session_id", "sequence", "sample_mono_us", "clock_id")}
+            value = dict(
+                msg_type="HandCommand",
+                version="1.0",
+                sequence=seq,
+                timestamp=time.time_ns() // 1000,
+                sample_mono_us=stamp,
+                clock_id=self.clock_id,
+                publisher_id=self.publisher_id,
+                session_id=self.session_id,
+                control_epoch=self.control_epoch,
+                valid=targets is not None,
+                mode="NORMALIZED_POSITION",
+            )
+            value["origin"] = {
+                key: value[key]
+                for key in ("publisher_id", "session_id", "sequence", "sample_mono_us", "clock_id")
+            }
             if targets is not None:
-                value["hands"] = {s: dict(drive_position_normalized=list(targets[s]),
-                                         calibration_revision=self._revisions[s]) for s in ("left", "right")}
+                value["hands"] = {
+                    s: dict(
+                        drive_position_normalized=list(targets[s]),
+                        calibration_revision=self._revisions[s],
+                    )
+                    for s in ("left", "right")
+                }
             return value
 
     def _accept_hand(self, data, now):
-        if (data.get("msg_type") != "HandState" or data.get("publisher_id") != self.hand_publisher
-                or data.get("clock_id") != self.clock_id):
+        if (
+            data.get("msg_type") != "HandState"
+            or data.get("publisher_id") != self.hand_publisher
+            or data.get("clock_id") != self.clock_id
+        ):
             return
-        seq, stamp, session = data.get("sequence"), data.get("sample_mono_us"), data.get("session_id")
-        if (not isinstance(session, str) or not session or type(seq) is not int or seq <= 0
-                or type(stamp) is not int or not 0 <= now - stamp < self._feedback_us
-                or not isinstance(data.get("valid"), bool)):
+        seq, stamp, session = (
+            data.get("sequence"),
+            data.get("sample_mono_us"),
+            data.get("session_id"),
+        )
+        if (
+            not isinstance(session, str)
+            or not session
+            or type(seq) is not int
+            or seq <= 0
+            or type(stamp) is not int
+            or not 0 <= now - stamp < self._feedback_us
+            or not isinstance(data.get("valid"), bool)
+        ):
             return
         with self._lock:
             if self._state_session and self._state_session != session:
@@ -314,8 +423,14 @@ class HandCameraLink:
             self._state_session, self._state_sequence, self._state_sample = session, seq, stamp
             self._state = data
             ack = data.get("accepted_command")
-            if isinstance(ack, dict) and ack and any(ack.get(key) != getattr(self, key) for key in (
-                    "publisher_id", "session_id", "control_epoch")):
+            if (
+                isinstance(ack, dict)
+                and ack
+                and any(
+                    ack.get(key) != getattr(self, key)
+                    for key in ("publisher_id", "session_id", "control_epoch")
+                )
+            ):
                 self._conflict = "手节点已绑定其他发布者或会话；请先停止原控制程序并重启手节点"
 
     def snapshot(self):
@@ -331,25 +446,40 @@ class HandCameraLink:
             if state.get("feedback_only"):
                 fault = "手节点处于 feedback-only，只读模式不能控制"
             optical = state.get("photoelectric")
-            if (envelope_fresh and isinstance(optical, dict) and optical.get("enabled") and
-                    not optical.get("write_allowed")):
-                fault = fault or ("光电急停已锁存，手部禁止写入；解除触发后请结束并重新准备环境"
-                                  if optical.get("latched") else
-                                  "手部等待有效 X1=1；请检查光电开关、采集节点及串口配置")
+            if (
+                envelope_fresh
+                and isinstance(optical, dict)
+                and optical.get("enabled")
+                and not optical.get("write_allowed")
+            ):
+                fault = fault or (
+                    "光电急停已锁存，手部禁止写入；解除触发后请结束并重新准备环境"
+                    if optical.get("latched")
+                    else "手部等待有效 X1=1；请检查光电开关、采集节点及串口配置"
+                )
             for side in ("left", "right"):
                 hand = hands.get(side, {})
                 if not isinstance(hand, dict):
                     hand = {}
                 stamp = hand.get("sample_mono_us")
                 try:
-                    self._targets({"left": hand.get("drive_position_normalized"),
-                                   "right": hand.get("drive_position_normalized")})
+                    self._targets(
+                        {
+                            "left": hand.get("drive_position_normalized"),
+                            "right": hand.get("drive_position_normalized"),
+                        }
+                    )
                     positions_valid = True
                 except ValueError:
                     positions_valid = False
-                available_sides[side] = bool(envelope_fresh and hand.get("valid") is True and hand.get("feedback_available") is True
-                          and positions_valid and type(stamp) is int
-                          and 0 <= now - stamp < self._feedback_us)
+                available_sides[side] = bool(
+                    envelope_fresh
+                    and hand.get("valid") is True
+                    and hand.get("feedback_available") is True
+                    and positions_valid
+                    and type(stamp) is int
+                    and 0 <= now - stamp < self._feedback_us
+                )
                 fresh &= available_sides[side]
                 protection = hand.get("fault_protection") or {}
                 error_codes = hand.get("error_codes")
@@ -357,57 +487,95 @@ class HandCameraLink:
                     fresh = False
                     available_sides[side] = False
                     error_codes = []
-                if (hand.get("status") == "ERROR" or hand.get("error_code")
-                        or any(error_codes or [])
-                        or (isinstance(protection, dict) and protection.get("fault_count"))):
+                if (
+                    hand.get("status") == "ERROR"
+                    or hand.get("error_code")
+                    or any(error_codes or [])
+                    or (isinstance(protection, dict) and protection.get("fault_count"))
+                ):
                     fault = fault or f"{side} 机械手故障"
                     available_sides[side] = False
             ack = state.get("accepted_command") or {}
             if not isinstance(ack, dict):
                 ack = {}
             ack_seq, ack_stamp = ack.get("sequence"), ack.get("sample_mono_us")
-            ack_valid = bool(type(ack_seq) is int and type(ack_stamp) is int
-                             and ack_seq >= self._target_sequence
-                             and self._sent.get(ack_seq) == ack_stamp
-                             and 0 <= now - ack_stamp < self._ack_us
-                             and state.get("command_valid") is True
-                             and all(ack.get(key) == getattr(self, key) for key in (
-                                 "publisher_id", "session_id", "control_epoch")))
+            ack_valid = bool(
+                type(ack_seq) is int
+                and type(ack_stamp) is int
+                and ack_seq >= self._target_sequence
+                and self._sent.get(ack_seq) == ack_stamp
+                and 0 <= now - ack_stamp < self._ack_us
+                and state.get("command_valid") is True
+                and all(
+                    ack.get(key) == getattr(self, key)
+                    for key in ("publisher_id", "session_id", "control_epoch")
+                )
+            )
             if state.get("calibration_control"):
-                ack_identity = bool(type(ack_seq) is int and type(ack_stamp) is int
-                                    and self._sent.get(ack_seq) == ack_stamp
-                                    and 0 <= now - ack_stamp < self._ack_us
-                                    and all(ack.get(key) == getattr(self, key) for key in (
-                                        "publisher_id", "session_id", "control_epoch")))
+                ack_identity = bool(
+                    type(ack_seq) is int
+                    and type(ack_stamp) is int
+                    and self._sent.get(ack_seq) == ack_stamp
+                    and 0 <= now - ack_stamp < self._ack_us
+                    and all(
+                        ack.get(key) == getattr(self, key)
+                        for key in ("publisher_id", "session_id", "control_epoch")
+                    )
+                )
                 for side in ("left", "right"):
                     hand = hands.get(side) if isinstance(hands.get(side), dict) else {}
-                    ready_sides[side] = bool(available_sides[side] and ack_identity
+                    ready_sides[side] = bool(
+                        available_sides[side]
+                        and ack_identity
                         and ack_seq >= self._target_sequences[side]
                         and hand.get("command_valid") is True
-                        and hand.get("applied_revision") == self._revisions[side])
+                        and hand.get("applied_revision") == self._revisions[side]
+                    )
                 ack_valid = all(ready_sides.values())
             else:
                 ready_sides = {s: bool(available_sides[s] and ack_valid) for s in ("left", "right")}
             running = bool(self._thread and self._thread.is_alive() and not self._stop.is_set())
-            return copy.deepcopy(dict(
-                running=running, ready=bool(running and fresh and ack_valid and not fault),
-                error=self._error, conflict=self._conflict, fault=fault, fresh=bool(fresh),
-                available_sides=available_sides, ready_sides=ready_sides,
-                publisher_id=self.publisher_id, session_id=self.session_id,
-                control_epoch=self.control_epoch, clock_id=self.clock_id, sequence=self._sequence,
-                targets=self._targets_now, poses=self._poses, hands=hands, state=self._state,
-                ack=dict(valid=ack_valid, sequence=ack_seq, sample_mono_us=ack_stamp,
-                         age_ms=(now - ack_stamp) / 1000 if type(ack_stamp) is int else None),
-                camera=dict(raw=self._camera, received_mono_us=self._camera_received)))
+            return copy.deepcopy(
+                dict(
+                    running=running,
+                    ready=bool(running and fresh and ack_valid and not fault),
+                    error=self._error,
+                    conflict=self._conflict,
+                    fault=fault,
+                    fresh=bool(fresh),
+                    available_sides=available_sides,
+                    ready_sides=ready_sides,
+                    publisher_id=self.publisher_id,
+                    session_id=self.session_id,
+                    control_epoch=self.control_epoch,
+                    clock_id=self.clock_id,
+                    sequence=self._sequence,
+                    targets=self._targets_now,
+                    poses=self._poses,
+                    hands=hands,
+                    state=self._state,
+                    ack=dict(
+                        valid=ack_valid,
+                        sequence=ack_seq,
+                        sample_mono_us=ack_stamp,
+                        age_ms=(now - ack_stamp) / 1000 if type(ack_stamp) is int else None,
+                    ),
+                    camera=dict(raw=self._camera, received_mono_us=self._camera_received),
+                )
+            )
 
     def wait_ready(self, timeout=5, side="both"):
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             status = self.snapshot()
             selected = ("left", "right") if side == "both" else (side,)
-            if status["ready"] or (side != "both" and status["running"]
-                    and not status["conflict"] and not status["error"]
-                    and all(status["ready_sides"].get(s) for s in selected)):
+            if status["ready"] or (
+                side != "both"
+                and status["running"]
+                and not status["conflict"]
+                and not status["error"]
+                and all(status["ready_sides"].get(s) for s in selected)
+            ):
                 return status
             if status["conflict"] or status["error"]:
                 raise RuntimeError(status["conflict"] or status["error"])
@@ -415,9 +583,11 @@ class HandCameraLink:
                 raise RuntimeError(status["fault"])
             if not status["running"]:
                 raise RuntimeError("hand/camera link stopped before receiving feedback")
-            self._changed.wait(.02)
+            self._changed.wait(0.02)
             self._changed.clear()
-        raise RuntimeError("等待手节点超时：需要双手新鲜有效反馈及本会话指令 ACK；ACK 不代表已握住把手")
+        raise RuntimeError(
+            "等待手节点超时：需要双手新鲜有效反馈及本会话指令 ACK；ACK 不代表已握住把手"
+        )
 
     def stop(self):
         self._stop.set()
@@ -432,6 +602,7 @@ class HandCameraLink:
         sent_any = False
         try:
             import zmq
+
             context = self._context if self._context is not None else zmq.Context()
             pub, sub = context.socket(zmq.PUB), context.socket(zmq.SUB)
             pub.setsockopt(zmq.SNDHWM, 5)
@@ -458,8 +629,11 @@ class HandCameraLink:
                         continue
                     if parts[0] == b"hand.state":
                         self._accept_hand(data, _mono_us())
-                    elif (parts[0] == b"camera.detection" and data.get("camera_id") == self.camera_id
-                          and data.get("msg_type") == "CameraDetection"):
+                    elif (
+                        parts[0] == b"camera.detection"
+                        and data.get("camera_id") == self.camera_id
+                        and data.get("msg_type") == "CameraDetection"
+                    ):
                         with self._lock:
                             self._camera, self._camera_received = data, _mono_us()
                     self._changed.set()
@@ -470,10 +644,13 @@ class HandCameraLink:
                     with self._lock:
                         # Snapshot and assign the sent sequence atomically with set_hand().
                         message = self._message(self._targets_now)
-                    pub.send_multipart([b"hand.command", json.dumps(message, allow_nan=False).encode()], zmq.NOBLOCK)
+                    pub.send_multipart(
+                        [b"hand.command", json.dumps(message, allow_nan=False).encode()],
+                        zmq.NOBLOCK,
+                    )
                     sent_any = True
-                    next_send = time.monotonic() + .02
-                self._stop.wait(.002)
+                    next_send = time.monotonic() + 0.02
+                self._stop.wait(0.002)
         except Exception as exc:
             with self._lock:
                 self._error = f"手/相机通信失败: {type(exc).__name__}: {exc}"
@@ -488,8 +665,11 @@ class HandCameraLink:
                         for side in ("left", "right"):
                             self._revisions[side] += 1
                     for targets in [self._presets["open"]] * 3 + [None] * 3:
-                        pub.send_multipart([b"hand.command", json.dumps(self._message(targets)).encode()], zmq.NOBLOCK)
-                        time.sleep(.02)
+                        pub.send_multipart(
+                            [b"hand.command", json.dumps(self._message(targets)).encode()],
+                            zmq.NOBLOCK,
+                        )
+                        time.sleep(0.02)
                 except Exception as exc:
                     self.log(f"发送松手/退出指令失败: {exc}")
             if pub is not None:

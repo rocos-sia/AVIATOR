@@ -1,6 +1,6 @@
 #include "Logger.hpp"
-#include "logger.hpp"
 #include "arm_target_recorder.hpp"
+#include "logger.hpp"
 #include "runtime.hpp"
 #include "service.hpp"
 #include "transport.hpp"
@@ -55,18 +55,20 @@ RecorderSummary record_bus(const std::string& endpoint, const std::string& outpu
             CameraCompressor compressor(options.camera);
             if (options.camera.mode == "compressed")
                 aviator::Logger::info("aviator_logger: Camera encoder (startup probe): {} ({})",
-                    compressor.encoder_backend(), compressor.encoder_preset());
+                                      compressor.encoder_backend(), compressor.encoder_preset());
             const auto receive_clock = local_clock_id();
             RecordingWriter recording(output, session, options.chunk_size_bytes,
                                       recording_config_json(config).dump());
             ArmTargetRecorder arm_targets(session);
-            aviator::Logger::info("aviator_logger: arm.command recording={}", options.arm_command_mode);
+            aviator::Logger::info("aviator_logger: arm.command recording={}",
+                                  options.arm_command_mode);
             std::unique_ptr<RecordingWriter> images;
             if (cameras)
-                images = std::make_unique<RecordingWriter>(
-                    image_output_path(output, options), session, options.chunk_size_bytes,
-                    recording_config_json(config).dump());
-            const nlohmann::json files = {{"data_path", output},
+                images = std::make_unique<RecordingWriter>(image_output_path(output, options),
+                                                           session, options.chunk_size_bytes,
+                                                           recording_config_json(config).dump());
+            const nlohmann::json files = {
+                {"data_path", output},
                 {"image_path", cameras ? image_output_path(output, options) : ""}};
             recording.metadata("recording_files", files);
             if (images)
@@ -122,7 +124,8 @@ RecorderSummary record_bus(const std::string& endpoint, const std::string& outpu
                 } catch (const std::invalid_argument& error) {
                     ++invalid_camera;
                     if (invalid_camera == 1)
-                        aviator::Logger::warn("aviator_logger DEGRADED: invalid camera frame: {}", error.what());
+                        aviator::Logger::warn("aviator_logger DEGRADED: invalid camera frame: {}",
+                                              error.what());
                     continue;
                 }
                 frame.metadata["receive_mono_us"] = entry.mono_us;
@@ -134,8 +137,10 @@ RecorderSummary record_bus(const std::string& endpoint, const std::string& outpu
                         "encoded camera packet exceeds max_record_bytes; partial retained");
                 images->append_camera(topic, frame, entry.log_ns);
                 if (!streams.count(topic))
-                    aviator::Logger::info("aviator_logger: first image recorded -> {} encoding={} encoder={}",
-                        topic, frame.metadata.at("encoding").dump(), frame.metadata.value("encoder", "none"));
+                    aviator::Logger::info(
+                        "aviator_logger: first image recorded -> {} encoding={} encoder={}", topic,
+                        frame.metadata.at("encoding").dump(),
+                        frame.metadata.value("encoder", "none"));
                 streams.insert(topic);
             }
             if (receiver_failed)
@@ -152,21 +157,22 @@ RecorderSummary record_bus(const std::string& endpoint, const std::string& outpu
                 }
             const bool degraded =
                 invalid_camera || camera_rejected || camera_dropped || !missing.empty();
-            const nlohmann::json camera_metadata =
-                {{"mode", options.camera.mode},
-                 {"encoder_backend", compressor.encoder_backend()},
-                 {"encoder_preset", compressor.encoder_preset()},
-                 {"state", degraded ? "DEGRADED" : (cameras ? "RECORDING" : "DISABLED")},
-                 {"invalid", invalid_camera},
-                 {"rejected", camera_rejected},
-                 {"queue_dropped", camera_dropped},
-                 {"missing_streams", missing},
-                 {"rgb_lossless", options.camera.mode != "compressed"}};
+            const nlohmann::json camera_metadata = {
+                {"mode", options.camera.mode},
+                {"encoder_backend", compressor.encoder_backend()},
+                {"encoder_preset", compressor.encoder_preset()},
+                {"state", degraded ? "DEGRADED" : (cameras ? "RECORDING" : "DISABLED")},
+                {"invalid", invalid_camera},
+                {"rejected", camera_rejected},
+                {"queue_dropped", camera_dropped},
+                {"missing_streams", missing},
+                {"rgb_lossless", options.camera.mode != "compressed"}};
             recording.metadata("camera_recording", camera_metadata);
             if (images)
                 images->metadata("camera_recording", camera_metadata);
             if (degraded)
-                aviator::Logger::warn("aviator_logger DEGRADED: camera invalid={} rejected={} dropped={} missing={}",
+                aviator::Logger::warn(
+                    "aviator_logger DEGRADED: camera invalid={} rejected={} dropped={} missing={}",
                     invalid_camera, camera_rejected, camera_dropped, missing.dump());
             RecorderSummary image_summary;
             if (images)
@@ -179,7 +185,8 @@ RecorderSummary record_bus(const std::string& endpoint, const std::string& outpu
                     if (!summary.messages)
                         summary.start_log_ns = image_summary.start_log_ns;
                     else
-                        summary.start_log_ns = std::min(summary.start_log_ns, image_summary.start_log_ns);
+                        summary.start_log_ns =
+                            std::min(summary.start_log_ns, image_summary.start_log_ns);
                     summary.end_log_ns = std::max(summary.end_log_ns, image_summary.end_log_ns);
                 }
                 summary.messages += image_summary.messages;
@@ -220,7 +227,8 @@ RecorderSummary record_bus(const std::string& endpoint, const std::string& outpu
             if (entry.bytes() > limit - bytes) {
                 auto& count = image ? camera_dropped : dropped;
                 if (++count == 1)
-                    aviator::Logger::warn("aviator_logger DEGRADED: {} queue overflow", (image ? "camera" : "bus"));
+                    aviator::Logger::warn("aviator_logger DEGRADED: {} queue overflow",
+                                          (image ? "camera" : "bus"));
                 return;
             }
             bytes += entry.bytes();

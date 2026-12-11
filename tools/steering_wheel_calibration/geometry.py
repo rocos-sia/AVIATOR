@@ -3,6 +3,7 @@
 Camera detections use a target-to-camera pose.  Therefore the relative motion
 from a zero pose to a later pose is ``T_current @ inverse(T_zero)``.
 """
+
 from __future__ import annotations
 
 import math
@@ -28,11 +29,14 @@ def quaternion_to_rotation(quaternion: Any) -> np.ndarray:
     if norm < 1e-12:
         raise CalibrationError("orientation quaternion has zero norm")
     qx, qy, qz, qw = np.array([qx, qy, qz, qw]) / norm
-    return np.array([
-        [1 - 2 * (qy * qy + qz * qz), 2 * (qx * qy - qz * qw), 2 * (qx * qz + qy * qw)],
-        [2 * (qx * qy + qz * qw), 1 - 2 * (qx * qx + qz * qz), 2 * (qy * qz - qx * qw)],
-        [2 * (qx * qz - qy * qw), 2 * (qy * qz + qx * qw), 1 - 2 * (qx * qx + qy * qy)],
-    ], dtype=float)
+    return np.array(
+        [
+            [1 - 2 * (qy * qy + qz * qz), 2 * (qx * qy - qz * qw), 2 * (qx * qz + qy * qw)],
+            [2 * (qx * qy + qz * qw), 1 - 2 * (qx * qx + qz * qz), 2 * (qy * qz - qx * qw)],
+            [2 * (qx * qz - qy * qw), 2 * (qy * qz + qx * qw), 1 - 2 * (qx * qx + qy * qy)],
+        ],
+        dtype=float,
+    )
 
 
 def rotation_to_quaternion(rotation: Any) -> list[float]:
@@ -162,9 +166,13 @@ def rotation_axis(rotation: Any, fallback_translation: Any | None = None) -> np.
     matrix = np.asarray(rotation, dtype=float)
     if matrix.shape != (3, 3) or not np.all(np.isfinite(matrix)):
         raise CalibrationError("rotation must be a finite 3x3 matrix")
-    skew = np.array([matrix[2, 1] - matrix[1, 2],
-                     matrix[0, 2] - matrix[2, 0],
-                     matrix[1, 0] - matrix[0, 1]], dtype=float) / 2
+    skew = (
+        np.array(
+            [matrix[2, 1] - matrix[1, 2], matrix[0, 2] - matrix[2, 0], matrix[1, 0] - matrix[0, 1]],
+            dtype=float,
+        )
+        / 2
+    )
     sine = float(np.linalg.norm(skew))
     if sine > 1e-8:
         return _canonical_axis(skew)
@@ -191,11 +199,22 @@ def screw_parameters(relative: Any, axis_hint: Any | None = None) -> dict[str, A
         raise CalibrationError("relative transform must be a finite 4x4 matrix")
     rotation = transform[:3, :3]
     translation = transform[:3, 3]
-    axis = _canonical_axis(_finite_vector(axis_hint, 3, "axis_hint")) if axis_hint is not None \
+    axis = (
+        _canonical_axis(_finite_vector(axis_hint, 3, "axis_hint"))
+        if axis_hint is not None
         else rotation_axis(rotation, translation)
-    skew = np.array([rotation[2, 1] - rotation[1, 2],
-                     rotation[0, 2] - rotation[2, 0],
-                     rotation[1, 0] - rotation[0, 1]], dtype=float) / 2
+    )
+    skew = (
+        np.array(
+            [
+                rotation[2, 1] - rotation[1, 2],
+                rotation[0, 2] - rotation[2, 0],
+                rotation[1, 0] - rotation[0, 1],
+            ],
+            dtype=float,
+        )
+        / 2
+    )
     cosine = max(-1.0, min(1.0, (float(np.trace(rotation)) - 1) / 2))
     angle = math.atan2(float(np.dot(axis, skew)), cosine)
     axial_translation = float(np.dot(axis, translation))
@@ -203,8 +222,9 @@ def screw_parameters(relative: Any, axis_hint: Any | None = None) -> dict[str, A
     point = None
     if abs(angle) > 1e-8:
         # Solve (I-R)p = t - d*u and choose the point closest to the origin.
-        point = np.linalg.lstsq(np.eye(3) - rotation,
-                                translation - axial_translation * axis, rcond=None)[0]
+        point = np.linalg.lstsq(
+            np.eye(3) - rotation, translation - axial_translation * axis, rcond=None
+        )[0]
         point = point - np.dot(point, axis) * axis
     return {
         "axis_direction": axis,
@@ -224,15 +244,21 @@ def calibrate_from_poses(zero: np.ndarray, second: np.ndarray) -> dict[str, Any]
     return motion
 
 
-def evaluate_pose(zero: np.ndarray, current: np.ndarray, axis: Any, *,
-                  min_axis_rotation_rad: float = math.radians(3.0)) -> dict[str, Any]:
+def evaluate_pose(
+    zero: np.ndarray,
+    current: np.ndarray,
+    axis: Any,
+    *,
+    min_axis_rotation_rad: float = math.radians(3.0),
+) -> dict[str, Any]:
     if not math.isfinite(min_axis_rotation_rad) or not 0 <= min_axis_rotation_rad <= math.pi:
         raise CalibrationError("min_axis_rotation_rad must be finite and in [0, pi]")
     relative = relative_transform(zero, current)
     motion = screw_parameters(relative, axis_hint=axis)
     quaternion = np.asarray(rotation_to_quaternion(relative[:3, :3]))
-    rotation_magnitude = 2 * math.atan2(float(np.linalg.norm(quaternion[:3])),
-                                       abs(float(quaternion[3])))
+    rotation_magnitude = 2 * math.atan2(
+        float(np.linalg.norm(quaternion[:3])), abs(float(quaternion[3]))
+    )
     # Estimate the axis independently from the current point and the zero
     # point only when rotation is large enough to avoid normalizing pose noise.
     # Use the full rotation magnitude: the angle projected onto the stored

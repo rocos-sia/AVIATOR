@@ -2,10 +2,10 @@
 // SDK isolation boundary: no KDL/Eigen/SDK types cross this interface.
 #include <array>
 #include <cstdint>
-#include <vector>
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 namespace aviator {
 struct RokaeSample {
     double received_time = 0; // Monotonic receipt time; repeated reads retain this timestamp.
@@ -18,9 +18,9 @@ struct RokaeTiming {
     int policy = -1, priority = -1;
 };
 class RokaeArm {
-public:
-    RokaeArm(const std::string &ip, const std::string &local_ip,
-             const std::array<double, 16> &tool, const std::array<double, 7> &stiffness);
+  public:
+    RokaeArm(const std::string& ip, const std::string& local_ip, const std::array<double, 16>& tool,
+             const std::array<double, 7>& stiffness);
     ~RokaeArm();
     std::array<double, 7> position() const;
     std::string diagnostics() const;
@@ -29,16 +29,17 @@ public:
     void pollTargetTrace();
     bool motionFailed() const;
     void prepare(const std::function<void()>& cancelled = [] {}); // 上电前及 SDK 阶段间检查取消。
-    void start(std::function<std::array<double, 7>(const RokaeSample &)> callback,
-               std::function<void(const std::array<double, 7> &)> initialize_target,
-               const std::function<void()>& cancelled = [] {});
+    void start(
+        std::function<std::array<double, 7>(const RokaeSample&)> callback,
+        std::function<void(const std::array<double, 7>&)> initialize_target,
+        const std::function<void()>& cancelled = [] {});
     void pauseImpedance(const std::function<void()>& cancelled = [] {});
     void setPausedStiffness(const std::array<double, 7>&);
     void resumeImpedance(const std::function<void()>& check);
     void stop();
     void emergencyStop(); // Power off and read back powerState before receiver/trace cleanup.
-private:
+  private:
     class Impl;
     std::unique_ptr<Impl> impl_;
 };
-}
+} // namespace aviator

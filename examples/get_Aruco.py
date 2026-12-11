@@ -53,7 +53,7 @@
 #         cv2.aruco.drawDetectedMarkers(image_copy, marker_corners)
 #     if not (charuco_ids is None) and len(charuco_ids) > 0:
 #         cv2.aruco.drawDetectedCornersCharuco(image_copy, charuco_corners, charuco_ids)
-    
+
 #         if len(cam_matrix) > 0 and len(charuco_ids) >= 6:
 #             try:
 #                 obj_points, img_points = board.matchImagePoints(charuco_corners, charuco_ids)
@@ -79,7 +79,7 @@
 #     cv2.imshow("out", image_copy)
 #     if cv2.waitKey(1) & 0xFF == ord('q'):
 #             break
-    
+
 # pipeline.stop()
 # cv2.destroyAllWindows()
 
@@ -104,11 +104,10 @@ profile = pipeline.start(config)
 
 intrinsics = profile.get_stream(rs.stream.color).as_video_stream_profile().get_intrinsics()
 
-camera_matrix = np.array([
-    [intrinsics.fx, 0, intrinsics.ppx],
-    [0, intrinsics.fy, intrinsics.ppy],
-    [0, 0, 1]
-], dtype=np.float32)
+camera_matrix = np.array(
+    [[intrinsics.fx, 0, intrinsics.ppx], [0, intrinsics.fy, intrinsics.ppy], [0, 0, 1]],
+    dtype=np.float32,
+)
 
 dist_coeffs = np.asarray(intrinsics.coeffs, dtype=np.float32).reshape(-1, 1)
 
@@ -130,6 +129,7 @@ detector = aruco.CharucoDetector(board)
 # qx, qy, qz, qw
 # =========================
 
+
 def rvec_to_quaternion(rvec):
     R, _ = cv2.Rodrigues(rvec)
     qw = np.sqrt(max(0, 1 + np.trace(R))) / 2
@@ -149,7 +149,6 @@ print("Camera Matrix:\n", camera_matrix)
 print("Distortion:", dist_coeffs.reshape(-1))
 
 while True:
-
     frames = pipeline.wait_for_frames()
     color_frame = frames.get_color_frame()
     if not color_frame:
@@ -172,31 +171,102 @@ while True:
         for point, idx in zip(corners, ids):
             x, y = int(point[0]), int(point[1])
             cv2.circle(display, (x, y), 4, (0, 255, 0), -1)
-            cv2.putText(display, str(int(idx)), (x + 5, y - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 255, 255), 1, cv2.LINE_AA)
+            cv2.putText(
+                display,
+                str(int(idx)),
+                (x + 5, y - 5),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.45,
+                (0, 255, 255),
+                1,
+                cv2.LINE_AA,
+            )
 
         # PnP
         if len(charuco_ids) >= 6:
-
             obj_points, img_points = board.matchImagePoints(charuco_corners, charuco_ids)
             success, rvec, tvec = cv2.solvePnP(obj_points, img_points, camera_matrix, dist_coeffs)
 
             if success:
-
                 cv2.drawFrameAxes(display, camera_matrix, dist_coeffs, rvec, tvec, 0.1)
 
                 x, y, z = tvec.flatten() * 1000.0
                 qx, qy, qz, qw = rvec_to_quaternion(rvec)
 
-                cv2.putText(display, f"X: {x:.2f} mm", (20, 35), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (0, 255, 0), 2)
-                cv2.putText(display, f"Y: {y:.2f} mm", (20, 65), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (0, 255, 0), 2)
-                cv2.putText(display, f"Z: {z:.2f} mm", (20, 95), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (0, 255, 0), 2)
+                cv2.putText(
+                    display,
+                    f"X: {x:.2f} mm",
+                    (20, 35),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.65,
+                    (0, 255, 0),
+                    2,
+                )
+                cv2.putText(
+                    display,
+                    f"Y: {y:.2f} mm",
+                    (20, 65),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.65,
+                    (0, 255, 0),
+                    2,
+                )
+                cv2.putText(
+                    display,
+                    f"Z: {z:.2f} mm",
+                    (20, 95),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.65,
+                    (0, 255, 0),
+                    2,
+                )
 
-                cv2.putText(display, f"qx: {qx:.6f}", (20, 135), cv2.FONT_HERSHEY_SIMPLEX, 0.60, (255, 255, 0), 2)
-                cv2.putText(display, f"qy: {qy:.6f}", (20, 165), cv2.FONT_HERSHEY_SIMPLEX, 0.60, (255, 255, 0), 2)
-                cv2.putText(display, f"qz: {qz:.6f}", (20, 195), cv2.FONT_HERSHEY_SIMPLEX, 0.60, (255, 255, 0), 2)
-                cv2.putText(display, f"qw: {qw:.6f}", (20, 225), cv2.FONT_HERSHEY_SIMPLEX, 0.60, (255, 255, 0), 2)
+                cv2.putText(
+                    display,
+                    f"qx: {qx:.6f}",
+                    (20, 135),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.60,
+                    (255, 255, 0),
+                    2,
+                )
+                cv2.putText(
+                    display,
+                    f"qy: {qy:.6f}",
+                    (20, 165),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.60,
+                    (255, 255, 0),
+                    2,
+                )
+                cv2.putText(
+                    display,
+                    f"qz: {qz:.6f}",
+                    (20, 195),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.60,
+                    (255, 255, 0),
+                    2,
+                )
+                cv2.putText(
+                    display,
+                    f"qw: {qw:.6f}",
+                    (20, 225),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.60,
+                    (255, 255, 0),
+                    2,
+                )
 
-                cv2.putText(display, f"ChArUco: {len(charuco_ids)} points", (20, HEIGHT - 20), cv2.FONT_HERSHEY_SIMPLEX, 0.60, (255, 255, 255), 2)
+                cv2.putText(
+                    display,
+                    f"ChArUco: {len(charuco_ids)} points",
+                    (20, HEIGHT - 20),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.60,
+                    (255, 255, 255),
+                    2,
+                )
 
     cv2.imshow("D436 ChArUco Pose", display)
 

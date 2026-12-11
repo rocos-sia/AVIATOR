@@ -8,7 +8,8 @@
 namespace t6 = aviator::t6;
 
 void require(bool condition, const char* message) {
-    if (!condition) throw std::runtime_error(message);
+    if (!condition)
+        throw std::runtime_error(message);
 }
 
 int main(int argc, char** argv) {
@@ -37,7 +38,7 @@ int main(int argc, char** argv) {
         require(initial.status == t6::Status::ok && !initial.has_command,
                 "First call must acquire phase without a command");
         require(std::abs(initial.estimate.phi[0]) < 1e-6 &&
-                std::abs(initial.estimate.phi[1]) < 1e-6,
+                    std::abs(initial.estimate.phi[1]) < 1e-6,
                 "Initial inverse-LUT phase is wrong");
 
         feedback.time = 0.01;
@@ -59,8 +60,8 @@ int main(int argc, char** argv) {
         auto reduced_limits = limits;
         double nominal_step_speed = 0;
         for (int j = 0; j < 14; ++j)
-            nominal_step_speed = std::max(nominal_step_speed,
-                std::abs(command.q[j] - initial_q[j]) / 0.01);
+            nominal_step_speed =
+                std::max(nominal_step_speed, std::abs(command.q[j] - initial_q[j]) / 0.01);
         require(nominal_step_speed > 0, "Policy produced no testable joint step");
         reduced_limits.max_joint_speed = nominal_step_speed * 0.75;
         t6::T6 reduced(argv[1], argv[2], reduced_limits);
@@ -72,9 +73,9 @@ int main(int argc, char** argv) {
         reduced_feedback.time = 0.01;
         auto protected_step = reduced(reduced_feedback, x);
         require(protected_step.has_command && protected_step.intervened &&
-                protected_step.max_joint_speed <= reduced_limits.max_joint_speed &&
-                std::abs(protected_step.executed_action[0]) <
-                    std::abs(protected_step.action[0]),
+                    protected_step.max_joint_speed <= reduced_limits.max_joint_speed &&
+                    std::abs(protected_step.executed_action[0]) <
+                        std::abs(protected_step.action[0]),
                 "Unsafe raw policy action was not reduced before execution");
 
         feedback.time = 0.03;
@@ -84,7 +85,7 @@ int main(int argc, char** argv) {
         require(bad.status == t6::Status::reconstruction_error && !bad.has_command,
                 "Off-manifold feedback was not rejected");
         require(bad.stage == t6::CheckStage::feedback && !bad.has_action && bad.new_failure &&
-                bad.has_evaluated_sample,
+                    bad.has_evaluated_sample,
                 "Feedback rejection was mislabeled as a policy rejection");
         auto latched = run(feedback, x);
         require(latched.status == bad.status && !latched.has_command && !latched.new_failure,
@@ -92,33 +93,29 @@ int main(int argc, char** argv) {
 
         feedback.q = lookup.query(x, {0, 0}).q;
         auto rearmed = run(feedback, x, true);
-        require(rearmed.status == t6::Status::ok && !rearmed.has_command,
-                "Explicit rearm failed");
+        require(rearmed.status == t6::Status::ok && !rearmed.has_command, "Explicit rearm failed");
         feedback.time = 0.05;
         auto late = run(feedback, x);
         require(late.status == t6::Status::timing && !late.has_command,
                 "Feedback timing violation was not rejected");
-        require(run(feedback, x, true).status == t6::Status::ok,
-                "Second rearm failed");
+        require(run(feedback, x, true).status == t6::Status::ok, "Second rearm failed");
         feedback.time = 0.06;
         auto infeasible = run(feedback, {100, -0.08});
         require(infeasible.status == t6::Status::grid_exit && !infeasible.has_command &&
-                infeasible.new_failure && infeasible.has_action &&
-                infeasible.stage == t6::CheckStage::policy_command &&
-                !infeasible.has_evaluated_sample &&
-                infeasible.candidate_x[0] == 100 &&
-                std::isfinite(infeasible.candidate_phi[0]) &&
-                std::isfinite(infeasible.candidate_phi[1]),
+                    infeasible.new_failure && infeasible.has_action &&
+                    infeasible.stage == t6::CheckStage::policy_command &&
+                    !infeasible.has_evaluated_sample && infeasible.candidate_x[0] == 100 &&
+                    std::isfinite(infeasible.candidate_phi[0]) &&
+                    std::isfinite(infeasible.candidate_phi[1]),
                 "Infeasible policy proposal was not recorded");
         require(!run(feedback, x).new_failure,
                 "Latched failure was incorrectly reported as a new event");
-        require(run(feedback, x, true).status == t6::Status::ok,
-                "Third rearm failed");
+        require(run(feedback, x, true).status == t6::Status::ok, "Third rearm failed");
         feedback.time = 0.07;
         auto invalid_target = run(feedback, {NAN, -0.08});
         require(invalid_target.status == t6::Status::invalid_target &&
-                invalid_target.stage == t6::CheckStage::target &&
-                !invalid_target.has_action && !invalid_target.has_command,
+                    invalid_target.stage == t6::CheckStage::target && !invalid_target.has_action &&
+                    !invalid_target.has_command,
                 "Invalid target was not rejected before inference");
         std::cout << "reconstruction, latch, rearm, and timing gates passed\n";
         return 0;

@@ -12,6 +12,7 @@ import uuid
 
 import yaml
 import zmq
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tests"))
 from robot_state_machine_process_test import port
 
 
@@ -21,6 +22,7 @@ def main():
     folder = Path(tempfile.mkdtemp(prefix="aviator-following-"))
     print(f"Following process logs: {folder}", flush=True)
     config = yaml.safe_load((root / "config/system.yaml").read_text())
+    config["startup"] = {"auto_home": False}  # This fixture explicitly exercises manual startup.
     config["core_hand"]["grasp_verification_config"] = str(root / "config/inspire_hand.yaml")
     config["photoelectric_emergency"] = {"enabled": False}  # This fixture has no optical input.
     robot = yaml.safe_load((root / "config/robot.yaml").read_text())
@@ -160,6 +162,11 @@ def main():
     try:
         start("bus", [bus, "--input", endpoints[0], "--output", endpoints[1], "--lock-file", str(folder / "bus.lock")])
         start("simulation", [simulation, "--config", str(folder / "system.yaml"), "--headless", "--no-camera"])
+        ready_deadline = time.monotonic() + 30
+        while 'READY simulation' not in (folder / 'simulation.log').read_text():
+            if time.monotonic() >= ready_deadline:
+                raise RuntimeError('Simulation setup did not become ready in 30 s')
+            time.sleep(.01)
         start("core", [core, "--config", str(folder / "system.yaml"), "--operation-service", endpoints[3]])
         state("READY", 30)
         wait(lambda m: m["system"].get("input_ready"))

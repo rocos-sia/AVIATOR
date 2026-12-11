@@ -1,4 +1,5 @@
 """Standard-library client for the persistent Rokae SDK session."""
+
 from pathlib import Path
 import json
 import queue
@@ -10,6 +11,7 @@ import time
 
 class NativeSession:
     """One SDK-owning child for the whole UI session; JSON requests are serialized."""
+
     def __init__(self, executable, robot_config, dry_run, log_dir, log, *, error_type=RuntimeError):
         self.error_type = error_type
         self.log = log
@@ -34,10 +36,17 @@ class NativeSession:
         if dry_run:
             argv.append("--dry-run")
         try:
-            self.process = subprocess.Popen(argv, cwd=self.sdk_work_dir, stdin=subprocess.PIPE,
-                                            stdout=subprocess.PIPE, stderr=self._errors,
-                                            text=True, encoding="utf-8", bufsize=1,
-                                            start_new_session=True)
+            self.process = subprocess.Popen(
+                argv,
+                cwd=self.sdk_work_dir,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=self._errors,
+                text=True,
+                encoding="utf-8",
+                bufsize=1,
+                start_new_session=True,
+            )
         except BaseException:
             self._errors.close()
             raise
@@ -95,8 +104,10 @@ class NativeSession:
                         self.process.kill()
                         self.process.wait(timeout=3)
                         errors.append("机械臂 SDK 无响应，已终止自有会话进程；请现场确认机器人状态")
-            if self.process.returncode and not (self.process.returncode == 128 + signal.SIGTERM
-                    and "Session cleanup complete" in self.log_path.read_text(errors="replace")):
+            if self.process.returncode and not (
+                self.process.returncode == 128 + signal.SIGTERM
+                and "Session cleanup complete" in self.log_path.read_text(errors="replace")
+            ):
                 errors.append(f"机械臂会话退出码 {self.process.returncode}；日志 {self.log_path}")
         finally:
             self._reader.join(timeout=1)

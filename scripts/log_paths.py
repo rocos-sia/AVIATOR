@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Persistent runtime logs shared by source and installed entry points."""
+
 import argparse
 import os
 from pathlib import Path

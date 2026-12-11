@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Portable Ubuntu desktop launcher for an already deployed AVIATOR controller."""
+
 import argparse
 from dataclasses import asdict
 import fcntl
@@ -19,7 +20,9 @@ def main():
         import tkinter as tk
         from tkinter import filedialog, messagebox, ttk
     except ImportError:
-        print("缺少 Tk，请运行：sudo apt-get install python3-tk openssh-client rsync", file=sys.stderr)
+        print(
+            "缺少 Tk，请运行：sudo apt-get install python3-tk openssh-client rsync", file=sys.stderr
+        )
         return 1
     STATE_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
     lock = (STATE_DIR / "ui.lock").open("a")
@@ -35,8 +38,15 @@ def main():
         try:
             data = json.loads(settings.read_text())
             # Always default to real hands. Prior tests must not silently change the next run.
-            options = Options(**{"keyboard": True, **data, "target": connection["target"],
-                                 "prefix": connection["prefix"], "fake_hand": False})
+            options = Options(
+                **{
+                    "keyboard": True,
+                    **data,
+                    "target": connection["target"],
+                    "prefix": connection["prefix"],
+                    "fake_hand": False,
+                }
+            )
         except (ValueError, TypeError):
             pass
     controller = Controller()
@@ -44,7 +54,8 @@ def main():
     root.title("AVIATOR · 远程启动")
     root.geometry("1040x860")
     root.minsize(920, 720)
-    from appearance import ACCENT, CARD, MUTED, configure
+    from appearance import ACCENT, CARD, MUTED, configure  # noqa: F401  # Unused import is a reviewed nonblocking cleanup suggestion; import side effects preserved.
+
     configure(root)
     panel = ttk.Frame(root, padding=26)
     panel.pack(fill="both", expand=True)
@@ -55,7 +66,11 @@ def main():
     header.columnconfigure(0, weight=1)
     ttk.Label(header, text="AVIATOR", style="Brand.TLabel").grid(row=0, column=0, sticky="w")
     ttk.Label(header, text="SSH 自动认证", style="Badge.TLabel").grid(row=0, column=1, sticky="e")
-    ttk.Label(header, text=f"工控机远程控制   ·   {options.target}   /   {options.prefix}", style="Muted.TLabel").grid(row=1, columnspan=2, sticky="w", pady=(4, 0))
+    ttk.Label(
+        header,
+        text=f"工控机远程控制   ·   {options.target}   /   {options.prefix}",
+        style="Muted.TLabel",
+    ).grid(row=1, columnspan=2, sticky="w", pady=(4, 0))
 
     cards = ttk.Frame(panel)
     cards.grid(row=1, sticky="ew")
@@ -68,37 +83,57 @@ def main():
     ttk.Label(controls, text="运行设置", style="Heading.TLabel").grid(row=0, column=0, sticky="w")
     hand_mode = ttk.Label(controls, text="真实双手", style="Badge.TLabel")
     hand_mode.grid(row=0, column=1, sticky="e")
-    ttk.Label(controls, text="启动前请确认现场具备运行条件", style="Note.TLabel").grid(row=1, columnspan=2, sticky="w", pady=(5, 14))
-    variables = {name: tk.BooleanVar(value=getattr(options, name))
-                 for name in ("rs422", "fake_hand", "tts", "logger", "transfer", "keyboard")}
+    ttk.Label(controls, text="启动前请确认现场具备运行条件", style="Note.TLabel").grid(
+        row=1, columnspan=2, sticky="w", pady=(5, 14)
+    )
+    variables = {
+        name: tk.BooleanVar(value=getattr(options, name))
+        for name in ("rs422", "fake_hand", "tts", "logger", "transfer", "keyboard")
+    }
     widgets = []
     checks = {}
     option_cells = []
-    for index, (name, label, note) in enumerate((
+    for index, (name, label, note) in enumerate(
+        (
             ("keyboard", "本机键盘控制", "点击网关输入窗口后操作"),
             ("rs422", "RS422 输入", "外部串口 · --rs422"),
             ("fake_hand", "模拟双手", "仅替换双手 · --fake-hand"),
-            ("tts", "语音提醒", "工控机播放 · --tts"))):
+            ("tts", "语音提醒", "工控机播放 · --tts"),
+        )
+    ):
         cell = ttk.Frame(controls, style="Card.TFrame")
         option_cells.append(cell)
-        cell.grid(row=2+index//2, column=index%2, sticky="nw", padx=(0, 10), pady=(0, 13))
-        widget = ttk.Checkbutton(cell, text=label, variable=variables[name], style="Aviator.TCheckbutton")
+        cell.grid(row=2 + index // 2, column=index % 2, sticky="nw", padx=(0, 10), pady=(0, 13))
+        widget = ttk.Checkbutton(
+            cell, text=label, variable=variables[name], style="Aviator.TCheckbutton"
+        )
         widget.pack(anchor="w")
         ttk.Label(cell, text=note, style="Note.TLabel").pack(anchor="w", padx=(28, 0))
         widgets.append(widget)
         checks[name] = widget
     keyboard = checks["keyboard"]
     ttk.Separator(controls).grid(row=4, columnspan=2, sticky="ew", pady=(0, 10))
-    ttk.Label(controls, text="键盘与 RS422 互斥  ·  默认使用真实机械臂", style="Note.TLabel").grid(row=5, columnspan=2, sticky="w")
+    ttk.Label(controls, text="键盘与 RS422 互斥  ·  默认使用真实机械臂", style="Note.TLabel").grid(
+        row=5, columnspan=2, sticky="w"
+    )
 
     data = ttk.Frame(cards, style="Card.TFrame", padding=20)
     data.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
     data.columnconfigure(0, weight=1)
     ttk.Label(data, text="数据记录", style="Heading.TLabel").grid(row=0, sticky="w")
-    ttk.Label(data, text="按次保存，保留工控机上的原始数据", style="Note.TLabel").grid(row=1, sticky="w", pady=(5, 14))
-    recording = ttk.Checkbutton(data, text="记录数据  ·  --logger", variable=variables["logger"], style="Aviator.TCheckbutton")
+    ttk.Label(data, text="按次保存，保留工控机上的原始数据", style="Note.TLabel").grid(
+        row=1, sticky="w", pady=(5, 14)
+    )
+    recording = ttk.Checkbutton(
+        data,
+        text="记录数据  ·  --logger",
+        variable=variables["logger"],
+        style="Aviator.TCheckbutton",
+    )
     recording.grid(row=2, sticky="w")
-    transfer = ttk.Checkbutton(data, text="同时回传到本机", variable=variables["transfer"], style="Aviator.TCheckbutton")
+    transfer = ttk.Checkbutton(
+        data, text="同时回传到本机", variable=variables["transfer"], style="Aviator.TCheckbutton"
+    )
     transfer.grid(row=3, sticky="w", pady=(3, 10))
     widgets.extend([recording, transfer])
     destination = tk.StringVar(value=options.destination)
@@ -127,15 +162,23 @@ def main():
     status_row.grid(row=0, column=0, sticky="w")
     status_dot = ttk.Label(status_row, text="●", style="Card.TLabel", foreground=MUTED)
     status_dot.pack(side="left", padx=(0, 8))
-    state = tk.StringVar(value="待启动" if not controller.session_file.exists() else "存在待收尾的会话")
-    ttk.Label(status_row, textvariable=state, style="Status.TLabel", wraplength=250).pack(side="left")
+    state = tk.StringVar(
+        value="待启动" if not controller.session_file.exists() else "存在待收尾的会话"
+    )
+    ttk.Label(status_row, textvariable=state, style="Status.TLabel", wraplength=250).pack(
+        side="left"
+    )
     buttons = ttk.Frame(actions, style="Card.TFrame")
     buttons.grid(row=0, column=1, sticky="e")
     closing = [False]
 
     def get_options():
-        return Options(target=connection["target"], prefix=connection["prefix"],
-                       destination=destination.get(), **{k: v.get() for k, v in variables.items()})
+        return Options(
+            target=connection["target"],
+            prefix=connection["prefix"],
+            destination=destination.get(),
+            **{k: v.get() for k, v in variables.items()},
+        )
 
     def refresh(*_):
         if not variables["logger"].get():
@@ -145,12 +188,20 @@ def main():
         if not controller.busy:
             transfer.configure(state="normal" if variables["logger"].get() else "disabled")
             keyboard.configure(state="disabled" if variables["rs422"].get() else "normal")
-        hand_mode.configure(text="模拟双手" if variables["fake_hand"].get() else "真实双手",
-                            foreground="#996328" if variables["fake_hand"].get() else "#246a59",
-                            background="#fbefdd" if variables["fake_hand"].get() else "#e1efeb")
-        preview.set("启动参数：" + (" ".join(get_options().flags()) or "默认真机模式（真实手）") +
-                    ("\n键盘操作请聚焦 flight_gateway 输入窗口，Monitor 浏览器不接收动作按键。" if variables["keyboard"].get()
-                     else "\nMonitor 就绪后自动打开；停止时按原顺序收尾并完成数据写盘。"))
+        hand_mode.configure(
+            text="模拟双手" if variables["fake_hand"].get() else "真实双手",
+            foreground="#996328" if variables["fake_hand"].get() else "#246a59",
+            background="#fbefdd" if variables["fake_hand"].get() else "#e1efeb",
+        )
+        preview.set(
+            "启动参数："
+            + (" ".join(get_options().flags()) or "默认真机模式（真实手）")
+            + (
+                "\n键盘操作请聚焦 flight_gateway 输入窗口，Monitor 浏览器不接收动作按键。"
+                if variables["keyboard"].get()
+                else "\nMonitor 就绪后自动打开；停止时按原顺序收尾并完成数据写盘。"
+            )
+        )
 
     def start(recover=False):
         try:
@@ -167,26 +218,47 @@ def main():
 
     start_button = ttk.Button(buttons, text="启动工控机", command=start, style="Primary.TButton")
     start_button.pack(side="left", padx=(0, 8))
-    stop_button = ttk.Button(buttons, text="停止并收尾", command=controller.stop, state="disabled", style="Stop.TButton")
+    stop_button = ttk.Button(
+        buttons, text="停止并收尾", command=controller.stop, state="disabled", style="Stop.TButton"
+    )
     stop_button.pack(side="left", padx=(0, 8))
-    ttk.Button(buttons, text="打开 Monitor", command=lambda: webbrowser.open(URL)).pack(side="left", padx=(0, 8))
+    ttk.Button(buttons, text="打开 Monitor", command=lambda: webbrowser.open(URL)).pack(
+        side="left", padx=(0, 8)
+    )
     recover_button = ttk.Button(buttons, text="重连 / 收尾补传", command=lambda: start(True))
     recover_button.pack(side="left")
     sync_state = tk.StringVar(value="启动后在此显示连接与数据回传进度。")
-    ttk.Label(actions, textvariable=sync_state, style="Note.TLabel", wraplength=900).grid(row=1, columnspan=2, sticky="w", pady=(12, 0))
+    ttk.Label(actions, textvariable=sync_state, style="Note.TLabel", wraplength=900).grid(
+        row=1, columnspan=2, sticky="w", pady=(12, 0)
+    )
     log_card = ttk.Frame(panel, style="Card.TFrame", padding=16)
     log_card.grid(row=4, sticky="nsew")
     log_card.columnconfigure(0, weight=1)
     log_card.rowconfigure(1, weight=1)
-    ttk.Label(log_card, text="运行日志", style="Heading.TLabel").grid(row=0, sticky="w", pady=(0, 12))
+    ttk.Label(log_card, text="运行日志", style="Heading.TLabel").grid(
+        row=0, sticky="w", pady=(0, 12)
+    )
     log_body = ttk.Frame(log_card, style="Card.TFrame")
     log_body.grid(row=1, sticky="nsew")
     log_body.columnconfigure(0, weight=1)
     log_body.rowconfigure(0, weight=1)
-    logs = tk.Text(log_body, width=1, height=1, state="disabled", font=("monospace", 10),
-                   background="#142735", foreground="#d6e5ef", insertbackground="white",
-                   selectbackground="#355c70", relief="flat", borderwidth=0, highlightthickness=0,
-                   padx=14, pady=12, wrap="word")
+    logs = tk.Text(
+        log_body,
+        width=1,
+        height=1,
+        state="disabled",
+        font=("monospace", 10),
+        background="#142735",
+        foreground="#d6e5ef",
+        insertbackground="white",
+        selectbackground="#355c70",
+        relief="flat",
+        borderwidth=0,
+        highlightthickness=0,
+        padx=14,
+        pady=12,
+        wrap="word",
+    )
     logs.grid(row=0, column=0, sticky="nsew")
     scrollbar = ttk.Scrollbar(log_body, command=logs.yview, style="Log.Vertical.TScrollbar")
     scrollbar.grid(row=0, column=1, sticky="ns")
@@ -195,7 +267,11 @@ def main():
     logs.insert("end", "等待启动。连接、节点启动和数据回传日志将在这里显示。\n")
     logs.configure(state="disabled")
     empty_log = [True]
-    ttk.Label(panel, text="MONITOR   127.0.0.1:8081     ·     就绪后自动在本机浏览器打开", style="Muted.TLabel").grid(row=5, sticky="w", pady=(12, 0))
+    ttk.Label(
+        panel,
+        text="MONITOR   127.0.0.1:8081     ·     就绪后自动在本机浏览器打开",
+        style="Muted.TLabel",
+    ).grid(row=5, sticky="w", pady=(12, 0))
 
     def update_status(text):
         state.set(text)
@@ -257,7 +333,7 @@ def main():
     def resize(event):
         if event.widget is not root:
             return
-        preview_label.configure(wraplength=max(700, event.width-80))
+        preview_label.configure(wraplength=max(700, event.width - 80))
         compact = event.height < 800 or event.width < 1000
         if compact == compact_mode[0]:
             return

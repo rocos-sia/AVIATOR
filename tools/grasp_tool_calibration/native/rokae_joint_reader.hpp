@@ -9,14 +9,14 @@
 namespace aviator::calibration {
 
 class RokaeJointReader {
- public:
+  public:
     explicit RokaeJointReader(const std::string& ip);
     ~RokaeJointReader();
     RokaeJointReader(const RokaeJointReader&) = delete;
     RokaeJointReader& operator=(const RokaeJointReader&) = delete;
     std::array<double, 7> position();
 
- private:
+  private:
     class Impl;
     std::unique_ptr<Impl> impl_;
 };

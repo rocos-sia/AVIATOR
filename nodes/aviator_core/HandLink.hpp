@@ -9,7 +9,7 @@ namespace aviator {
 // Independent Core hand connection. No arm mutex, planning work or arm sockets here.
 // Callers update a whole dual-hand target; this worker owns both ZMQ sockets.
 class HandLink {
-public:
+  public:
     struct Status {
         Json body;
         bool fresh;
@@ -38,7 +38,8 @@ public:
     std::string blockingFault() const { return blockingDiagnostic().reason; }
     FaultDiagnostic blockingDiagnostic() const;
     Status status() const;
-private:
+
+  private:
     void warnLocked(const std::string& reason, bool continuing = false); // mutex_ held.
     void io(zmq::context_t&, const MotionConfig&, const std::string& session,
             const std::atomic<uint64_t>& heartbeat);

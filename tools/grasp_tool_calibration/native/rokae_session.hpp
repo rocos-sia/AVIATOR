@@ -3,11 +3,11 @@
 // The SDK and its Eigen/KDL symbols remain inside the existing shared-library
 // isolation boundary. Only standard-library values cross this interface.
 #include <array>
-#include <cstdint>
-#include <vector>
 #include <csignal>
+#include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace aviator::calibration {
 
@@ -22,8 +22,9 @@ struct SessionArmStatus {
 };
 
 class RokaeSessionArm {
- public:
-    explicit RokaeSessionArm(std::string ip, const volatile std::sig_atomic_t* cancellation = nullptr);
+  public:
+    explicit RokaeSessionArm(std::string ip,
+                             const volatile std::sig_atomic_t* cancellation = nullptr);
     ~RokaeSessionArm();
     RokaeSessionArm(const RokaeSessionArm&) = delete;
     RokaeSessionArm& operator=(const RokaeSessionArm&) = delete;
@@ -38,7 +39,7 @@ class RokaeSessionArm {
     void startHand();
     std::vector<uint8_t> handTransfer(const std::vector<uint8_t>&, size_t);
 
- private:
+  private:
     class Impl;
     std::unique_ptr<Impl> impl_;
 };

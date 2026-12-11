@@ -10,53 +10,73 @@ namespace {
 Json field(const Json& body, const char* path) {
     try {
         const auto& value = body.at(Json::json_pointer(path));
-        if (value.is_string()) return value.get<std::string>().substr(0, 128);
-        if (value.is_primitive()) return value;
-    } catch (const Json::exception&) {}
+        if (value.is_string())
+            return value.get<std::string>().substr(0, 128);
+        if (value.is_primitive())
+            return value;
+    } catch (const Json::exception&) {
+    }
     return nullptr;
 }
 Json saved_operation(const Json& input, std::uint64_t now, bool same_clock) {
-    if (input.is_null()) return nullptr;
+    if (input.is_null())
+        return nullptr;
     try {
         const auto integer = [](const Json& value, std::uint64_t maximum) {
-            if (!value.is_number_integer() || value.get<double>() < 0 || value.get<double>() > maximum)
+            if (!value.is_number_integer() || value.get<double>() < 0 ||
+                value.get<double>() > maximum)
                 throw std::invalid_argument("invalid operation number");
             return value.get<std::uint64_t>();
         };
         const auto& bytes = input.at("raw_bytes");
-        if (!bytes.is_array() || bytes.size() != 32) throw std::invalid_argument("frame size");
-        for (const auto& b : bytes) integer(b, 255);
+        if (!bytes.is_array() || bytes.size() != 32)
+            throw std::invalid_argument("frame size");
+        for (const auto& b : bytes)
+            integer(b, 255);
         const auto op = bytes[3].get<unsigned>();
         unsigned sum = 0;
-        for (unsigned i = 2; i < 31; ++i) sum += bytes[i].get<unsigned>();
-        if (bytes[0] != 235 || bytes[1] != 144 || (sum & 255) != bytes[31] ||
-            !op || op > 0x60 || op % 16) throw std::invalid_argument("invalid operation frame");
+        for (unsigned i = 2; i < 31; ++i)
+            sum += bytes[i].get<unsigned>();
+        if (bytes[0] != 235 || bytes[1] != 144 || (sum & 255) != bytes[31] || !op || op > 0x60 ||
+            op % 16)
+            throw std::invalid_argument("invalid operation frame");
         for (unsigned offset : {4u, 6u}) {
-            const auto word = bytes[offset].get<unsigned>() | (bytes[offset + 1].get<unsigned>() << 8);
+            const auto word =
+                bytes[offset].get<unsigned>() | (bytes[offset + 1].get<unsigned>() << 8);
             const int value = word > 32767 ? int(word) - 65536 : int(word);
             // ICD 1120 positions use the full signed range; only -32768 is invalid.
-            if (value == aviator::wheel::invalid_position) throw std::invalid_argument("operation position");
+            if (value == aviator::wheel::invalid_position)
+                throw std::invalid_argument("operation position");
         }
         const auto sample = integer(input.at("received_mono_us"), aviator::max_json_integer);
         const auto utc = integer(input.at("received_utc_us"), aviator::max_json_integer);
         const auto& id = input.at("request_id");
-        if (!sample || !utc || (!id.is_null() && (!id.is_string() ||
-            id.get_ref<const std::string&>().empty() || id.get_ref<const std::string&>().size() > 128)))
+        if (!sample || !utc ||
+            (!id.is_null() && (!id.is_string() || id.get_ref<const std::string&>().empty() ||
+                               id.get_ref<const std::string&>().size() > 128)))
             throw std::invalid_argument("operation metadata");
-        return {{"raw_bytes", bytes}, {"received_utc_us", utc}, {"request_id", id},
-                {"age_ms", same_clock && now >= sample ? Json((now - sample) / 1000.0) : Json(nullptr)},
-                {"execution", {{"status", id.is_null() ? "RECEIVED" : "CONFIRMED"}}}};
+        return {
+            {"raw_bytes", bytes},
+            {"received_utc_us", utc},
+            {"request_id", id},
+            {"age_ms", same_clock && now >= sample ? Json((now - sample) / 1000.0) : Json(nullptr)},
+            {"execution", {{"status", id.is_null() ? "RECEIVED" : "CONFIRMED"}}}};
     } catch (const std::exception&) {
         return {{"error", "保留的操作帧格式不受支持或损坏"}};
     }
 }
 std::string service_status(const Service& s, std::uint64_t now, const std::string& clock) {
-    if (!s.reply.is_null()) return s.reply.at("status");
-    if (s.observation == "NOT_SENT" || s.observation == "TIMEOUT_UNKNOWN") return s.observation;
-    if (s.request.at("clock_id") != clock) return "CLOCK_UNKNOWN";
+    if (!s.reply.is_null())
+        return s.reply.at("status");
+    if (s.observation == "NOT_SENT" || s.observation == "TIMEOUT_UNKNOWN")
+        return s.observation;
+    if (s.request.at("clock_id") != clock)
+        return "CLOCK_UNKNOWN";
     const auto issued = s.request.at("issued_mono_us").get<std::uint64_t>();
-    if (issued > now) return "FUTURE";
-    if ((now - issued) / 1000 >= s.request.at("deadline_ms").get<std::uint64_t>()) return "TIMEOUT_UNKNOWN";
+    if (issued > now)
+        return "FUTURE";
+    if ((now - issued) / 1000 >= s.request.at("deadline_ms").get<std::uint64_t>())
+        return "TIMEOUT_UNKNOWN";
     return "WAITING";
 }
 // Treat optional observation errors independently of the control message. Only
@@ -80,32 +100,43 @@ Json rs422_snapshot(const Json& input, std::uint64_t now, bool same_clock,
         const auto& channels = input.at("channels");
         if (!timeout || !channels.is_array() || channels.size() != 2)
             throw std::invalid_argument("invalid RS422 channels");
-        Json result{{"format", input.at("format")}, {"selected_channel", selected},
-                    {"blocked", input.at("blocked")}, {"channels", Json::array()}};
+        Json result{{"format", input.at("format")},
+                    {"selected_channel", selected},
+                    {"blocked", input.at("blocked")},
+                    {"channels", Json::array()}};
         for (unsigned i = 0; i < 2; ++i) {
             const auto& channel = channels.at(i);
             const auto& bytes = channel.at("raw_bytes");
-            if (channel.at("channel") != (i ? "B" : "A") ||
-                !channel.at("healthy").is_boolean() || !bytes.is_array() ||
-                (!bytes.empty() && bytes.size() != 32))
+            if (channel.at("channel") != (i ? "B" : "A") || !channel.at("healthy").is_boolean() ||
+                !bytes.is_array() || (!bytes.empty() && bytes.size() != 32))
                 throw std::invalid_argument("invalid RS422 frame");
-            for (const auto& byte : bytes) number(byte, 255);
+            for (const auto& byte : bytes)
+                number(byte, 255);
             const auto sample = number(channel.at("received_mono_us"), aviator::max_json_integer);
             const auto accepted = number(channel.at("accepted_frames"), aviator::max_json_integer);
             const auto rejected = number(channel.at("rejected_bytes"), aviator::max_json_integer);
             const auto age = now >= sample ? now - sample : 0;
             std::string status = "FRESH";
-            if (bytes.empty() || !sample) status = "WAITING";
-            else if (!same_clock) status = "CLOCK_UNKNOWN";
-            else if (sample > now) status = "FUTURE";
-            else if (!channel.at("healthy").get<bool>() || age >= timeout || receive_age >= stream_timeout)
+            if (bytes.empty() || !sample)
+                status = "WAITING";
+            else if (!same_clock)
+                status = "CLOCK_UNKNOWN";
+            else if (sample > now)
+                status = "FUTURE";
+            else if (!channel.at("healthy").get<bool>() || age >= timeout ||
+                     receive_age >= stream_timeout)
                 status = "STALE";
             result["channels"].push_back(
-                {{"channel", channel.at("channel")}, {"raw_bytes", bytes},
-                 {"accepted_frames", accepted}, {"rejected_bytes", rejected},
+                {{"channel", channel.at("channel")},
+                 {"raw_bytes", bytes},
+                 {"accepted_frames", accepted},
+                 {"rejected_bytes", rejected},
                  {"status", status},
-                 {"age_ms", same_clock && sample && now >= sample ? Json(age / 1000.0) : Json(nullptr)},
-                 {"fresh_for_ms", status == "FRESH" ? std::min(timeout - age, stream_timeout - receive_age) / 1000.0 : 0.0}});
+                 {"age_ms",
+                  same_clock && sample && now >= sample ? Json(age / 1000.0) : Json(nullptr)},
+                 {"fresh_for_ms",
+                  status == "FRESH" ? std::min(timeout - age, stream_timeout - receive_age) / 1000.0
+                                    : 0.0}});
             if (channel.contains("last_operation"))
                 result["channels"].back()["last_operation"] =
                     saved_operation(channel.at("last_operation"), now, same_clock);
@@ -115,10 +146,11 @@ Json rs422_snapshot(const Json& input, std::uint64_t now, bool same_clock,
         return {{"error", "RS422 附加数据格式不受支持或损坏"}, {"channels", Json::array()}};
     }
 }
-}
+} // namespace
 void State::reject(const std::string& reason) {
     std::lock_guard<std::mutex> lock(mutex);
-    ++rejected; error = reason.substr(0, 200);
+    ++rejected;
+    error = reason.substr(0, 200);
 }
 void State::ingest(const std::string& topic, const std::string& payload, std::uint64_t now) {
     if (topic == aviator::service_request_topic || topic == aviator::service_reply_topic) {
@@ -127,30 +159,40 @@ void State::ingest(const std::string& topic, const std::string& payload, std::ui
     }
     aviator::Message message;
     std::string reason;
-    if (!aviator::decode(topic, payload, message, reason)) { reject(reason); return; }
+    if (!aviator::decode(topic, payload, message, reason)) {
+        reject(reason);
+        return;
+    }
     std::lock_guard<std::mutex> lock(mutex);
     const auto& h = message.header;
     auto it = std::find_if(streams.begin(), streams.end(), [&](const Stream& s) {
-        return s.message.topic == message.topic && s.message.header.publisher_id == h.publisher_id &&
+        return s.message.topic == message.topic &&
+               s.message.header.publisher_id == h.publisher_id &&
                s.message.header.session_id == h.session_id;
     });
     if (it == streams.end()) {
         if (streams.size() == 64) {
-            streams.erase(std::min_element(streams.begin(), streams.end(),
+            streams.erase(std::min_element(
+                streams.begin(), streams.end(),
                 [](const Stream& a, const Stream& b) { return a.received_us < b.received_us; }));
             ++evicted;
         }
         streams.push_back({next_id++, std::move(message), payload, now, 0, 0, {now}});
         return;
     }
-    if (h.sequence <= it->message.header.sequence) { ++it->duplicates; return; }
+    if (h.sequence <= it->message.header.sequence) {
+        ++it->duplicates;
+        return;
+    }
     it->gaps += h.sequence - it->message.header.sequence - 1;
     // Release the previous (potentially large trajectory) JSON after unlocking,
     // so its destruction does not block HTTP snapshots of arm/hand feedback.
     std::swap(it->message, message);
-    it->payload = payload; it->received_us = now;
+    it->payload = payload;
+    it->received_us = now;
     it->arrivals.push_back(now);
-    while (it->arrivals.size() > 512 || now - it->arrivals.front() > 2000000) it->arrivals.pop_front();
+    while (it->arrivals.size() > 512 || now - it->arrivals.front() > 2000000)
+        it->arrivals.pop_front();
 }
 void State::ingest_service(const std::string& topic, const std::string& payload,
                            std::uint64_t now) {
@@ -166,8 +208,7 @@ void State::ingest_service(const std::string& topic, const std::string& payload,
     }
     std::lock_guard<std::mutex> lock(mutex);
     auto it = std::find_if(services.begin(), services.end(), [&](const Service& s) {
-        return s.client == message.at("client_id") &&
-               s.request_id == message.at("request_id");
+        return s.client == message.at("client_id") && s.request_id == message.at("request_id");
     });
     if (it == services.end()) {
         if (services.size() == 64) {
@@ -236,7 +277,8 @@ void State::ingest_service(const std::string& topic, const std::string& payload,
 std::uint64_t State::timeout_us(aviator::Topic topic) const {
     const auto name = std::string(aviator::topic_name(topic));
     const auto& values = config.at("timeouts_ms");
-    return values.contains(name) ? static_cast<std::uint64_t>(values.at(name).get<double>() * 1000) : 2000000;
+    return values.contains(name) ? static_cast<std::uint64_t>(values.at(name).get<double>() * 1000)
+                                 : 2000000;
 }
 Json State::snapshot(std::uint64_t now, const std::string& clock) {
     std::lock_guard<std::mutex> lock(mutex);
@@ -248,54 +290,86 @@ Json State::snapshot(std::uint64_t now, const std::string& clock) {
         const bool same_clock = h.clock_id == clock;
         std::uint64_t effective_sample = h.sample_mono_us;
         if (s.message.topic == aviator::Topic::flight_command && body.contains("input_state")) {
-            std::uint64_t checked = 0; bool connected = false; std::string reason;
-            if (aviator::read_position_hold(s.message, checked, connected, reason) && connected) effective_sample = checked;
+            std::uint64_t checked = 0;
+            bool connected = false;
+            std::string reason;
+            if (aviator::read_position_hold(s.message, checked, connected, reason) && connected)
+                effective_sample = checked;
         }
         std::string status = "FRESH";
-        if (!same_clock) status = "CLOCK_UNKNOWN";
-        else if (effective_sample > now) status = "FUTURE";
-        else if (now - s.received_us >= limit || now - effective_sample >= limit) status = "STALE";
-        else if (!h.valid) status = "INVALID";
-        if (s.message.topic == aviator::Topic::system_event) status = "EVENT";
+        if (!same_clock)
+            status = "CLOCK_UNKNOWN";
+        else if (effective_sample > now)
+            status = "FUTURE";
+        else if (now - s.received_us >= limit || now - effective_sample >= limit)
+            status = "STALE";
+        else if (!h.valid)
+            status = "INVALID";
+        if (s.message.topic == aviator::Topic::system_event)
+            status = "EVENT";
         if (status == "FRESH" && (s.message.topic == aviator::Topic::arm_command ||
-            s.message.topic == aviator::Topic::hand_command)) {
-            aviator::Origin origin; std::string reason;
-            if (!aviator::read_origin(body, origin, reason) || origin.clock_id != clock) status = "CLOCK_UNKNOWN";
-            else if (origin.sample_mono_us > now) status = "FUTURE";
-            else if (now - origin.sample_mono_us >= 100000) status = "STALE_ORIGIN";
+                                  s.message.topic == aviator::Topic::hand_command)) {
+            aviator::Origin origin;
+            std::string reason;
+            if (!aviator::read_origin(body, origin, reason) || origin.clock_id != clock)
+                status = "CLOCK_UNKNOWN";
+            else if (origin.sample_mono_us > now)
+                status = "FUTURE";
+            else if (now - origin.sample_mono_us >= 100000)
+                status = "STALE_ORIGIN";
         }
-        const auto count = std::count_if(s.arrivals.begin(), s.arrivals.end(),
-            [&](std::uint64_t time) { return now >= time && now - time < 2000000; });
+        const auto count =
+            std::count_if(s.arrivals.begin(), s.arrivals.end(),
+                          [&](std::uint64_t time) { return now >= time && now - time < 2000000; });
         // Fixed 2-second window, including startup; receiving rate, not source rate.
-        Json row{{"id", s.id}, {"topic", aviator::topic_name(s.message.topic)},
-            {"publisher", h.publisher_id}, {"session", h.session_id}, {"sequence", h.sequence},
-            {"valid", h.valid}, {"status", status}, {"hz", count / 2.0},
-            {"age_ms", same_clock && now >= h.sample_mono_us ? Json((now - h.sample_mono_us) / 1000.0) : Json(nullptr)},
-            {"receive_age_ms", (now - s.received_us) / 1000.0}, {"gaps", s.gaps}, {"duplicates", s.duplicates},
-            {"summary", {{"state", field(body, "/system/state")}, {"source", field(body, "/system/control_source")},
-                {"error", field(body, "/system/current_error_code")}, {"last_error", field(body, "/system/last_error_code")},
-                {"roll_deg", field(body, "/control/roll_deg")}, {"pitch_mm", field(body, "/control/pitch_mm")},
-                {"vision", field(body, "/vision/status")}, {"confidence", field(body, "/confidence")}}}};
+        Json row{{"id", s.id},
+                 {"topic", aviator::topic_name(s.message.topic)},
+                 {"publisher", h.publisher_id},
+                 {"session", h.session_id},
+                 {"sequence", h.sequence},
+                 {"valid", h.valid},
+                 {"status", status},
+                 {"hz", count / 2.0},
+                 {"age_ms", same_clock && now >= h.sample_mono_us
+                                ? Json((now - h.sample_mono_us) / 1000.0)
+                                : Json(nullptr)},
+                 {"receive_age_ms", (now - s.received_us) / 1000.0},
+                 {"gaps", s.gaps},
+                 {"duplicates", s.duplicates},
+                 {"summary",
+                  {{"state", field(body, "/system/state")},
+                   {"source", field(body, "/system/control_source")},
+                   {"error", field(body, "/system/current_error_code")},
+                   {"last_error", field(body, "/system/last_error_code")},
+                   {"roll_deg", field(body, "/control/roll_deg")},
+                   {"pitch_mm", field(body, "/control/pitch_mm")},
+                   {"vision", field(body, "/vision/status")},
+                   {"confidence", field(body, "/confidence")}}}};
         if (s.message.topic == aviator::Topic::flight_command && body.contains("rs422")) {
-            row["rs422"] = rs422_snapshot(body.at("rs422"), now, same_clock,
-                                          now - s.received_us, limit);
+            row["rs422"] =
+                rs422_snapshot(body.at("rs422"), now, same_clock, now - s.received_us, limit);
             for (auto& channel : row["rs422"]["channels"]) {
-                if (!channel.contains("last_operation")) continue;
+                if (!channel.contains("last_operation"))
+                    continue;
                 auto& saved = channel["last_operation"];
-                if (saved.is_null() || saved.contains("error") || saved["request_id"].is_null()) continue;
+                if (saved.is_null() || saved.contains("error") || saved["request_id"].is_null())
+                    continue;
                 for (const auto& service : services) {
                     if (service.client != h.publisher_id || service.session != h.session_id ||
-                        service.request_id != saved["request_id"] || service.request.is_null()) continue;
+                        service.request_id != saved["request_id"] || service.request.is_null())
+                        continue;
                     const auto& req = service.request;
                     if (req["target"] != "aviator_core" || req["clock_id"] != h.clock_id ||
                         !req["parameters"].contains("operation_code") ||
                         req["parameters"]["operation_code"] != saved["raw_bytes"][3] ||
-                        (!req["parameters"].contains("source") || req["parameters"]["source"] != "FLIGHT")) continue;
+                        (!req["parameters"].contains("source") ||
+                         req["parameters"]["source"] != "FLIGHT"))
+                        continue;
                     saved["execution"] = {{"status", service_status(service, now, clock)},
-                        {"observation", service.observation},
-                        {"reason", field(service.reply, "/result/reason")},
-                        {"state", field(service.reply, "/result/state")},
-                        {"error_code", field(service.reply, "/error_code")}};
+                                          {"observation", service.observation},
+                                          {"reason", field(service.reply, "/result/reason")},
+                                          {"state", field(service.reply, "/result/state")},
+                                          {"error_code", field(service.reply, "/error_code")}};
                     break;
                 }
             }
@@ -306,8 +380,10 @@ Json State::snapshot(std::uint64_t now, const std::string& clock) {
                 const auto valid = field(body, (base + "/valid").c_str());
                 const auto age = field(body, (base + "/age_ms").c_str());
                 row["summary"][group] = {{"valid", valid}, {"age_ms", nullptr}};
-                if (same_clock && now >= h.sample_mono_us && age.is_number() && age.get<double>() >= 0)
-                    row["summary"][group]["age_ms"] = age.get<double>() + (now - h.sample_mono_us) / 1000.0;
+                if (same_clock && now >= h.sample_mono_us && age.is_number() &&
+                    age.get<double>() >= 0)
+                    row["summary"][group]["age_ms"] =
+                        age.get<double>() + (now - h.sample_mono_us) / 1000.0;
             }
         }
         rows.push_back(std::move(row));
@@ -342,7 +418,9 @@ Json State::snapshot(std::uint64_t now, const std::string& clock) {
 }
 std::string State::detail(unsigned id) {
     std::lock_guard<std::mutex> lock(mutex);
-    for (const auto& stream : streams) if (stream.id == id) return stream.payload;
+    for (const auto& stream : streams)
+        if (stream.id == id)
+            return stream.payload;
     for (const auto& s : services)
         if (s.id == id)
             return Json{{"request", s.request},

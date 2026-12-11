@@ -37,19 +37,22 @@ enum class FaultCode : std::uint16_t {
 // Preserve the source diagnosis through worker futures, contextual wrappers and
 // device feedback. Do not infer codes by matching translated error strings.
 class CodedFault : public std::runtime_error {
-public:
-    CodedFault(FaultCode code, const std::string& reason) : std::runtime_error(reason), code_(code) {}
+  public:
+    CodedFault(FaultCode code, const std::string& reason)
+        : std::runtime_error(reason), code_(code) {}
     FaultCode code() const { return code_; }
-private:
+
+  private:
     FaultCode code_;
 };
 inline FaultCode faultCode(const std::exception& error, FaultCode fallback = FaultCode::unmapped) {
     const auto* coded = dynamic_cast<const CodedFault*>(&error);
     return coded && coded->code() != FaultCode::none && coded->code() != FaultCode::unmapped
-        ? coded->code() : fallback;
+               ? coded->code()
+               : fallback;
 }
 struct FaultDiagnostic {
     std::string reason;
     FaultCode code = FaultCode::unmapped;
 };
-}
+} // namespace aviator

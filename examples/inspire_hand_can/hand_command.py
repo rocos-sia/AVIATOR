@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Compatibility entry point for nodes/aviator_hand/hand_command.py."""
+
 import importlib.util
 from pathlib import Path
 import sys

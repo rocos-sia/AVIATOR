@@ -8,8 +8,8 @@
 #include <cerrno>
 #include <csignal>
 #include <cstring>
-#include <filesystem>
 #include <fcntl.h>
+#include <filesystem>
 #include <iostream>
 #include <poll.h>
 #include <stdexcept>
@@ -23,14 +23,16 @@ namespace {
 volatile std::sig_atomic_t stopping = 0;
 void on_signal(int) { stopping = 1; }
 void require(bool ok, const std::string& message) {
-    if (!ok) throw std::runtime_error(message);
+    if (!ok)
+        throw std::runtime_error(message);
 }
 void keys(const YAML::Node& node, std::initializer_list<const char*> allowed) {
     require(node.IsMap(), "configuration section must be a map");
     for (const auto& entry : node) {
         const auto key = entry.first.as<std::string>();
-        require(std::any_of(allowed.begin(), allowed.end(), [&](const char* s) { return key == s; }),
-                "unknown configuration key: " + key);
+        require(
+            std::any_of(allowed.begin(), allowed.end(), [&](const char* s) { return key == s; }),
+            "unknown configuration key: " + key);
     }
 }
 int bounded(const YAML::Node& node, const char* key, int low, int high) {
@@ -40,13 +42,20 @@ int bounded(const YAML::Node& node, const char* key, int low, int high) {
 }
 speed_t baud_speed(int baud) {
     switch (baud) {
-        case 4800: return B4800;
-        case 9600: return B9600;
-        case 19200: return B19200;
-        case 38400: return B38400;
-        case 57600: return B57600;
-        case 115200: return B115200;
-        default: throw std::runtime_error("unsupported baud_rate (4800/9600/19200/38400/57600/115200)");
+    case 4800:
+        return B4800;
+    case 9600:
+        return B9600;
+    case 19200:
+        return B19200;
+    case 38400:
+        return B38400;
+    case 57600:
+        return B57600;
+    case 115200:
+        return B115200;
+    default:
+        throw std::runtime_error("unsupported baud_rate (4800/9600/19200/38400/57600/115200)");
     }
 }
 struct Config {
@@ -57,11 +66,12 @@ struct Config {
 };
 Config load_config(const std::string& path) {
     const auto root = YAML::LoadFile(path);
-    keys(root, {"serial", "modbus", "poll_hz", "publish_hz", "stale_timeout_ms",
-                "invert", "publisher_id", "publish_endpoint"});
+    keys(root, {"serial", "modbus", "poll_hz", "publish_hz", "stale_timeout_ms", "invert",
+                "publisher_id", "publish_endpoint"});
     const auto serial = root["serial"], modbus = root["modbus"];
     keys(serial, {"device", "baud_rate", "data_bits", "parity", "stop_bits"});
-    keys(modbus, {"slave_address", "input_address", "response_timeout_ms", "reconnect_interval_ms"});
+    keys(modbus,
+         {"slave_address", "input_address", "response_timeout_ms", "reconnect_interval_ms"});
     Config c;
     c.device = serial["device"].as<std::string>();
     require(!c.device.empty() && c.device[0] == '/' && c.device.find('\0') == std::string::npos,
@@ -89,7 +99,8 @@ Config load_config(const std::string& path) {
     c.invert = root["invert"].as<bool>();
     c.publisher = root["publisher_id"].as<std::string>();
     require(!c.publisher.empty() && c.publisher.size() <= 128 &&
-            c.publisher.find('\0') == std::string::npos, "invalid publisher_id");
+                c.publisher.find('\0') == std::string::npos,
+            "invalid publisher_id");
     c.endpoint = root["publish_endpoint"].as<std::string>();
     require(c.endpoint.rfind("tcp://", 0) == 0 && c.endpoint.find('\0') == std::string::npos,
             "publish_endpoint must be a TCP endpoint");
@@ -107,32 +118,42 @@ std::uint16_t crc16(const std::uint8_t* bytes, std::size_t size) {
 }
 
 class TerminalStatus {
-public:
+  public:
     ~TerminalStatus() {
-        if (visible_) std::cout << '\n' << std::flush;
+        if (visible_)
+            std::cout << '\n' << std::flush;
     }
     void show(const std::string& channel, int value, bool valid, const std::string& status) {
-        if (!enabled_) return;
+        if (!enabled_)
+            return;
         std::cout << "\r\033[2K" << channel << '=' << value
-                  << "  valid=" << (valid ? "true" : "false")
-                  << "  status=" << status << std::flush;
+                  << "  valid=" << (valid ? "true" : "false") << "  status=" << status
+                  << std::flush;
         visible_ = true;
     }
     void clear() {
-        if (visible_) std::cout << "\r\033[2K" << std::flush;
+        if (visible_)
+            std::cout << "\r\033[2K" << std::flush;
         visible_ = false;
     }
-private:
+
+  private:
     bool enabled_ = ::isatty(STDOUT_FILENO);
     bool visible_ = false;
 };
 
 // One outstanding request. Serial work never blocks the publication clock.
 class Input {
-public:
+  public:
     Input(const Config& config, TerminalStatus& terminal) : c_(config), terminal_(terminal) {
-        request_ = {static_cast<std::uint8_t>(c_.slave), 2,
-            static_cast<std::uint8_t>(c_.address >> 8), static_cast<std::uint8_t>(c_.address), 0, 1, 0, 0};
+        request_ = {static_cast<std::uint8_t>(c_.slave),
+                    2,
+                    static_cast<std::uint8_t>(c_.address >> 8),
+                    static_cast<std::uint8_t>(c_.address),
+                    0,
+                    1,
+                    0,
+                    0};
         const auto crc = crc16(request_.data(), 6);
         request_[6] = crc & 0xff;
         request_[7] = crc >> 8;
@@ -148,72 +169,106 @@ public:
     }
     void tick(std::uint64_t now) {
         if (fd_ < 0) {
-            if (now < retry_at_) return;
+            if (now < retry_at_)
+                return;
             fd_ = ::open(c_.device.c_str(), O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
-            if (fd_ < 0) { fail(now, "open: " + std::string(std::strerror(errno))); return; }
-            if (flock(fd_, LOCK_EX | LOCK_NB) < 0) { fail(now, "serial device is locked"); return; }
+            if (fd_ < 0) {
+                fail(now, "open: " + std::string(std::strerror(errno)));
+                return;
+            }
+            if (flock(fd_, LOCK_EX | LOCK_NB) < 0) {
+                fail(now, "serial device is locked");
+                return;
+            }
             termios t{};
-            if (tcgetattr(fd_, &t) < 0) { fail(now, "tcgetattr failed"); return; }
+            if (tcgetattr(fd_, &t) < 0) {
+                fail(now, "tcgetattr failed");
+                return;
+            }
             cfmakeraw(&t);
-            t.c_cflag = (t.c_cflag & ~(CSIZE | PARENB | PARODD | CSTOPB | CRTSCTS)) | CS8 | CLOCAL | CREAD;
-            if (c_.parity != "none") t.c_cflag |= PARENB;
-            if (c_.parity == "odd") t.c_cflag |= PARODD;
-            if (c_.stop_bits == 2) t.c_cflag |= CSTOPB;
+            t.c_cflag =
+                (t.c_cflag & ~(CSIZE | PARENB | PARODD | CSTOPB | CRTSCTS)) | CS8 | CLOCAL | CREAD;
+            if (c_.parity != "none")
+                t.c_cflag |= PARENB;
+            if (c_.parity == "odd")
+                t.c_cflag |= PARODD;
+            if (c_.stop_bits == 2)
+                t.c_cflag |= CSTOPB;
             t.c_cc[VMIN] = 0;
             t.c_cc[VTIME] = 0;
             cfsetispeed(&t, baud_speed(c_.baud));
             cfsetospeed(&t, baud_speed(c_.baud));
             if (tcsetattr(fd_, TCSANOW, &t) < 0 || tcflush(fd_, TCIOFLUSH) < 0) {
-                fail(now, "serial configuration failed"); return;
+                fail(now, "serial configuration failed");
+                return;
             }
             next_request_ = now + c_.gap_us;
         }
         pollfd event{fd_, POLLIN, 0};
         const int ready = ::poll(&event, 1, 0);
         if ((ready < 0 && errno != EINTR) || (event.revents & (POLLERR | POLLHUP | POLLNVAL))) {
-            fail(now, "serial disconnected"); return;
+            fail(now, "serial disconnected");
+            return;
         }
         if (!pending_) {
-            if (now < next_request_) return;
-            if (tcflush(fd_, TCIFLUSH) < 0) { fail(now, "input flush failed"); return; }
+            if (now < next_request_)
+                return;
+            if (tcflush(fd_, TCIFLUSH) < 0) {
+                fail(now, "input flush failed");
+                return;
+            }
             pending_ = true;
             sent_ = 0;
             response_.clear();
             deadline_ = now + c_.timeout_us;
             next_request_ = now + c_.poll_us;
         }
-        if (now >= deadline_) { fail(now, "response timeout"); return; }
+        if (now >= deadline_) {
+            fail(now, "response timeout");
+            return;
+        }
         if (sent_ < request_.size()) {
             const auto count = ::write(fd_, request_.data() + sent_, request_.size() - sent_);
-            if (count > 0) sent_ += static_cast<std::size_t>(count);
+            if (count > 0)
+                sent_ += static_cast<std::size_t>(count);
             else if (count < 0 && errno != EINTR && errno != EAGAIN && errno != EWOULDBLOCK) {
-                fail(now, "serial write failed"); return;
+                fail(now, "serial write failed");
+                return;
             }
-            if (sent_ < request_.size()) return;
+            if (sent_ < request_.size())
+                return;
         }
         std::uint8_t bytes[32];
         const auto count = ::read(fd_, bytes, sizeof(bytes));
         if (count < 0) {
-            if (errno != EINTR && errno != EAGAIN && errno != EWOULDBLOCK) fail(now, "serial read failed");
+            if (errno != EINTR && errno != EAGAIN && errno != EWOULDBLOCK)
+                fail(now, "serial read failed");
             return;
         }
-        if (count == 0) return;
+        if (count == 0)
+            return;
         response_.insert(response_.end(), bytes, bytes + count);
         if (response_[0] != c_.slave ||
             (response_.size() >= 2 && response_[1] != 2 && response_[1] != 0x82)) {
-            fail(now, "unexpected Modbus address/function"); return;
+            fail(now, "unexpected Modbus address/function");
+            return;
         }
-        if (response_.size() < 2) return;
+        if (response_.size() < 2)
+            return;
         const std::size_t expected = response_[1] == 0x82 ? 5 : 6;
-        if (response_.size() < expected) return;
+        if (response_.size() < expected)
+            return;
         if (response_.size() != expected || crc16(response_.data(), response_.size()) != 0) {
-            fail(now, "invalid Modbus length/CRC"); return;
+            fail(now, "invalid Modbus length/CRC");
+            return;
         }
         if (response_[1] == 0x82) {
-            fail(now, "Modbus exception " + std::to_string(response_[2])); return;
+            fail(now, "Modbus exception " + std::to_string(response_[2]));
+            return;
         }
         if (response_[2] != 1 || response_[3] > 1) {
-            fail(now, "invalid discrete input response"); return;
+            fail(now, "invalid discrete input response");
+            return;
         }
         value = static_cast<int>(response_[3]) ^ static_cast<int>(c_.invert);
         sample = aviator::monotonic_us();
@@ -225,9 +280,11 @@ public:
         pending_ = false;
         next_request_ = std::max(next_request_, sample + c_.gap_us);
     }
-private:
+
+  private:
     void close_port() {
-        if (fd_ >= 0) ::close(fd_);
+        if (fd_ >= 0)
+            ::close(fd_);
         fd_ = -1;
         pending_ = false;
     }
@@ -264,21 +321,33 @@ int main(int argc, char** argv) {
         for (int i = 1; i < argc; ++i) {
             const std::string arg = argv[i];
             if (arg == "--help" || arg == "-h") {
-                aviator::Logger::info("Usage: aviator_photoelectric [--config path] [--check-config]\n"
-                    "Read one Modbus RTU discrete input and publish photoelectric.state continuously.");
+                aviator::Logger::info(
+                    "Usage: aviator_photoelectric [--config path] [--check-config]\n"
+                    "Read one Modbus RTU discrete input and publish photoelectric.state "
+                    "continuously.");
                 return 0;
             }
-            if (arg == "--config" && i + 1 < argc && path.empty()) path = argv[++i];
-            else if (arg == "--check-config") check = true;
-            else throw std::runtime_error("unknown/incomplete argument: " + arg);
+            if (arg == "--config" && i + 1 < argc && path.empty())
+                path = argv[++i];
+            else if (arg == "--check-config")
+                check = true;
+            else
+                throw std::runtime_error("unknown/incomplete argument: " + arg);
         }
-        if (path.empty()) path = default_config();
+        if (path.empty())
+            path = default_config();
         const auto c = load_config(path);
-        aviator::print_startup("aviator_photoelectric", {{"Config", path}, {"Serial", c.device},
-            {"Baud rate", std::to_string(c.baud)}, {"Input", "X" + std::to_string(c.address + 1)},
-            {"PUB connect", c.endpoint}, {"PUB topic", "photoelectric.state"},
-            {"Poll / PUB Hz", std::to_string(1000000 / c.poll_us) + " / " + std::to_string(1000000 / c.publish_us)}});
-        if (check) return 0;
+        aviator::print_startup("aviator_photoelectric",
+                               {{"Config", path},
+                                {"Serial", c.device},
+                                {"Baud rate", std::to_string(c.baud)},
+                                {"Input", "X" + std::to_string(c.address + 1)},
+                                {"PUB connect", c.endpoint},
+                                {"PUB topic", "photoelectric.state"},
+                                {"Poll / PUB Hz", std::to_string(1000000 / c.poll_us) + " / " +
+                                                      std::to_string(1000000 / c.publish_us)}});
+        if (check)
+            return 0;
         std::signal(SIGINT, on_signal);
         std::signal(SIGTERM, on_signal);
         TerminalStatus terminal;
@@ -299,13 +368,16 @@ int main(int argc, char** argv) {
             h.timestamp = aviator::utc_us();
             h.sample_mono_us = input.sample;
             h.valid = !shutdown && input.valid(now);
-            message.body = {{"channel", "X" + std::to_string(c.address + 1)}, {"value", input.value},
-                {"status", shutdown ? "stopped" : (input.status == "ok" && !h.valid ? "stale" : input.status)}};
+            message.body = {
+                {"channel", "X" + std::to_string(c.address + 1)},
+                {"value", input.value},
+                {"status", shutdown ? "stopped"
+                                    : (input.status == "ok" && !h.valid ? "stale" : input.status)}};
             std::string payload, error;
             require(aviator::encode(message, payload, error), "encode: " + error);
             aviator::send(pub, aviator::topic_name(message.topic), payload);
-            terminal.show(message.body.at("channel").get<std::string>(), input.value,
-                          h.valid, message.body.at("status").get<std::string>());
+            terminal.show(message.body.at("channel").get<std::string>(), input.value, h.valid,
+                          message.body.at("status").get<std::string>());
         };
         while (!stopping) {
             input.tick(aviator::monotonic_us());

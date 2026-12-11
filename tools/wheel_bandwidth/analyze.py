@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Fit each measured frequency using original acquisition times, including irregular sampling."""
+
 import argparse
 import csv
 import json
@@ -24,11 +25,25 @@ def fit_sine(t, values, frequency):
 
 def axis_fields(axis):
     if axis == "rotation":
-        return ("command_rad", "reference_rad", "estimated_rad", "arm_difference_rad",
-                180 / np.pi, "deg", "Wheel angle")
+        return (
+            "command_rad",
+            "reference_rad",
+            "estimated_rad",
+            "arm_difference_rad",
+            180 / np.pi,
+            "deg",
+            "Wheel angle",
+        )
     if axis == "translation":
-        return ("command_displacement_m", "reference_displacement_m", "estimated_displacement_m",
-                "arm_difference_m", 1000, "mm", "Wheel displacement")
+        return (
+            "command_displacement_m",
+            "reference_displacement_m",
+            "estimated_displacement_m",
+            "arm_difference_m",
+            1000,
+            "mm",
+            "Wheel displacement",
+        )
     raise ValueError(f"Unknown sweep axis: {axis}")
 
 
@@ -43,40 +58,54 @@ def frequency_result(rows, frequency, cycles, axis="rotation"):
         return dict(result, warnings=["insufficient_or_invalid_samples"])
     span = t[-1] - t[0]
     rate = (len(t) - 1) / span
-    if span * frequency < cycles - .15:
+    if span * frequency < cycles - 0.15:
         warnings.append("incomplete_measurement_cycles")
     if rate / frequency < 20:
         warnings.append("fewer_than_20_samples_per_cycle")
-    if np.max(np.diff(t)) * frequency > .15:
+    if np.max(np.diff(t)) * frequency > 0.15:
         warnings.append("measurement_gap")
     a_in, p_in, residual_in = fit_sine(t, target, frequency)
     a_out, p_out, residual_out = fit_sine(t, actual, frequency)
     if a_in < 1e-6:
         return dict(result, warnings=warnings + ["missing_excitation"])
-    if residual_in / a_in > .25 or residual_out / max(a_out, 1e-6) > .25:
+    if residual_in / a_in > 0.25 or residual_out / max(a_out, 1e-6) > 0.25:
         warnings.append("large_non_sinusoidal_residual")
     arm_difference = max(abs(float(r["arm_difference_rad"])) for r in rows) * 180 / np.pi
-    displacement_difference = (max(abs(float(r["arm_difference_m"])) for r in rows) * 1000
-                               if axis == "translation" else 0)
+    displacement_difference = (
+        max(abs(float(r["arm_difference_m"])) for r in rows) * 1000 if axis == "translation" else 0
+    )
     transverse = max(float(r[k]) for r in rows for k in ("left_transverse_m", "right_transverse_m"))
     tilt = max(float(r[k]) for r in rows for k in ("left_tilt_rad", "right_tilt_rad")) * 180 / np.pi
-    if arm_difference > 3 or displacement_difference > 20 or transverse > .02 or tilt > 5:
+    if arm_difference > 3 or displacement_difference > 20 or transverse > 0.02 or tilt > 5:
         warnings.append("inconsistent_grasp_geometry")
     phase = (p_out - p_in + np.pi) % (2 * np.pi) - np.pi
-    result.update(valid=not warnings, warnings=warnings, sample_rate_hz=rate,
-                gain=a_out/a_in, gain_db=float(20*np.log10(max(a_out/a_in, 1e-15))),
-                phase_deg=float(phase * 180 / np.pi),
-                max_arm_difference_deg=arm_difference, max_transverse_m=transverse, max_tilt_deg=tilt)
-    result.update({f"input_amplitude_{unit}": a_in * scale, f"output_amplitude_{unit}": a_out * scale,
-                   f"residual_rms_{unit}": residual_out * scale})
+    result.update(
+        valid=not warnings,
+        warnings=warnings,
+        sample_rate_hz=rate,
+        gain=a_out / a_in,
+        gain_db=float(20 * np.log10(max(a_out / a_in, 1e-15))),
+        phase_deg=float(phase * 180 / np.pi),
+        max_arm_difference_deg=arm_difference,
+        max_transverse_m=transverse,
+        max_tilt_deg=tilt,
+    )
+    result.update(
+        {
+            f"input_amplitude_{unit}": a_in * scale,
+            f"output_amplitude_{unit}": a_out * scale,
+            f"residual_rms_{unit}": residual_out * scale,
+        }
+    )
     if axis == "translation":
         result["max_arm_difference_mm"] = displacement_difference
     return result
 
 
 def usable_for_bandwidth(result, ignore_geometry=False):
-    return result["valid"] or (ignore_geometry and
-                               result.get("warnings") == ["inconsistent_grasp_geometry"])
+    return result["valid"] or (
+        ignore_geometry and result.get("warnings") == ["inconsistent_grasp_geometry"]
+    )
 
 
 def measurement_rejection(results, completed, ignore_geometry=False):
@@ -94,8 +123,12 @@ def downward_crossing(results, values, threshold):
     for low, high, y0, y1 in zip(results, results[1:], values, values[1:]):
         if y0 > threshold >= y1:
             fraction = (threshold - y0) / (y1 - y0)
-            return float(np.exp(np.log(low["frequency_hz"]) + fraction *
-                         np.log(high["frequency_hz"] / low["frequency_hz"])))
+            return float(
+                np.exp(
+                    np.log(low["frequency_hz"])
+                    + fraction * np.log(high["frequency_hz"] / low["frequency_hz"])
+                )
+            )
     return None
 
 
@@ -113,12 +146,16 @@ def unwrapped_phases(results, ignore_geometry=False):
     phases = [None] * len(results)
     start = 0
     for end in range(len(results) + 1):
-        if (end < len(results) and usable_for_bandwidth(results[end], ignore_geometry)
-                and np.isfinite(results[end].get("phase_deg", np.nan))):
+        if (
+            end < len(results)
+            and usable_for_bandwidth(results[end], ignore_geometry)
+            and np.isfinite(results[end].get("phase_deg", np.nan))
+        ):
             continue
         if start < end:
-            phases[start:end] = np.rad2deg(np.unwrap(np.deg2rad(
-                [r["phase_deg"] for r in results[start:end]]))).tolist()
+            phases[start:end] = np.rad2deg(
+                np.unwrap(np.deg2rad([r["phase_deg"] for r in results[start:end]]))
+            ).tolist()
         start = end + 1
     return phases
 
@@ -141,7 +178,10 @@ def phase_crossings(results, completed, ignore_geometry=False):
             value = downward_crossing(results, phases, threshold)
             status = "crossing_estimated" if value is not None else "phase_crossing_not_observed"
         crossings[f"minus_{abs(threshold)}_deg"] = {
-            "threshold_deg": threshold, "frequency_hz": value, "status": status}
+            "threshold_deg": threshold,
+            "frequency_hz": value,
+            "status": status,
+        }
     return crossings
 
 
@@ -150,8 +190,10 @@ def status_text(status, english=False):
         "crossing_estimated": ("已估计交叉频率", "Crossing estimated"),
         "minus_3db_crossing_not_observed": ("未观测到交叉", "Crossing not observed"),
         "phase_crossing_not_observed": ("未观测到交叉", "Crossing not observed"),
-        "phase_threshold_already_reached_at_first_frequency":
-            ("首频点已达到相位阈值，无法定位首次交叉", "Threshold reached at first frequency"),
+        "phase_threshold_already_reached_at_first_frequency": (
+            "首频点已达到相位阈值，无法定位首次交叉",
+            "Threshold reached at first frequency",
+        ),
         "run_incomplete": ("测试未完成", "Run incomplete"),
         "need_multiple_frequencies": ("至少需要两个频点", "Need multiple frequencies"),
         "invalid_frequency_measurements": ("存在无效频点", "Invalid frequency measurements"),
@@ -163,7 +205,11 @@ def analyze(directory, plots=True, ignore_geometry=False):
     suffix = "_geometry_ignored" if ignore_geometry else ""
     with (directory / "samples.csv").open() as file:
         rows = list(csv.DictReader(file))
-    metadata = json.loads((directory / "run.json").read_text()) if (directory / "run.json").exists() else {}
+    metadata = (
+        json.loads((directory / "run.json").read_text())
+        if (directory / "run.json").exists()
+        else {}
+    )
     launch = directory / "launch.json"
     options = json.loads(launch.read_text())["options"] if launch.exists() else {}
     axis = metadata.get("axis", options.get("axis", "rotation"))
@@ -175,10 +221,18 @@ def analyze(directory, plots=True, ignore_geometry=False):
             frequencies = [float(f) for f in options["frequencies"].split(",")]
             metadata["measure_cycles"] = options["measure_cycles"]
         else:
-            frequencies = sorted({float(r["frequency_hz"]) for r in rows if float(r["frequency_hz"]) > 0})
-    results = [frequency_result([r for r in rows if r["measure"] == "1" and
-                                abs(float(r["frequency_hz"])-f) < 1e-10], f,
-                               metadata.get("measure_cycles", 5), axis) for f in frequencies]
+            frequencies = sorted(
+                {float(r["frequency_hz"]) for r in rows if float(r["frequency_hz"]) > 0}
+            )
+    results = [
+        frequency_result(
+            [r for r in rows if r["measure"] == "1" and abs(float(r["frequency_hz"]) - f) < 1e-10],
+            f,
+            metadata.get("measure_cycles", 5),
+            axis,
+        )
+        for f in frequencies
+    ]
     for result in results:
         result["usable_for_bandwidth"] = usable_for_bandwidth(result, ignore_geometry)
     for result, phase in zip(results, unwrapped_phases(results, ignore_geometry)):
@@ -186,24 +240,42 @@ def analyze(directory, plots=True, ignore_geometry=False):
     completed = metadata.get("completed", False)
     value, status = bandwidth(results, completed, ignore_geometry)
     phases = phase_crossings(results, completed, ignore_geometry)
-    metrics = [{"metric": "minus_3db", "threshold": -3, "threshold_unit": "dB",
-                "frequency_hz": value, "status": status}]
-    metrics.extend({"metric": f"phase_{key}", "threshold": crossing["threshold_deg"],
-                    "threshold_unit": "deg", "frequency_hz": crossing["frequency_hz"],
-                    "status": crossing["status"]} for key, crossing in phases.items())
-    summary = {"measurement": "joint_fk_estimate", "axis": axis,
-               "completed": completed,
-               "bandwidth_hz": value, "bandwidth_status": status,
-               "phase_crossings": phases,
-               "has_estimated_crossing": any(m["frequency_hz"] is not None for m in metrics),
-               "ignore_geometry": ignore_geometry,
-               "baseline": "first tested frequency; -3 dB relative to its gain, not independently verified DC gain",
-               "phase_convention": "output minus input; negative means lag",
-               "phase_unwrap": "contiguous usable frequencies; assumes low-frequency phase near zero "
-                               "and phase change below 180 degrees between adjacent frequencies",
-               "crossing_method": "first downward crossing, interpolated in log frequency; no extrapolation",
-               "includes": "existing Servo/Ruckig/IK and mechanical arm tracking",
-               "frequencies": results}
+    metrics = [
+        {
+            "metric": "minus_3db",
+            "threshold": -3,
+            "threshold_unit": "dB",
+            "frequency_hz": value,
+            "status": status,
+        }
+    ]
+    metrics.extend(
+        {
+            "metric": f"phase_{key}",
+            "threshold": crossing["threshold_deg"],
+            "threshold_unit": "deg",
+            "frequency_hz": crossing["frequency_hz"],
+            "status": crossing["status"],
+        }
+        for key, crossing in phases.items()
+    )
+    summary = {
+        "measurement": "joint_fk_estimate",
+        "axis": axis,
+        "completed": completed,
+        "bandwidth_hz": value,
+        "bandwidth_status": status,
+        "phase_crossings": phases,
+        "has_estimated_crossing": any(m["frequency_hz"] is not None for m in metrics),
+        "ignore_geometry": ignore_geometry,
+        "baseline": "first tested frequency; -3 dB relative to its gain, not independently verified DC gain",
+        "phase_convention": "output minus input; negative means lag",
+        "phase_unwrap": "contiguous usable frequencies; assumes low-frequency phase near zero "
+        "and phase change below 180 degrees between adjacent frequencies",
+        "crossing_method": "first downward crossing, interpolated in log frequency; no extrapolation",
+        "includes": "existing Servo/Ruckig/IK and mechanical arm tracking",
+        "frequencies": results,
+    }
     (directory / f"summary{suffix}.json").write_text(json.dumps(summary, indent=2, allow_nan=False))
     with (directory / f"crossings{suffix}.csv").open("w") as file:
         writer = csv.DictWriter(file, fieldnames=list(metrics[0]))
@@ -217,20 +289,27 @@ def analyze(directory, plots=True, ignore_geometry=False):
             writer.writerows(results)
     if plots:
         import matplotlib
+
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
+
         fig, axes = plt.subplots(2, 1, figsize=(11, 7), constrained_layout=True)
         if rows:
             t = [float(r["t_s"]) for r in rows]
-            for key, legend in ((command, "Sine command"), (reference, "Device reference (diagnostic)"),
-                                (estimate, "Joint FK estimate")):
-                axes[0].plot(t, [float(r[key])*scale for r in rows], label=legend, linewidth=1)
-            axes[1].plot(t, [float(r[difference])*scale for r in rows], linewidth=1)
+            for key, legend in (
+                (command, "Sine command"),
+                (reference, "Device reference (diagnostic)"),
+                (estimate, "Joint FK estimate"),
+            ):
+                axes[0].plot(t, [float(r[key]) * scale for r in rows], label=legend, linewidth=1)
+            axes[1].plot(t, [float(r[difference]) * scale for r in rows], linewidth=1)
             axes[0].legend()
-        axes[0].set(ylabel=f"{label} ({unit})", title="Wheel bandwidth test — joint feedback estimate")
+        axes[0].set(
+            ylabel=f"{label} ({unit})", title="Wheel bandwidth test — joint feedback estimate"
+        )
         axes[1].set(xlabel="Time (s)", ylabel=f"Left - right estimate ({unit})")
         for ax in axes:
-            ax.grid(True, alpha=.3)
+            ax.grid(True, alpha=0.3)
         fig.savefig(directory / f"tracking{suffix}.png", dpi=160)
         plt.close(fig)
         fig, axes = plt.subplots(2, 1, figsize=(9, 7), constrained_layout=True)
@@ -238,14 +317,25 @@ def analyze(directory, plots=True, ignore_geometry=False):
         if fitted:
             f = [r["frequency_hz"] for r in fitted]
             axes[0].semilogx(f, [r["gain_db"] for r in fitted], "o-")
-            axes[0].axhline(fitted[0]["gain_db"]-3, color="gray", linestyle="--", label="First frequency gain - 3 dB")
+            axes[0].axhline(
+                fitted[0]["gain_db"] - 3,
+                color="gray",
+                linestyle="--",
+                label="First frequency gain - 3 dB",
+            )
             if value is not None:
-                axes[0].axvline(value, color="tab:orange", linestyle=":",
-                               label=f"-3 dB: {value:.3f} Hz")
+                axes[0].axvline(
+                    value, color="tab:orange", linestyle=":", label=f"-3 dB: {value:.3f} Hz"
+                )
             axes[0].legend()
-            axes[1].semilogx([r["frequency_hz"] for r in results],
-                            [r["phase_unwrapped_deg"] if r["phase_unwrapped_deg"] is not None
-                             else np.nan for r in results], "o-")
+            axes[1].semilogx(
+                [r["frequency_hz"] for r in results],
+                [
+                    r["phase_unwrapped_deg"] if r["phase_unwrapped_deg"] is not None else np.nan
+                    for r in results
+                ],
+                "o-",
+            )
             for r in fitted:
                 if not r["valid"]:
                     label = "geometry ignored" if r["usable_for_bandwidth"] else "invalid"
@@ -254,27 +344,44 @@ def analyze(directory, plots=True, ignore_geometry=False):
                     axes[1].plot(r["frequency_hz"], r["phase_deg"], "rx")
         for crossing, color in zip(phases.values(), ("tab:green", "tab:orange", "tab:red")):
             phase_value = crossing["frequency_hz"]
-            result_label = (f"{phase_value:.3f} Hz" if phase_value is not None
-                            else status_text(crossing["status"], english=True))
-            axes[1].axhline(crossing["threshold_deg"], color=color, linestyle="--",
-                           label=f"{crossing['threshold_deg']} deg: {result_label}")
+            result_label = (
+                f"{phase_value:.3f} Hz"
+                if phase_value is not None
+                else status_text(crossing["status"], english=True)
+            )
+            axes[1].axhline(
+                crossing["threshold_deg"],
+                color=color,
+                linestyle="--",
+                label=f"{crossing['threshold_deg']} deg: {result_label}",
+            )
             if phase_value is not None:
                 axes[1].plot(phase_value, crossing["threshold_deg"], "s", color=color)
         axes[1].legend(fontsize=8)
         note = " (geometry checks ignored)" if ignore_geometry else ""
-        bandwidth_label = f"{value:.3f} Hz" if value is not None else status_text(status, english=True)
-        axes[0].set(ylabel="Gain (dB)", title=f"Joint feedback frequency response{note}\n-3 dB: {bandwidth_label}")
+        bandwidth_label = (
+            f"{value:.3f} Hz" if value is not None else status_text(status, english=True)
+        )
+        axes[0].set(
+            ylabel="Gain (dB)",
+            title=f"Joint feedback frequency response{note}\n-3 dB: {bandwidth_label}",
+        )
         axes[1].set(xlabel="Frequency (Hz)", ylabel="Phase (deg; negative = lag)")
         for ax in axes:
-            ax.grid(True, which="both", alpha=.3)
+            ax.grid(True, which="both", alpha=0.3)
         fig.savefig(directory / f"frequency_response{suffix}.png", dpi=160)
         plt.close(fig)
     note = "（忽略几何超限，仅作关节反馈链路估计）" if ignore_geometry else ""
     print(f"频响分析报告{note}：", flush=True)
     for metric in metrics:
-        label = "−3 dB 带宽" if metric["metric"] == "minus_3db" else f"{metric['threshold']}°相位交叉频率"
-        value_text = (f"，约 {metric['frequency_hz']:.3f} Hz"
-                      if metric["frequency_hz"] is not None else "")
+        label = (
+            "−3 dB 带宽"
+            if metric["metric"] == "minus_3db"
+            else f"{metric['threshold']}°相位交叉频率"
+        )
+        value_text = (
+            f"，约 {metric['frequency_hz']:.3f} Hz" if metric["frequency_hz"] is not None else ""
+        )
         print(f"  {label}：{status_text(metric['status'])}{value_text}", flush=True)
     return summary
 
@@ -282,7 +389,10 @@ def analyze(directory, plots=True, ignore_geometry=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("--ignore-geometry", action="store_true",
-                        help="仅忽略几何超限对带宽计算的否决；保留告警，另存带 _geometry_ignored 后缀的结果")
+    parser.add_argument(
+        "--ignore-geometry",
+        action="store_true",
+        help="仅忽略几何超限对带宽计算的否决；保留告警，另存带 _geometry_ignored 后缀的结果",
+    )
     args = parser.parse_args()
     analyze(args.directory, ignore_geometry=args.ignore_geometry)

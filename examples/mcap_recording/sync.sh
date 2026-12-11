@@ -17,6 +17,8 @@ REMOTE_FILE="$REMOTE_DIR/$(basename "$FILE")"
 local_sum="$(sha256sum "$FILE" | cut -d' ' -f1)"
 rsync -av --checksum "$FILE" "$REMOTE_HOST:$REMOTE_DIR/"
 
+# Expand the local destination path before SSH; the remote shell receives one quoted operand.
+# shellcheck disable=SC2029
 remote_sum="$(ssh "$REMOTE_HOST" "sha256sum '$REMOTE_FILE'" | cut -d' ' -f1)"
 echo "local  sha256 = $local_sum"
 echo "remote sha256 = $remote_sum"

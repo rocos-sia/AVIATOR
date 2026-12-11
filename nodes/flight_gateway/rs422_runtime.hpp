@@ -10,9 +10,11 @@ void populateTelemetry(rs422::Uplink&, const aviator::Message&, uint64_t now);
 // Independent visual measurement; never clamped to the command travel range.
 class CameraTelemetry {
   public:
-    CameraTelemetry(std::string clock, std::string camera_id = "cockpit", std::string publisher = "camera");
+    CameraTelemetry(std::string clock, std::string camera_id = "cockpit",
+                    std::string publisher = "camera");
     bool accept(const aviator::Message&, uint64_t now);
     void populate(rs422::Uplink&, uint64_t now) const;
+
   private:
     std::string camera_id_, publisher_;
     aviator::InputGuard guard_;
@@ -23,9 +25,11 @@ class CameraTelemetry {
 // handling remains independent and never uses this held telemetry value.
 class PhotoelectricTelemetry {
   public:
-    explicit PhotoelectricTelemetry(std::string clock, std::string publisher = "aviator_photoelectric");
+    explicit PhotoelectricTelemetry(std::string clock,
+                                    std::string publisher = "aviator_photoelectric");
     bool accept(const aviator::Message&, uint64_t now);
     void populate(rs422::Uplink&, uint64_t now) const;
+
   private:
     std::string publisher_;
     aviator::InputGuard guard_;
