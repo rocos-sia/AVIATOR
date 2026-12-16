@@ -22,7 +22,7 @@ static Message sample(uint64_t time, uint64_t sequence) {
 int main() try {
     constexpr uint64_t start = 10000000;
     for (const char* config : {"{enabled: false}", "{timeout_ms: 600}", "{stable_ms: 3000}",
-                              "{freshness_ms: 501}", "{finger_count: 1}", "{finger_count: 4}",
+                              "{freshness_ms: 501}", "{finger_count: -1}", "{finger_count: 1}", "{finger_count: 4}",
                               "{palm_points: -1}", "{palm_sum: -1}", "{palm_peak: -1}",
                               "{palm_points: 113}", "{palm_sum: 458641}", "{palm_peak: 4096}",
                               "{timeout_ms: invalid}", "{stable_ms: true}", "{palm_sum: null}"}) {
@@ -75,10 +75,13 @@ int main() try {
     // Every combination of the three eligible fingers, on either hand. Missing,
     // empty, contacting or malformed little-finger data never changes admission.
     const Json empty_finger = {{"points", 185}, {"active_points", 0}, {"sum", 0}, {"peak", 0}};
-    for (int required : {2, 3}) for (const char* side : {"left", "right"})
+    for (int required : {0, 2, 3}) for (const char* side : {"left", "right"})
         for (int mask = 0; mask < 8; ++mask) for (int little = 0; little < 4; ++little) {
             GraspVerification v;
-            if (required == 3) v.configure(YAML::Load("{finger_count: 3}"));
+            if (required != 2) {
+                YAML::Node settings; settings["finger_count"] = required;
+                v.configure(settings);
+            }
             v.begin(start, "action");
             const int contacts = (mask & 1) + ((mask >> 1) & 1) + ((mask >> 2) & 1);
             for (int i = 0; i < 4; ++i) {
@@ -105,8 +108,9 @@ int main() try {
                       "insufficient eligible fingers did not fail");
             }
         }
-    for (const char* side : {"left", "right", "both"}) {
+    for (bool zero_fingers : {false, true}) for (const char* side : {"left", "right", "both"}) {
         GraspVerification v; v.begin(start, "action");
+        if (zero_fingers) v.configure(YAML::Load("{finger_count: 0}"));
         for (int i = 1; i < 15; ++i) {
             auto t = start + i * 200000; auto m = sample(t, i);
             for (const char* s : {"left", "right"}) if (std::string(side) == "both" || std::string(side) == s)
@@ -119,9 +123,13 @@ int main() try {
         check(v.failure().find(std::string(side) == "both" ? "left" : side) != std::string::npos, "missing side reason");
     }
     // Malformed/unsupported/missing/stale/future/restamped data fail closed.
-    for (bool zero_palm : {false, true}) for (int kind = 0; kind < 16; ++kind) {
+    for (bool zero_fingers : {false, true}) for (bool zero_palm : {false, true})
+        for (int kind = 0; kind < 16; ++kind) {
+        if (zero_fingers && kind == 9) continue; // Valid low contact is allowed in this mode.
         GraspVerification v; v.begin(start, "action");
-        if (zero_palm) v.configure(YAML::Load("{palm_points: 0, palm_sum: 0, palm_peak: 0}"));
+        auto settings = YAML::Load(zero_palm ? "{palm_points: 0, palm_sum: 0, palm_peak: 0}" : "{}");
+        if (zero_fingers) settings["finger_count"] = 0;
+        v.configure(settings);
         for (int i = 1; i < 15; ++i) {
             auto t = start + i * 200000; auto m = sample(t, i);
             auto& h = m.body["hands"]["right"]; auto& a = h["tactile"];
@@ -211,6 +219,25 @@ int main() try {
                             << hand_path.filename().string() << '\n';
     };
     external_config();
+    // Zero survives the production external-file loader and still requires
+    // four new bilateral samples, even when neither hand has contacting fingers.
+    {
+        std::ofstream(hand_path) << "grasp_verification: {finger_count: 0, palm_points: 20, palm_sum: 10000, palm_peak: 500}\n";
+        HandControl h; h.configure(path);
+        auto& v = h.graspVerification(); v.begin(start, "external-zero-fingers");
+        check(v.status()["thresholds"]["finger_count"] == 0, "external zero finger count not loaded");
+        for (int i = 0; i < 4; ++i) {
+            const auto t = start + 10000 + i * 200000;
+            auto m = sample(t, i + 1);
+            for (auto& hand : m.body["hands"])
+                for (const char* name : {"index", "middle", "ring"})
+                    hand["tactile"]["zones"][name] = empty_finger;
+            v.observe(m, t, true, {});
+            check(v.verified() == (i == 3), "zero finger count bypassed the bilateral stable window");
+            for (const char* side : {"left", "right"})
+                check(v.status()["hands"][side]["contact_fingers"] == 0, "zero threshold fabricated contact");
+        }
+    }
     for (const char* key : {"finger_count", "palm_points", "palm_sum", "palm_peak"}) {
         for (bool strict : {false, true}) {
             auto settings = YAML::Load("{finger_count: 2, palm_points: 30, palm_sum: 20000, palm_peak: 1000}");

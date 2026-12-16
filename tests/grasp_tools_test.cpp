@@ -39,6 +39,7 @@ struct RecordingIk : Kinematics {
 };
 struct Device : DataLink {
     std::array<double, 14> q{};
+    double feedback_velocity = 0;
     bool enabled[2]{};
     unsigned locked = 0;
     double now = 0, displacement = 0;
@@ -53,7 +54,7 @@ struct Device : DataLink {
         }
     }
     double getJointPosition(Side s, int j) const override { return q[int(s)*7+j]; }
-    double getJointVelocity(Side, int) const override { return 0; }
+    double getJointVelocity(Side, int) const override { return feedback_velocity; }
     void setJointPositions(const std::array<double, 14> &v) override { q = v; }
     std::array<double, 14> jointTargets() const override { return q; }
     double jointVelLimit(Side, int) const override { return 10; }
@@ -168,6 +169,98 @@ void cameraGrasp(const fs::path& dir, const YAML::Node& original, const YAML::No
             core.unlockHandles();
             observed->observation = {-.2, -.065};
             if (mode != "camera") { observed->angle = -.1; observed->displacement = -.1; }
+        }
+    }
+}
+void graspIkRetries(const fs::path& dir, const YAML::Node& original) {
+    struct RetryIk : RecordingIk {
+        int failing_side = 0, failures = 0;
+        std::function<void()> before_solve;
+        bool solveIk(Side side, const std::array<double, 7>& seed, const pinocchio::SE3& pose,
+                     std::array<double, 7>& out) override {
+            before_solve();
+            RecordingIk::solveIk(side, seed, pose, out);
+            if (int(side) == failing_side && failures > 0) { --failures; return false; }
+            return true;
+        }
+    };
+    auto config = YAML::Clone(original);
+    config["grasp_wheel"]["source"] = "camera";
+    const auto path = dir / "retry-robot.yaml";
+    std::ofstream(path) << config;
+    for (int side : {0, 1}) {
+        for (const std::string mode : {"0", "1", "2", "3", "other_fault", "device_fault"}) {
+            const bool other_fault = mode == "other_fault", device_fault = mode == "device_fault";
+            const int failures = other_fault || device_fault ? 1 : std::stoi(mode);
+            auto device = std::make_unique<CameraDevice>();
+            auto* observed = device.get();
+            observed->initializeHome(config);
+            auto ik = std::make_unique<RetryIk>();
+            auto* solver = ik.get();
+            solver->failing_side = side;
+            solver->failures = failures;
+            ManagedOptions options;
+            options.snapshot = [] {
+                fsm::Snapshot s;
+                s.ready = s.settled = s.clear_of_wheel = s.following_authorized = true;
+                s.release_authorized = s.source_authorized = s.input_ready = true;
+                s.fault_cleared = s.emergency_known = true;
+                return s;
+            };
+            options.allow_motion = [](bool) {};
+            options.heartbeat = [] {};
+            options.request_brake = [] {};
+            Aviator core(std::move(device), std::move(ik), nullptr, path.string(), options);
+            const auto wait = [&](const char* expected) {
+                const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+                do {
+                    core.Update();
+                    const auto status = core.GetSystemStatus();
+                    if (status.state == expected && status.conditions.executor_idle) return;
+                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                } while (std::chrono::steady_clock::now() < until);
+                throw std::runtime_error("IK retry did not reach " + std::string(expected) + " in " + mode);
+            };
+            core.Init(); wait("READY");
+            check(core.EnterStandby() == fsm::Reply::accepted, "IK retry Home rejected");
+            wait("STANDBY");
+            const auto before = observed->trajectories.size();
+            int calls = 0;
+            solver->before_solve = [&] {
+                ++calls;
+                check(core.GetState() == "APPROACHING", "IK retry left APPROACHING early");
+                check(observed->trajectories.size() == before, "IK retry executed partial arm motion");
+                if (other_fault)
+                    throw CodedFault(FaultCode::trajectory_planning_failed, "Injected non-IK failure");
+                if (device_fault) observed->enabled[0] = false;
+            };
+            check(core.GraspWheel() == fsm::Reply::accepted, "IK retry grasp rejected");
+            const bool failed = failures == 3 || other_fault || device_fault;
+            wait(failed ? "ERROR" : "FOLLOWING");
+            check(observed->reads == 1, "IK retry reacquired the camera pose");
+            check(observed->trajectories.size() == before + (failed ? 0 : 1),
+                  "IK retry executed an unexpected number of trajectories");
+            if (other_fault) {
+                check(calls == 1 && core.GetSystemStatus().current_error.find("Injected non-IK failure") != std::string::npos,
+                      "Non-IK fault was retried or lost");
+            } else if (device_fault) {
+                check(solver->targets[side].size() == 1 &&
+                          core.GetSystemStatus().current_error.find("A drive is no longer enabled") != std::string::npos,
+                      "IK retry ignored device failure");
+            } else {
+                const auto attempts = size_t(std::min(failures + 1, 3));
+                check(solver->targets[side].size() == attempts, "Wrong IK retry count");
+                for (int arm : {0, 1})
+                    for (const auto& target : solver->targets[arm])
+                        samePose(target, solver->targets[arm].front());
+                if (failed) {
+                    const auto status = core.GetSystemStatus();
+                    check(status.current_error_code == FaultCode::inverse_kinematics_failed,
+                          "Exhausted IK retries lost fault code 8210");
+                    check(status.current_error.find(side ? "Right arm IK failed" : "Left arm IK failed") != std::string::npos,
+                          "Exhausted IK retries lost the original failure");
+                }
+            }
         }
     }
 }
@@ -737,7 +830,43 @@ int main(int argc, char **argv) try {
         check(rejected, "Invalid closing distance accepted");
     }
     runCore(split); runCore(legacy);
+    // Home completion uses the configured speed limit, including negative feedback.
+    for (const auto speed : {.02, 2.0}) {
+        auto speed_config = YAML::Clone(config);
+        speed_config["home_settle_speed"] = speed;
+        const auto path = dir / "home-speed.yaml";
+        std::ofstream(path) << speed_config;
+        auto device = std::make_unique<Device>();
+        device->initializeHome(speed_config);
+        device->feedback_velocity = -.03;
+        Aviator core(std::move(device), std::make_unique<RecordingIk>(), nullptr, path.string());
+        core.init(); core.enable();
+        bool timeout = false;
+        try { core.approachHandles(); }
+        catch (const std::runtime_error& e) {
+            const std::string message = e.what();
+            timeout = message.find("Home settling timeout") != std::string::npos;
+            check(timeout && message.find("speed_limit_rad_s=0.020000") != std::string::npos,
+                  "Unexpected home speed failure or diagnostic threshold");
+        }
+        check(timeout == (speed == .02), "Home ignored configured speed threshold");
+    }
+    for (double bad : {0., -1., std::numeric_limits<double>::infinity(),
+                       std::numeric_limits<double>::quiet_NaN()}) {
+        auto invalid = YAML::Clone(config);
+        invalid["home_settle_speed"] = bad;
+        const auto path = dir / "invalid-home-speed.yaml";
+        std::ofstream(path) << invalid;
+        Aviator core(std::make_unique<Device>(), std::make_unique<RecordingIk>(), nullptr, path.string());
+        bool rejected = false;
+        try { core.init(); }
+        catch (const std::runtime_error& e) {
+            rejected = std::string(e.what()).find("Invalid home_settle_speed") != std::string::npos;
+        }
+        check(rejected, "Invalid home settling speed accepted");
+    }
     cameraGrasp(dir, config, legacy);
+    graspIkRetries(dir, config);
     releaseFromCurrentPose(dir, config, legacy);
     managedErrorRecovery(dir / "robot.yaml");
     managedStandbyInterrupt(dir / "robot.yaml");

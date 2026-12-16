@@ -51,7 +51,9 @@ void GraspVerification::configure(const YAML::Node& node) {
     palm_points_ = setting("palm_points", 20, 0, 112);
     palm_sum_ = setting("palm_sum", 10000, 0, 112 * 4095);
     palm_peak_ = setting("palm_peak", 500, 0, 4095);
-    finger_count_ = setting("finger_count", 2, 2, 3);
+    finger_count_ = setting("finger_count", 2, 0, 3);
+    if (finger_count_ == 1)
+        throw std::runtime_error("Invalid grasp_verification.finger_count: expected 0, 2 or 3");
     finger_points_ = setting("finger_points", 8, 1, 185);
     finger_sum_ = setting("finger_sum", 2000, 1, 185 * 4095);
 }

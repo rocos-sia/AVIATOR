@@ -61,6 +61,7 @@ posture: posture.json
 # Ruckig 自动计算时长；以下为关节峰值约束，两臂共用同步轨迹。
 # Managed STANDBY requires actual joint positions within this tolerance of home (rad).
 home_position_tolerance: 0.15
+home_settle_speed: 2.0   # 回零完成判定：全部关节速度绝对值低于此值持续 150 ms，rad/s；有限正数，省略为 0.02
 home_speed: 0.8          # 当前位置 → home，rad/s
 approach_speed: 0.8      # home → 最终抓握位置，rad/s
 joint_acceleration: 1.5  # Home、连续抓握接近及刚度切换前目标同步的关节加速度上限，rad/s²

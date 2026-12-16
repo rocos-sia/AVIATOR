@@ -10,7 +10,7 @@
 # system*.yaml 的 core_hand.grasp_verification_config 引用本文件。
 # 修改后重启 Core 生效；读数为原始触觉刻度，不是牛顿。
 grasp_verification:
-  finger_count: 2       # 达标手指数下限（2～3）；只统计食指、中指、无名指
+  finger_count: 2       # 达标手指数下限（0、2、3）；0 跳过手指数要求；只统计食指、中指、无名指
   palm_points: 20       # 掌心有效点数下限（0～112）；有效点读数 >=100；0 跳过此项
   palm_sum: 10000       # 掌心 112 点读数总和下限（0～458640）；0 跳过此项
   palm_peak: 500        # 掌心峰值下限（0～4095）；0 跳过此项

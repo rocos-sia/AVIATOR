@@ -258,7 +258,7 @@ ctest --test-dir build -R '^(aviator_managed_api|robot_state_machine|core_sml_de
 启动即自动使能双臂：Rokae 复用 `prepare()` 的上电、状态订阅及 `setJointImpedance`，随后 `startMove(jointImpedance)` 保持当前位置。
 RemoteLink 的常规使能张手等待属于兼容流程；生产入口 startup.auto_home=true 时另执行强制张开确认，失败进入 ERROR，禁止自动 Home。core_hand.enabled=false 或手配置不可用也不能跳过。
 新增 READY=11、HOMING=12，原状态编号保留。STANDBY 要求 home 轨迹完成后，每个关节实际位置误差不超过
-`robot.yaml: home_position_tolerance`（当前配置 0.15 rad，约 8.59°；省略时默认 0.02 rad，允许范围 (0, 0.15]），且速度连续 0.15 s 低于 0.02 rad/s；到位等待最多 5 s。
+`robot.yaml: home_position_tolerance`（当前配置 0.15 rad，约 8.59°；省略时默认 0.02 rad，允许范围 (0, 0.15]），且速度绝对值连续 0.15 s 低于 `robot.yaml: home_settle_speed`（当前配置 2.0 rad/s；省略时默认 0.02 rad/s，必须为有限正数）；到位等待最多 5 s。该速度阈值同时用于 Direct Demo 的 home 完成判定。
 若报 `Home settling timeout`，错误中会列出左右各关节的 `target_rad`、`actual_rad`、`error_rad`、
 `velocity_rad_s`、`position_ok` 和 `speed_ok`，以及最长连续达标时间 `longest_stable_ms`。
 轨迹执行结束不代表实测到位；依据上述反馈区分位置残差和速度未稳定，超时仍进入 ERROR。
@@ -527,6 +527,7 @@ status
 
 - `enable`：先尝试发送张开目标并等待双手实际位置到位；手部失败/超时仅警告，继续使能机械臂。
 - `approach`：从 home 连续到达最终抓握位姿；各侧 tool 到目标进入 `grasp.json.hand_closing_distance`（默认 0.07 m）后，每侧闭合进度开始增加时，手指从 `core_hand.closing_start` 平滑闭合到 `core_hand.close`，跟随机械臂执行游标，与臂轨迹共用终点。`closing_start` 是左右各六个 `[0,1]` 位置值，缺省使用 `open`；当前配置为 `[0.5,1,0.6,0.6,0.6,0.6]`，拇指侧摆和弯曲沿用原起点，只有其余四指从 0.6 开始。进入闭合范围前仍保持 `open`，进入后目标直接跳至接近 `closing_start` 的位置，实际运动仍受手节点配置的速度和力阈值约束。它只改变闭合位置起点，不改变距离触发条件、平滑时间进度或松手姿态。没有预接近停靠。
+- 接近前的双臂 IK 最多求解三次（首次加两次重试）。每次使用本轮冻结的轮盘位姿和接近种子；任一次双臂求解成功后才规划并下发接近轨迹，连续三次失败才抛出 IK 异常，Managed FSM 进入 ERROR。日志记录失败次数及重试成功次数。重试期间仍检查取消和设备状态；相机采集、碰撞检查、轨迹执行等其他失败不适用此重试。
 - `lock`：同步接近已提交闭合终点后，复用原闭合动作，执行双手抓握验证；真实双手同时通过后才执行机械臂软件 lock。无需闭合位置全为 0，也无需等待 10 秒自动暂停。验证失败抛出任务异常，Managed FSM 进入 ERROR。
 - `unlock`：持续发送张开目标，等待两手各六路实际位置距目标不超过 `open_tolerance`，再执行软件 unlock；手部失败/超时警告后仍执行软件 unlock。
 - `stop`：只停止机械臂运动，保持当前手目标；等运动停止后可输入 `unlock`、`disable`、`quit`。普通 `unlock` 不带机械臂撤离。
@@ -615,10 +616,12 @@ Core 在 `flight.state.hands.<side>.grasp_verified` 中发布本轮真实双手�
 
 参数集中在 `config/inspire_hand.yaml` 的 `grasp_verification`：`timeout_ms`、`stable_ms`、`freshness_ms`（默认 500，
 最大 500）、`palm_points`、`palm_sum`、`palm_peak`、`finger_count`、`finger_points`、`finger_sum`。
-`finger_count` 默认 2，可配置为 2～3，只统计食指、中指、无名指。
+`finger_count` 默认 2，可配置为 0、2、3，只统计食指、中指、无名指。
+设为 0 仅跳过达标手指数要求；三指触觉数据仍须存在且合法，`contact_fingers` 仍报告实际达标数量。
+掌心阈值、双手稳定窗口、ACK、设备健康及采样时效继续生效。
 `palm_points`、`palm_sum`、`palm_peak` 分别允许 0～112、0～458640、0～4095；
 设为 0 仅跳过对应的掌心接触阈值，三项全为 0 时不要求掌心接触。
-掌心数据仍须存在且合法；手指接触要求、双手稳定窗口、ACK、设备健康及采样时效继续生效。
+掌心数据仍须存在且合法；已启用的手指接触要求、双手稳定窗口、ACK、设备健康及采样时效继续生效。
 `system.yaml` 和 `system-rs422.yaml` 通过 `core_hand.grasp_verification_config: inspire_hand.yaml` 引用，
 相对路径以系统配置文件所在目录为基准。修改后重启 Core 生效；启动日志和状态中的 `thresholds` 显示实际加载值。
 外部文件须包含 `finger_count`、`palm_points`、`palm_sum`、`palm_peak` 四项；文件缺失或参数非法会报告配置错误。

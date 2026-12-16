@@ -137,6 +137,21 @@ class PhotoelectricMigrationTest(unittest.TestCase):
 
 
 class GraspConfigMigrationTest(unittest.TestCase):
+    def test_zero_finger_count_survives_upgrade(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            previous, root = Path(tmp) / 'previous', Path(tmp) / 'new'
+            for directory in (previous, root):
+                cfg = directory / 'share/aviator/config'
+                cfg.mkdir(parents=True)
+                (cfg / 'inspire_hand.yaml').write_text((ROOT / 'config/inspire_hand.yaml').read_text())
+            old_hand = previous / 'share/aviator/config/inspire_hand.yaml'
+            data = yaml.safe_load(old_hand.read_text())
+            data['grasp_verification']['finger_count'] = 0
+            old_hand.write_text(yaml.safe_dump(data))
+            grasp_migration.migrate(root, previous)
+            settings = yaml.safe_load((root / 'share/aviator/config/inspire_hand.yaml').read_text())
+            self.assertEqual(settings['grasp_verification']['finger_count'], 0)
+
     def test_zero_palm_thresholds_are_preserved(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

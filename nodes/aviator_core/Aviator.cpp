@@ -92,6 +92,9 @@ class Aviator::Impl {
         require(std::isfinite(home_position_tolerance_) && home_position_tolerance_ > 0 &&
                     home_position_tolerance_ <= 0.15,
                 "Invalid home_position_tolerance (rad): expected (0, 0.15]");
+        home_settle_speed_ = config["home_settle_speed"].as<double>(0.02);
+        require(std::isfinite(home_settle_speed_) && home_settle_speed_ > 0,
+                "Invalid home_settle_speed (rad/s): expected a finite positive value");
         home_speed_ = config["home_speed"].as<double>(0.1);
         approach_speed_ = config["approach_speed"].as<double>(0.1);
         joint_acceleration_ = config["joint_acceleration"].as<double>(0.2);
@@ -283,7 +286,7 @@ class Aviator::Impl {
                 require(std::isfinite(actual[i]), "Nonfinite joint feedback while homing");
                 velocity[i] = datalink_->getJointVelocity(static_cast<Side>(i / 7), i % 7);
                 require(std::isfinite(velocity[i]), "Nonfinite joint velocity while homing");
-                settled = settled && std::abs(velocity[i]) < 0.02 &&
+                settled = settled && std::abs(velocity[i]) < home_settle_speed_ &&
                           (!verify_position ||
                            std::abs(actual[i] - home_[i]) <= home_position_tolerance_);
             }
@@ -304,7 +307,8 @@ class Aviator::Impl {
             detail << std::fixed << std::setprecision(6)
                    << "Home settling timeout after 5 s: position_check=" << verify_position
                    << " position_tolerance_rad=" << home_position_tolerance_
-                   << " speed_limit_rad_s=0.020000 required_stable_ms=150 longest_stable_ms="
+                   << " speed_limit_rad_s=" << home_settle_speed_
+                   << " required_stable_ms=150 longest_stable_ms="
                    << longest_stable * 1000 << "; final joint feedback:";
             // Include every joint: the final sample can pass even though the stable window did not.
             for (int i = 0; i < 14; ++i) {
@@ -315,7 +319,7 @@ class Aviator::Impl {
                        << " error_rad=" << error << " velocity_rad_s=" << velocity[i]
                        << " position_ok="
                        << (!verify_position || std::abs(error) <= home_position_tolerance_)
-                       << " speed_ok=" << (std::abs(velocity[i]) < 0.02);
+                       << " speed_ok=" << (std::abs(velocity[i]) < home_settle_speed_);
             }
             requireBackend(false, detail.str().c_str());
         }
@@ -397,9 +401,32 @@ class Aviator::Impl {
                                       grasp_wheel_.camera_id, wheel0.angle, wheel0.displacement);
             }
             phase = "synchronized approach";
-            const auto goal = solve({target(0, wheel0.angle, wheel0.displacement),
-                                     target(1, wheel0.angle, wheel0.displacement)},
-                                    approach_seed_);
+            const auto goal = [&] {
+                const std::array<pinocchio::SE3, 2> targets{
+                    target(0, wheel0.angle, wheel0.displacement),
+                    target(1, wheel0.angle, wheel0.displacement)};
+                constexpr int max_attempts = 3;
+                for (int attempt = 1;; ++attempt) {
+                    checkMotionState();
+                    if (cancelled && *cancelled)
+                        throw MotionCancelled();
+                    checkCancelled();
+                    try {
+                        auto result = solve(targets, approach_seed_);
+                        if (attempt > 1)
+                            Logger::info("Grasp approach IK succeeded on attempt {}/{}",
+                                         attempt, max_attempts);
+                        return result;
+                    } catch (const CodedFault& e) {
+                        if (e.code() != FaultCode::inverse_kinematics_failed)
+                            throw;
+                        Logger::warn("Grasp approach IK failed on attempt {}/{}: {}",
+                                     attempt, max_attempts, e.what());
+                        if (attempt == max_attempts)
+                            throw;
+                    }
+                }
+            }();
             // Freeze this pose for IK, collision checks, hand closure and every wire frame.
             // Executing those frames also rebases the device's wheel reference.
             approach_goal = goal;
@@ -1240,6 +1267,7 @@ class Aviator::Impl {
     std::string config_file_;
     mutable std::mutex status_mutex_;
     double home_position_tolerance_ = 0.02;
+    double home_settle_speed_ = 0.02;
     std::string state_ = "UNINITIALIZED";
 
     double home_speed_, approach_speed_, joint_acceleration_, joint_jerk_;
