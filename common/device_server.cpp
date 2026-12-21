@@ -112,6 +112,9 @@ void executor(Shared& shared, DataLink& device, const MotionConfig& config, cons
     };
     auto disable = [&] {
         device.commandDeadline(0);
+        // Power-off retires the old hold as well as moving trajectories. Delayed
+        // repetitions must neither fault the disabled device nor resume after enable.
+        shared.retired_trajectory = std::max(shared.retired_trajectory.load(), highest_trajectory);
         std::exception_ptr failure;
         for (auto side : {Side::Right, Side::Left})
             try {
@@ -322,8 +325,7 @@ void executor(Shared& shared, DataLink& device, const MotionConfig& config, cons
                     state.target = device.jointTargets();
                     velocity = {};
                     state.id = state.cursor = 0;
-                    highest_trajectory = 0;
-                    shared.retired_trajectory = 0;
+                    highest_trajectory = shared.retired_trajectory.load();
                     have = false;
                     last_message = monotonic_us();
                     device.commandDeadline(double(last_message) / 1e6 + 1.0);
@@ -339,7 +341,9 @@ void executor(Shared& shared, DataLink& device, const MotionConfig& config, cons
                             "Finish the trajectory before changing impedance");
                     for (double v : velocity)
                         require(std::abs(v) < 1e-8, "Impedance update requires a held target");
-                    const std::string profile = request.at("parameters").at("profile");
+                    const std::string profile = settings.impedance_switch_enabled
+                                                    ? request.at("parameters").at("profile").get<std::string>()
+                                                    : "default";
                     const auto& stiffness = profile == "following" ? settings.following_stiffness
                                                                    : settings.default_stiffness;
                     Logger::info("Impedance request profile={} mono_us={} trajectory_id={} tick={} "
@@ -347,9 +351,11 @@ void executor(Shared& shared, DataLink& device, const MotionConfig& config, cons
                                  "wheel_angle_rad={} wheel_displacement_m={}",
                                  profile, monotonic_us(), state.id, state.cursor,
                                  Json(state.target).dump(), state.angle, state.displacement);
-                    const bool force_reapply = profile == "following" ||
-                                               (state.locked && profile != state.impedance_profile);
-                    if (force_reapply || stiffness != current_stiffness) {
+                    const bool force_reapply = settings.impedance_switch_enabled &&
+                                               (profile == "following" ||
+                                                (state.locked && profile != state.impedance_profile));
+                    if (settings.impedance_switch_enabled &&
+                        (force_reapply || stiffness != current_stiffness)) {
                         const uint64_t deadline = request.at("issued_mono_us").get<uint64_t>() +
                                                   request.at("deadline_ms").get<uint64_t>() * 1000;
                         const auto check = [&] {

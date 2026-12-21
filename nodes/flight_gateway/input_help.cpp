@@ -160,8 +160,8 @@ InputHelp::InputHelp(const Config& config) {
         font.text(surface, 40, 615, "复位中显示 RELEASING；到达 home 并停稳后进入 STANDBY。", white,
                   18);
         font.text(surface, 40, 642,
-                  "再按 " + keyFor(config, "grasp_wheel") + " 握盘 → FOLLOWING，再按 " +
-                      keyFor(config, "start_control") + " 开始控制 → CONTROL。",
+                  "待机后按 " + keyFor(config, "start_control") +
+                      " 开始控制：自动抓握，确认成功后进入 CONTROL。",
                   white, 18);
         font.text(surface, 40, 668, "复位成功进入 STANDBY；手或机械臂无法运动时保持 ERROR。", muted,
                   17);

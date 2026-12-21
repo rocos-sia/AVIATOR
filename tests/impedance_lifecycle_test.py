@@ -9,7 +9,7 @@ from robot_state_machine_process_test import port
 
 bus, driver, root = sys.argv[1:]
 root = Path(root)
-for mode in ("success", "slow_pause", "failure", "cancel", "heartbeat", "timeout", "unchanged", "fallback", "latest",
+for mode in ("invalid_switch", "reenable", "disabled", "success", "slow_pause", "failure", "cancel", "heartbeat", "timeout", "unchanged", "fallback", "latest",
              "latest_impedance", "latest_heartbeat", "latest_cancel", "rebase", "wheel_rebase", "joint_takeover", "unchanged_locked",
              "emergency", "emergency_enable", "emergency_failure", "emergency_braking"):
     folder = Path(tempfile.mkdtemp(prefix=f"aviator-impedance-{mode}-"))
@@ -21,6 +21,12 @@ for mode in ("success", "slow_pause", "failure", "cancel", "heartbeat", "timeout
         robot[key] = str((root / "config" / robot[key]).resolve())
     robot["rokae"]["joint_stiffness"] = [500, 500, 500, 500, 50, 50, 50]
     robot["rokae"]["following_joint_stiffness"] = [500, 500, 500, 500, 50, 50, .1]
+    if mode == "disabled":
+        robot["impedance_switch_enabled"] = False
+    elif mode == "invalid_switch":
+        robot["impedance_switch_enabled"] = "invalid"
+    else:
+        robot.pop("impedance_switch_enabled", None)  # Legacy configs default to switching enabled.
     if mode in ("unchanged", "unchanged_locked"):
         robot["rokae"]["following_joint_stiffness"] = robot["rokae"]["joint_stiffness"]
     if mode == "fallback":
@@ -32,6 +38,11 @@ for mode in ("success", "slow_pause", "failure", "cancel", "heartbeat", "timeout
     (folder / "robot.yaml").write_text(yaml.safe_dump(robot))
     path = folder / "system.yaml"
     path.write_text(yaml.safe_dump(config))
+    if mode == "invalid_switch":
+        result = subprocess.run([driver, "server", str(path), mode], capture_output=True, text=True, timeout=5)
+        assert result.returncode != 0 and "bad conversion" in result.stderr, result
+        assert "ENABLE" not in result.stdout, result
+        continue
     children = []
     logs = []
     try:
@@ -46,6 +57,10 @@ for mode in ("success", "slow_pause", "failure", "cancel", "heartbeat", "timeout
         server_log = (folder / "server.log").read_text()
         expected_resumes = 2 if mode in ("success", "slow_pause", "latest_impedance", "rebase", "wheel_rebase", "joint_takeover", "unchanged_locked") else (1 if mode in ("unchanged", "fallback") else 0)
         assert server_log.count("RESUMED") == expected_resumes, server_log
+        if mode == "disabled":
+            assert server_log.count("STIFFNESS_CALL") == 1, server_log  # Initial enable only.
+        if mode == "reenable":
+            assert server_log.count("ENABLE 0") == 2 and server_log.count("ENABLE 1") == 2, server_log
         if mode == "latest":
             assert server_log.count("SERVO_STEP_FAILURE") == 1, server_log
         if mode.startswith("emergency"):

@@ -2,6 +2,12 @@
 #include "motion.hpp"
 #include <string_view>
 namespace aviator {
+inline bool managedReenableAvailable(std::string_view phase, const DeviceState& device,
+                                     bool status_fresh) {
+    return (phase == "ENABLED" || phase == "DISABLED" || phase == "REENABLING") &&
+           status_fresh && !device.fault && !device.locked && !device.stopping &&
+           !device.servo_active && !device.impedance_switching && device.id == 0;
+}
 // Rokae RT feedback starts inside enable(). Initialization must not require enable first.
 // Only pre-enable executor phases may use fresh device-status feedback instead of RT samples.
 inline bool managedResourcesReady(std::string_view phase, const DeviceState& device,

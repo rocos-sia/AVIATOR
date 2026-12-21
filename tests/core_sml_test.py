@@ -13,7 +13,7 @@ def run(commands, *expected):
     return result.stdout
 
 
-run('done\nENTER_STANDBY\ndone\nSTART_CONTROL\nset following_authorized 0\nGRASP_WHEEL\n'
+run('done\nSTART_CONTROL\nENTER_STANDBY\ndone\nset following_authorized 0\nGRASP_WHEEL\n'
     'set following_authorized 1\nGRASP_WHEEL\nSTART_CONTROL\ndone\n'
     'done\nset source_authorized 0\nSTART_CONTROL\nset source_authorized 1\nSTART_CONTROL\n'
     'LEAVE_WHEEL\ndone\nquit\n',
@@ -21,6 +21,10 @@ run('done\nENTER_STANDBY\ndone\nSTART_CONTROL\nset following_authorized 0\nGRASP
     '[reply] START_CONTROL BUSY', '[reply] START_CONTROL CAPABILITY_UNAVAILABLE',
     '[event] START_CONTROL: FOLLOWING -> CONTROL', '[event] LEAVE_WHEEL: CONTROL -> RELEASING',
     '[event] done: RELEASING -> STANDBY')
+
+run('done\nENTER_STANDBY\ndone\nSTART_CONTROL\nstatus\ndone\n',
+    '[reply] START_CONTROL ACCEPTED', '[event] START_CONTROL: STANDBY -> GRASPING',
+    '[event] done: GRASPING -> CONTROL', 'state=CONTROL accepts_control=1')
 
 run('done\nENTER_STANDBY\ndone\nGRASP_WHEEL\nfail\nlate_done\nset fault_cleared 0\nRESET_ERROR\n'
     'set fault_cleared 1\nRESET_ERROR\nENTER_STANDBY\nLEAVE_WHEEL\ndone\n',

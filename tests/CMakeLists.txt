@@ -210,6 +210,27 @@ if(TARGET aviator_core_servo AND TARGET simulation)
         ${CMAKE_CURRENT_SOURCE_DIR}/robot_state_machine_process_test.py
         $<TARGET_FILE:aviator_bus> $<TARGET_FILE:simulation> $<TARGET_FILE:aviator_core_managed> ${PROJECT_SOURCE_DIR})
       set_tests_properties(robot_state_machine_process PROPERTIES TIMEOUT 220)
+      add_test(NAME robot_state_machine_reenable COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/robot_state_machine_process_test.py
+        $<TARGET_FILE:aviator_bus> $<TARGET_FILE:simulation> $<TARGET_FILE:aviator_core_managed>
+        ${PROJECT_SOURCE_DIR} --reenable)
+      set_tests_properties(robot_state_machine_reenable PROPERTIES TIMEOUT 65)
+      foreach(switching IN ITEMS enabled disabled)
+        set(direct_args --direct-control)
+        if(switching STREQUAL "disabled")
+          list(APPEND direct_args --no-impedance-switch)
+        endif()
+        add_test(NAME robot_state_machine_direct_${switching} COMMAND ${Python3_EXECUTABLE}
+          ${CMAKE_CURRENT_SOURCE_DIR}/robot_state_machine_process_test.py
+          $<TARGET_FILE:aviator_bus> $<TARGET_FILE:simulation> $<TARGET_FILE:aviator_core_managed>
+          ${PROJECT_SOURCE_DIR} ${direct_args})
+        set_tests_properties(robot_state_machine_direct_${switching} PROPERTIES TIMEOUT 220)
+      endforeach()
+      add_test(NAME robot_state_machine_direct_grasp_rejected COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/robot_state_machine_process_test.py
+        $<TARGET_FILE:aviator_bus> $<TARGET_FILE:simulation> $<TARGET_FILE:aviator_core_managed>
+        ${PROJECT_SOURCE_DIR} --direct-control --grasp-empty-left)
+      set_tests_properties(robot_state_machine_direct_grasp_rejected PROPERTIES TIMEOUT 220)
       foreach(grasp_case IN ITEMS contact empty-left empty-right empty-both)
         add_test(NAME robot_state_machine_grasp_${grasp_case} COMMAND ${Python3_EXECUTABLE}
           ${CMAKE_CURRENT_SOURCE_DIR}/robot_state_machine_process_test.py

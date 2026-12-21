@@ -84,6 +84,9 @@ class Aviator::Impl {
         // 加载配置
         YAML::Node config = YAML::LoadFile(config_file_);
         grasp_wheel_ = GraspWheelConfig::load(config);
+        impedance_switch_enabled_ = config["impedance_switch_enabled"]
+                                        ? config["impedance_switch_enabled"].as<bool>()
+                                        : true;
         collision_check_enabled_ = config["collision_check_enabled"].as<bool>(true);
         aviator::Logger::info("Planning collision checks: {}",
                               (collision_check_enabled_ ? "enabled" : "disabled"));
@@ -210,7 +213,8 @@ class Aviator::Impl {
     void enable() {
         std::unique_lock<std::mutex> lock(mutex_, std::try_to_lock);
         require(lock.owns_lock() && !servo_active_, "Another control operation is running");
-        require(GetState() == "INITIALIZED" || GetState() == "DISABLED",
+        require(GetState() == "INITIALIZED" || GetState() == "DISABLED" ||
+                    GetState() == "REENABLING",
                 "Invalid state for enable");
 
         cancel_ = false;
@@ -220,6 +224,8 @@ class Aviator::Impl {
         try {
             datalink_->enable(Side::Left);
             datalink_->enable(Side::Right);
+            require(datalink_->isEnabled(Side::Left) && datalink_->isEnabled(Side::Right),
+                    "Drive enable failed");
         } catch (...) {
             auto error = std::current_exception();
             try {
@@ -233,9 +239,6 @@ class Aviator::Impl {
             std::rethrow_exception(error);
         }
 
-        require(datalink_->isEnabled(Side::Left) && datalink_->isEnabled(Side::Right),
-                "Drive enable failed");
-
         // 后端首帧已对齐实测值，此后只沿指令轨迹衔接，不重新赋值为反馈位置。
         default_impedance_confirmed_ = true;
         last_target_ = datalink_->jointTargets();
@@ -244,6 +247,20 @@ class Aviator::Impl {
 
         recovery_pose_known_ = true;
         setState(grasp().locked ? "LOCKED" : "ENABLED");
+    }
+
+    void reenable() {
+        {
+            std::unique_lock<std::mutex> lock(mutex_, std::try_to_lock);
+            require(lock.owns_lock() && !servo_active_, "Executor busy during re-enable");
+            require((GetState() == "ENABLED" || GetState() == "DISABLED") &&
+                        !approach_complete_ && !grasp().locked,
+                    "Automatic re-enable requires idle, unlocked arms");
+            setState("REENABLING");
+        }
+        // The device aligns its new hold target with measured joints. enable() also
+        // rolls both arms back if either arm fails and restores the default profile.
+        enable();
     }
 
     void disable() {
@@ -711,6 +728,11 @@ class Aviator::Impl {
         moveHome();
     }
 
+    bool needsDefaultImpedance() const {
+        // Called by the owner only after the executor worker has been joined.
+        return impedance_switch_enabled_ && !default_impedance_confirmed_;
+    }
+
     void setImpedanceProfile(bool following, const std::atomic<bool>& cancelled) {
         // EXIT_CONTROL / direct release already requested the normal Servo deceleration. Wait for
         // it without blocking the Managed owner, which continues protection/heartbeats.
@@ -728,6 +750,8 @@ class Aviator::Impl {
         const auto previous = GetState();
         require(previous == "LOCKED" || previous == "ENABLED",
                 "Impedance update requires stable enabled executor");
+        if (!impedance_switch_enabled_)
+            return; // Preserve stop/settling admission, without a profile RPC or RT restart.
         setState("STIFFNESS");
         try {
             // A cancelled request may have reached the device: require a confirmed
@@ -1262,6 +1286,7 @@ class Aviator::Impl {
     std::unique_ptr<CollisionChecker> collision_checker_;
     bool approach_complete_ = false; // Serialized executor: full approach needs Cartesian retreat.
     bool default_impedance_confirmed_ = true; // Accessed only by the serialized executor worker.
+    bool impedance_switch_enabled_ = true;
     bool collision_check_enabled_ = true;
 
     std::string config_file_;
@@ -1362,7 +1387,8 @@ class Aviator::Managed {
         auto s = options_.snapshot();
         s.executor_idle = !worker_.valid();
         const auto phase = executor_.GetState();
-        s.settled = s.settled && s.executor_idle && phase != "SERVO" && phase != "MOVING" &&
+        s.settled = s.settled && s.executor_idle && phase != "REENABLING" &&
+                    phase != "SERVO" && phase != "MOVING" &&
                     phase != "APPROACHING" && phase != "RELEASING" && phase != "HOMING";
         s.fault_cleared = s.fault_cleared && executor_.recoveryPoseKnown();
         if (phase == "FAULT") {
@@ -1482,8 +1508,12 @@ class Aviator::Managed {
             else {
                 auto s = snapshot();
                 if (s.settled || completion_->job == fsm::Job::grasp) {
-                    if (machine_.done(completion_->generation, s, managedNow()))
+                    const bool was_controlling = machine_.acceptsControl();
+                    if (machine_.done(completion_->generation, s, managedNow())) {
                         completion_.reset();
+                        if (!was_controlling && machine_.acceptsControl())
+                            beginControl();
+                    }
                 }
             }
         }
@@ -1492,24 +1522,8 @@ class Aviator::Managed {
     fsm::Reply request(fsm::Operation operation) {
         update();
         const auto reply = machine_.request(operation, snapshot(), managedNow());
-        if (reply == fsm::Reply::completed && operation == fsm::Operation::start_control) {
-            // Keep START_CONTROL's original direct state transition. Restore the
-            // profile on the existing executor slot; the owner keeps supervising
-            // input, protection and services while targets are temporarily gated.
-            input_at_ = 0;
-            timing_input_at_ = 0;
-            timing_inputs_ = 0;
-            restoring_default_ = true;
-            restore_generation_ = machine_.generation();
-            cancelled_ = false;
-            try {
-                worker_ = std::async(std::launch::async,
-                                     [this] { executor_.setImpedanceProfile(false, cancelled_); });
-            } catch (const std::exception& e) {
-                restoring_default_ = false;
-                machine_.fault(e.what(), faultCode(e, FaultCode::start_control_failed));
-            }
-        }
+        if (reply == fsm::Reply::completed && operation == fsm::Operation::start_control)
+            beginControl();
         effects();
         if ((reply == fsm::Reply::accepted ||
              (reply == fsm::Reply::completed && (operation == fsm::Operation::reset_error ||
@@ -1560,6 +1574,24 @@ class Aviator::Managed {
     }
 
   private:
+    void beginControl() {
+        input_at_ = timing_input_at_ = timing_inputs_ = 0;
+        control_ready_at_ = managedNow();
+        if (!executor_.needsDefaultImpedance())
+            return;
+        // Only a previous FOLLOWING profile requires restoration. Direct grasp-to-control
+        // keeps default stiffness and admits only targets sampled after completion.
+        restoring_default_ = true;
+        restore_generation_ = machine_.generation();
+        cancelled_ = false;
+        try {
+            worker_ = std::async(std::launch::async,
+                                 [this] { executor_.setImpedanceProfile(false, cancelled_); });
+        } catch (const std::exception& e) {
+            restoring_default_ = false;
+            machine_.fault(e.what(), faultCode(e, FaultCode::start_control_failed));
+        }
+    }
     void report() {
         if (options_.report)
             options_.report(status());
@@ -1590,7 +1622,10 @@ class Aviator::Managed {
         protection();
         report(); // Publish the transition before submitting a blocking executor task.
         // EXIT_CONTROL can cancel restoration and queue Following while it drains.
-        if (worker_.valid() || !snapshot().ready)
+        const auto conditions = snapshot();
+        if (worker_.valid() ||
+            (!conditions.ready &&
+             !(machine_.job() == fsm::Job::reenable && conditions.reenable_available)))
             return;
         if (auto task = machine_.takeTask()) {
             machine_.supervise(snapshot(), managedNow());
@@ -1627,6 +1662,9 @@ class Aviator::Managed {
                         check();
                         if (options_.auto_home)
                             options_.confirm_startup_hands(cancelled_);
+                        check();
+                    } else if (job == fsm::Job::reenable) {
+                        executor_.reenable();
                         check();
                     } else if (job == fsm::Job::home) {
                         if (executor_.GetState() == "INITIALIZED" ||

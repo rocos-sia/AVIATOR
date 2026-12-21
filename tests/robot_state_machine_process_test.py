@@ -1,12 +1,14 @@
 """Isolated MuJoCo regression of the managed Aviator API; no deployment endpoints/hardware."""
 import json
 import os
+import re
 from pathlib import Path
 import socket
 import subprocess
 import sys
 import tempfile
 import time
+import uuid
 
 import yaml
 import zmq
@@ -23,6 +25,9 @@ def port():
 def main():
     bus, manipulator, core, root = sys.argv[1:5]
     standby_interrupt = '--standby-interrupt' in sys.argv[5:]
+    reenable = '--reenable' in sys.argv[5:]
+    direct_control = '--direct-control' in sys.argv[5:]
+    no_switch = '--no-impedance-switch' in sys.argv[5:]
     hand_timeout = '--hand-timeout' in sys.argv[5:]
     grasp_empty = next((s for s in ('left', 'right', 'both') if '--grasp-empty-' + s in sys.argv[5:]), None)
     grasp_contact = '--grasp-contact' in sys.argv[5:]
@@ -50,6 +55,7 @@ def main():
         config['core_hand']['recovery_timeout_ms'] = 3000
     robot = yaml.safe_load((root / "config/robot.yaml").read_text())
     robot["viewer"] = False
+    robot["impedance_switch_enabled"] = not no_switch
     robot["settle_duration"] = .15
     robot["grasp_wheel"] = {"source": "wheel_initial"}  # Lifecycle fixture has no calibrated camera.
     for key in ("model", "urdf", "grasp", "posture"):
@@ -129,6 +135,44 @@ def main():
             print("PASS: missing hand messages cause managed FSM ERROR", flush=True)
             return
         wait_state("READY", 30)  # Init/enable completed; no automatic home.
+        if reenable:
+            client = re.search(r'Managed Core session=(\S+)', (directory / 'core.log').read_text())[1]
+            clock = socket.gethostname() + '-' + Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+            service = context.socket(zmq.REQ)
+            service.setsockopt(zmq.LINGER, 0)
+            service.connect(endpoints[2])
+            try:
+                for expected in ('READY', 'STANDBY'):
+                    if expected == 'STANDBY':
+                        command('ENTER_STANDBY')
+                    before = wait_state(expected, 30)
+                    while not before.get('settled'):
+                        before = wait_state(expected, 3)
+                    request = dict(msg_type='ServiceRequest', version='1.0', request_id=str(uuid.uuid4()),
+                                   client_id='aviator_core', client_session_id=client, target='manipulator',
+                                   operation='disable', timestamp=time.time_ns() // 1000,
+                                   issued_mono_us=time.monotonic_ns() // 1000, clock_id=clock, deadline_ms=10000,
+                                   parameters={'config_id': config['config_id']})
+                    service.send_json(request)
+                    assert service.poll(2000), 'missing disable reply'
+                    reply = service.recv_json()
+                    assert reply['status'] in ('ACCEPTED', 'COMPLETED'), reply
+                    deadline = time.monotonic() + 10
+                    while True:
+                        state = wait_state(expected, 3)
+                        if state['generation'] > before['generation'] and state['ready'] and state['settled']:
+                            assert not state['current_error'], state
+                            break
+                        assert time.monotonic() < deadline, ('automatic re-enable timed out', state)
+                trace = (directory / 'core.log').read_text()
+                assert trace.count('Core automatic re-enable state=') == 2, trace
+                assert 'state=READY -> ERROR' not in trace and 'state=STANDBY -> ERROR' not in trace
+                command('quit')
+                assert process.wait(timeout=10) == 0
+                print('PASS: READY and STANDBY automatically restore disabled drives without changing state', flush=True)
+                return
+            finally:
+                service.close()
         if standby_interrupt:
             command("LEAVE_WHEEL")  # Clear READY accepts 0x50, too.
             homing = wait_state("HOMING", 3)
@@ -205,9 +249,7 @@ def main():
         command("ENTER_STANDBY")
         wait_state("HOMING", 3)
         wait_state("STANDBY", 120)
-        command("START_CONTROL")
-        time.sleep(.1)
-        command("GRASP_WHEEL")
+        command("START_CONTROL" if direct_control else "GRASP_WHEEL")
         wait_state("GRASPING")
         if grasp_empty:
             state = wait_state("RELEASING", 120)
@@ -234,7 +276,12 @@ def main():
             assert release < home < standby, 'empty grasp skipped retreat/home before standby'
             print('PASS: ' + grasp_empty + ' empty grasp automatically opens, retreats and homes to STANDBY without ERROR/reset', flush=True)
             return
-        wait_state("FOLLOWING", 120)
+        wait_state("CONTROL" if direct_control else "FOLLOWING", 120)
+        if direct_control:
+            trace = (directory / 'core.log').read_text()
+            assert 'state=GRASPING -> CONTROL' in trace, trace
+            assert 'state=GRASPING -> FOLLOWING' not in trace, trace
+            assert 'Core impedance target' not in trace, trace
         if grasp_contact:
             time.sleep(.2)
             assert 'Core grasp verification:' in (directory / 'core.log').read_text()
@@ -242,7 +289,8 @@ def main():
             assert process.wait(timeout=10) == 0
             print('PASS: real-hand contact evidence admitted bilateral grasp to FOLLOWING', flush=True)
             return
-        command("START_CONTROL")
+        if not direct_control:
+            command("START_CONTROL")
         wait_state("CONTROL", 3)
         # Target calls go through Aviator::ServoWheel, not through the console's own FSM.
         for _ in range(25):
@@ -259,6 +307,9 @@ def main():
         command("LEAVE_WHEEL")
         wait_state("RELEASING", 3)
         wait_state("STANDBY", 30)
+        if no_switch:
+            assert 'Core impedance target' not in (directory / 'core.log').read_text()
+            assert 'Impedance request profile=' not in (directory / 'manipulator.log').read_text()
         if hand:
             # Let the independent hand peer observe the final flight.state too.
             time.sleep(.1)

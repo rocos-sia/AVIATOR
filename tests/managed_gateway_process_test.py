@@ -327,7 +327,7 @@ def main():
         req["gateway_observation"] = "QUEUED"
         call(req, "REJECTED")  # Recording copies are never executable.
         dealer.send_multipart([b"", json.dumps(request("grasp_wheel")).encode()])
-        call(request("start_control"), "REJECTED")  # Malformed multipart did not run an action.
+        call(request("exit_control"), "REJECTED")  # Still STANDBY: malformed multipart did not grasp.
         grasp = request("grasp_wheel")
         accepted = call(grasp, "ACCEPTED")
         assert call(grasp, "ACCEPTED") == accepted

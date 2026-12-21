@@ -27,23 +27,26 @@ struct RESET_ERROR {};
 struct RETURN_STANDBY {};
 struct ReturnOnInputFault {};
 struct ReturnOnGraspRejection {};
+struct Reenable {};
 struct Done {
     std::uint64_t generation;
 };
 struct Fault {};
 struct Emergency {};
-enum class Job { none, initialize, home, grasp, release, following_impedance, recover };
+enum class Job { none, initialize, home, grasp, release, following_impedance, recover, reenable };
 struct Context {
     bool ready{}, following_authorized{}, source_authorized{}, input_ready{};
     bool settled{}, clear_of_wheel{}, fault_cleared{}, emergency_latched{};
     bool executor_idle{}, release_authorized{}, pending_job{}, stop_requested{};
     bool accepts_control{}, brake_requested{}, standby_requested{}, fault_return{}, grasp_return{};
+    bool control_after_grasp{};
     Job job{Job::none};
     std::uint64_t generation{};
     void cancel() {
         grasp_return = fault_return = false;
         standby_requested = false;
         accepts_control = false;
+        control_after_grasp = false;
         job = Job::none;
         pending_job = false;
         ++generation;
@@ -80,6 +83,10 @@ struct RobotMachine {
         };
         const auto init_done = [](const Done& e, const Context& c) {
             return e.generation == c.generation && c.job == Job::initialize && c.ready &&
+                   c.settled && c.clear_of_wheel && c.executor_idle;
+        };
+        const auto reenable_done = [](const Done& e, const Context& c) {
+            return e.generation == c.generation && c.job == Job::reenable && c.ready &&
                    c.settled && c.clear_of_wheel && c.executor_idle;
         };
         const auto home_done = [](const Done& e, const Context& c) {
@@ -119,6 +126,7 @@ struct RobotMachine {
         };
         const auto enable = [](Context& c) {
             c.job = Job::none;
+            c.control_after_grasp = false;
             c.accepts_control = true;
         };
         const auto disable = [](Context& c) {
@@ -166,6 +174,12 @@ struct RobotMachine {
                                   })] /
                                       home = state<HOMING>,
             state<INITIALIZING> + event<Done>[init_done] / finished = state<READY>,
+            state<READY> + event<Reenable>[free] /
+                               [](Context& c) { c.begin(Job::reenable); },
+            state<STANDBY> + event<Reenable>[free] /
+                                 [](Context& c) { c.begin(Job::reenable); },
+            state<READY> + event<Done>[reenable_done] / finished,
+            state<STANDBY> + event<Done>[reenable_done] / finished,
             state<READY> + event<RETURN_STANDBY>[home_ok] / home = state<HOMING>,
             state<READY> + event<RETURN_STANDBY>[leave_ok] / leave = state<RELEASING>,
             state<GRASPING> + event<RETURN_STANDBY>[leave_ok] / leave = state<RELEASING>,
@@ -193,8 +207,20 @@ struct RobotMachine {
             state<STANDBY> + event<RETURN_STANDBY> / [] {},
             state<HOMING> + event<Done>[home_done] / finished = state<STANDBY>,
             state<STANDBY> + event<GRASP_WHEEL>[grasp_ok] / grasp = state<GRASPING>,
+            state<STANDBY> + event<START_CONTROL>[control_ok] /
+                                 [](Context& c) {
+                                     c.begin(Job::grasp);
+                                     c.control_after_grasp = true;
+                                 } = state<GRASPING>,
+            // Direct control still requires the complete grasp task and fresh admission evidence.
+            state<GRASPING> + event<Done>[([grasp_done](const Done& e, const Context& c) {
+                                      return grasp_done(e, c) && c.control_after_grasp &&
+                                             c.settled && c.source_authorized && c.input_ready;
+                                  })] / enable = state<CONTROL>,
             // FOLLOWING means its impedance task has completed and the executor is settled.
-            state<GRASPING> + event<Done>[grasp_done] / following,
+            state<GRASPING> + event<Done>[([grasp_done](const Done& e, const Context& c) {
+                                      return grasp_done(e, c) && !c.control_after_grasp;
+                                  })] / following,
             state<GRASPING> + event<Done>[following_done] / finished = state<FOLLOWING>,
             state<FOLLOWING> + event<START_CONTROL>[control_ok] / enable = state<CONTROL>,
             state<CONTROL> +
@@ -238,6 +264,8 @@ struct Snapshot {
     bool source_authorized{}, input_ready{}, fault_cleared{}, executor_idle{};
     bool release_authorized{}, emergency_known{}, emergency_latched{};
     bool input_timed_out{};  // Explicit input lease expiry, distinct from transient invalid input.
+    // Fresh device-status evidence for an idle, unlocked enable operation; never RT freshness.
+    bool reenable_available{}, drives_disabled{};
     bool rs422_monitoring{}; // FLIGHT gateway configured, including before the first valid frame.
     bool rs422_input_lost{}; // Runtime evidence: FLIGHT source has no valid fresh input.
     FaultCode rs422_input_fault = FaultCode::unmapped; // Fresh gateway channel evidence only.

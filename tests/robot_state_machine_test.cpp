@@ -30,6 +30,88 @@ void following(RobotStateMachine& m) {
     finish(m); state(m, "FOLLOWING");
 }
 int main() try {
+    for (bool standby : {false, true}) {
+        for (const std::string outcome : {"success", "failure", "timeout", "emergency", "fault",
+                                          "stale", "input_lost"}) {
+            RobotStateMachine m;
+            m.boot(healthy(), 1); finish(m);
+            if (standby) { m.request(Operation::enter_standby, healthy(), 2); finish(m); }
+            auto s = healthy();
+            s.ready = s.settled = false;
+            s.drives_disabled = s.reenable_available = true;
+            if (outcome == "stale") s.reenable_available = false;
+            if (outcome == "input_lost") s.rs422_input_lost = true;
+            if (outcome == "fault") s.fault = "device fault";
+            if (outcome == "emergency") s.emergency_latched = true;
+            m.supervise(s, 10);
+            auto task = m.takeTask();
+            if (outcome == "stale" || outcome == "input_lost" || outcome == "fault" || outcome == "emergency") {
+                check(!task, "unsafe evidence automatically enabled drives");
+                continue;
+            }
+            check(task && task->job == Job::reenable, "idle disabled drives not re-enabled");
+            state(m, standby ? "STANDBY" : "READY");
+            for (auto op : {Operation::enter_standby, Operation::leave_wheel, Operation::grasp_wheel,
+                            Operation::start_control})
+                check(m.request(op, s, 11) == Reply::busy, "command replaced pending re-enable");
+            m.supervise(s, 200010); // Enable may take longer than normal resource recovery.
+            check(m.job() == Job::reenable && !m.takeTask(), "enable repeated or expired too early");
+            check(!m.done(task->generation, s, 200011), "disabled drives completed enable");
+            if (outcome == "failure") m.failed(task->generation, "enable failed");
+            if (outcome == "timeout") m.supervise(s, task->deadline);
+            m.done(task->generation, healthy(), 200012);
+            state(m, outcome == "success" ? (standby ? "STANDBY" : "READY") : "ERROR");
+            m.supervise(outcome == "success" ? healthy() : s, 200013);
+            check(!m.takeTask() && !m.acceptsControl(), "re-enable retried or admitted control");
+        }
+    }
+    // A single START_CONTROL from standby must finish grasping without a FOLLOWING task.
+    for (const std::string outcome : {"success", "unsettled", "input", "source", "lost", "failure",
+                                      "rejected", "home", "leave", "emergency"}) {
+        RobotStateMachine direct;
+        auto evidence = healthy();
+        direct.boot(evidence, 1); finish(direct);
+        direct.request(Operation::enter_standby, evidence, 2); finish(direct);
+        auto unavailable = evidence; unavailable.input_ready = false;
+        check(direct.request(Operation::start_control, unavailable, 3) == Reply::capability_unavailable,
+              "standby admitted control without input");
+        check(direct.request(Operation::start_control, evidence, 4) == Reply::accepted,
+              "standby START_CONTROL rejected");
+        state(direct, "GRASPING");
+        check(!direct.acceptsControl(), "control admitted before grasp");
+        auto grasp = direct.takeTask();
+        check(grasp && grasp->job == Job::grasp, "direct control skipped grasp");
+        check(direct.request(Operation::start_control, evidence, 5) == Reply::busy,
+              "duplicate start replaced grasp");
+        if (outcome == "unsettled" || outcome == "input" || outcome == "source") {
+            if (outcome == "unsettled") evidence.settled = false;
+            if (outcome == "input") evidence.input_ready = false;
+            if (outcome == "source") evidence.source_authorized = false;
+            check(!direct.done(grasp->generation, evidence, 6), "control ignored completion evidence");
+            state(direct, "GRASPING");
+            check(!direct.takeTask(), "completion replayed grasp or queued stiffness");
+        } else if (outcome == "lost") {
+            evidence.input_ready = false;
+            direct.supervise(evidence, 6); direct.supervise(evidence, 100006);
+        } else if (outcome == "failure") direct.failed(grasp->generation, "grasp failure");
+        else if (outcome == "rejected") direct.graspRejected(grasp->generation, evidence, 6, "no contact");
+        else if (outcome == "home" || outcome == "leave")
+            direct.request(outcome == "home" ? Operation::enter_standby : Operation::leave_wheel, evidence, 6);
+        else if (outcome == "emergency") direct.emergency("test");
+        direct.done(grasp->generation, healthy(), 7);
+        if (outcome == "success" || outcome == "unsettled" || outcome == "input" || outcome == "source") {
+            state(direct, "CONTROL");
+            check(direct.acceptsControl() && direct.controlSince() == 7, "wrong control admission time");
+            check(!direct.takeTask(), "direct control scheduled stiffness switching");
+        } else {
+            check(!direct.acceptsControl(), "cancelled/failed grasp entered control");
+            if (outcome == "rejected" || outcome == "home" || outcome == "leave") {
+                finish(direct); state(direct, "STANDBY");
+                direct.request(Operation::grasp_wheel, healthy(), 8); finish(direct);
+                state(direct, "FOLLOWING"); // No stale direct-control intent.
+            } else state(direct, outcome == "emergency" ? "EMERGENCY_STOP" : "ERROR");
+        }
+    }
     // Task deadlines and executor failures retain the operation, including the
     // two meanings of following_impedance (grasp completion vs EXIT_CONTROL).
     for (const std::string phase : {"initialize", "home", "grasp", "grasp_profile", "exit", "release", "recover"})
@@ -94,7 +176,6 @@ int main() try {
     state(m, "HOMING"); check(m.stateCode() == 12, "home state code");
     check(m.request(Operation::grasp_wheel, s, 2) == Reply::busy, "grasp during home accepted");
     finish(m); state(m, "STANDBY");
-    check(m.request(Operation::start_control, s, 3) == Reply::invalid_state, "standby control accepted");
     check(m.request(Operation::enter_standby, s, 4) == Reply::completed && !m.takeTask(), "standby idempotence");
     s.following_authorized = false;
     check(m.request(Operation::grasp_wheel, s, 5) == Reply::capability_unavailable, "guard");

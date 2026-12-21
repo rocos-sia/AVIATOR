@@ -261,6 +261,7 @@ def prepare_package(args):
             "share/aviator/scripts/test_rs422_loss.py",
             "share/aviator/scripts/log_paths.py",
             "share/aviator/deploy/migrate_startup_config.py",
+            "share/aviator/deploy/merge_config_defaults.py",
         ]
         for name in required:
             if not (stage / name).is_file():
@@ -326,7 +327,7 @@ def prepare_package(args):
             "architecture": "x86_64",
             "python": "3.10",
             "apt_packages": packages,
-            "configuration_policy": "preserve-existing",
+            "configuration_policy": "preserve-existing-add-missing",
             "layout": "fixed-directory",
         }
         (resource / "deploy/manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")

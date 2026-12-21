@@ -573,9 +573,96 @@ void managedStandbyInterrupt(const fs::path& config) {
 }
 
 // Hold a profile RPC open to exercise CONTROL entry independently of SDK/hardware.
+struct ReenableDevice : Device {
+    std::atomic<bool> powered[2]{};
+    std::atomic<int> enable_calls{0}, disable_calls{0};
+    std::atomic<bool> allowed{true}, recovery{false}, fail_right{false};
+    bool unconfirmed_right = false;
+    bool isEnabled(Side s) const override { return powered[int(s)]; }
+    void enable(Side s) override {
+        ++enable_calls;
+        if (recovery) std::this_thread::sleep_for(std::chrono::milliseconds(120));
+        if (!allowed || (fail_right && s == Side::Right))
+            throw std::runtime_error("Injected re-enable failure/revocation");
+        if (unconfirmed_right && s == Side::Right) return;
+        powered[int(s)] = true;
+    }
+    void disable(Side s) override { ++disable_calls; powered[int(s)] = false; }
+};
+void managedReenable(const fs::path& config, bool standby, const std::string& outcome) {
+    auto device = std::make_unique<ReenableDevice>();
+    auto* observed = device.get();
+    device->initializeHome(YAML::LoadFile(config.string()));
+    ManagedOptions options;
+    options.snapshot = [&] {
+        fsm::Snapshot s;
+        const bool enabled = observed->isEnabled(Side::Left) && observed->isEnabled(Side::Right);
+        s.ready = !observed->recovery || enabled;
+        s.settled = s.ready;
+        s.clear_of_wheel = s.following_authorized = s.release_authorized = true;
+        s.source_authorized = s.fault_cleared = s.emergency_known = s.input_ready = true;
+        s.drives_disabled = !enabled;
+        s.reenable_available = observed->recovery;
+        return s;
+    };
+    options.allow_motion = [&](bool allowed) { observed->allowed = allowed; };
+    options.heartbeat = [] {};
+    options.request_brake = [&] { observed->allowed = false;
+        observed->disable(Side::Left); observed->disable(Side::Right); };
+    Aviator core(std::move(device), std::make_unique<RecordingIk>(), nullptr, config.string(), options);
+    const auto wait = [&](auto predicate) {
+        const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        do {
+            core.Update();
+            check(std::chrono::steady_clock::now() < until, "automatic re-enable timed out");
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        } while (!predicate());
+    };
+    core.Init(); wait([&] { return core.GetSystemState() == "READY" && core.GetSystemStatus().conditions.settled; });
+    if (standby) {
+        core.EnterStandby();
+        wait([&] { return core.GetSystemState() == "STANDBY" && core.GetSystemStatus().conditions.settled; });
+    }
+    const auto moves = observed->trajectories.size();
+    // Simulate a shifted pose while disabled. No home/grasp trajectory may be replayed.
+    observed->q[0] += .01;
+    const auto shifted = observed->q;
+    observed->powered[0] = false;
+    if (outcome == "both" || outcome == "unconfirmed") observed->powered[1] = false;
+    observed->fail_right = outcome == "failure";
+    observed->unconfirmed_right = outcome == "unconfirmed";
+    observed->recovery = true;
+    core.Update();
+    check(core.StartControl() == fsm::Reply::busy, "control admitted during automatic enable");
+    if (outcome == "emergency") core.EmergencyStop("re-enable interrupted");
+    wait([&] { return core.GetSystemStatus().conditions.executor_idle; });
+    const bool failed = outcome == "failure" || outcome == "unconfirmed";
+    const auto expected = failed ? "ERROR" : outcome == "emergency" ? "EMERGENCY_STOP" :
+                          standby ? "STANDBY" : "READY";
+    check(core.GetSystemState() == expected, "re-enable changed the idle state or lost failure");
+    check(observed->trajectories.size() == moves && observed->q == shifted,
+          "re-enable executed a trajectory");
+    if (failed || outcome == "emergency") {
+        check(!observed->isEnabled(Side::Left) && !observed->isEnabled(Side::Right), "enable failure left an arm on");
+        const auto attempts = observed->enable_calls.load();
+        for (int i = 0; i < 5; ++i) core.Update();
+        check(observed->enable_calls == attempts, "failed automatic enable retried");
+    } else {
+        check(observed->enable_calls == 4 && observed->isEnabled(Side::Left) && observed->isEnabled(Side::Right),
+              "single/dual arm loss did not restore both drives");
+        check(core.EnterStandby() != fsm::Reply::capability_unavailable, "restored executor cannot home");
+        wait([&] { return core.GetSystemState() == "STANDBY" && core.GetSystemStatus().conditions.settled; });
+    }
+}
 struct ProfileDevice : Device {
     std::atomic<int> following_calls{0}, following_completed{0}, default_calls{0};
     bool fail_default = false;
+    bool reject_grasp = false;
+    uint64_t sendGraspCommand(GraspCommand command) override {
+        if (command == GraspCommand::Lock && reject_grasp)
+            throw GraspNotConfirmed("Injected missing grasp contact");
+        return Device::sendGraspCommand(command);
+    }
     void setImpedanceProfile(bool following) override {
         if (following) {
             ++following_calls;
@@ -588,6 +675,59 @@ struct ProfileDevice : Device {
         if (fail_default) throw std::runtime_error("Injected default impedance failure");
     }
 };
+void managedDirectControl(const fs::path& config, bool switching, const std::string& outcome) {
+    auto device = std::make_unique<ProfileDevice>();
+    auto* observed = device.get();
+    device->initializeHome(YAML::LoadFile(config.string()));
+    device->reject_grasp = outcome == "rejected";
+    ManagedOptions options;
+    options.snapshot = [] { auto s = fsm::Snapshot{};
+        s.ready = s.settled = s.clear_of_wheel = s.following_authorized = true;
+        s.release_authorized = s.source_authorized = s.fault_cleared = s.emergency_known = s.input_ready = true;
+        return s;
+    };
+    options.allow_motion = [](bool) {};
+    options.heartbeat = [] {};
+    options.request_brake = [] {};
+    bool following_seen = false;
+    options.report = [&](const SystemStatus& s) { following_seen |= s.state == "FOLLOWING"; };
+    Aviator core(std::move(device), std::make_unique<RecordingIk>(), nullptr, config.string(), options);
+    const auto wait = [&](const std::string& state) {
+        const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        while (core.GetSystemState() != state || !core.GetSystemStatus().conditions.settled) {
+            check(std::chrono::steady_clock::now() < until, "direct control timed out");
+            core.Update(); std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    };
+    core.Init(); wait("READY"); core.EnterStandby(); wait("STANDBY");
+    const auto old_sample = std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+    check(core.StartControl() == fsm::Reply::accepted, "direct start not accepted");
+    check(core.GetSystemState() == "GRASPING" && !core.GetSystemStatus().accepts_control,
+          "direct start skipped physical grasp");
+    if (outcome == "cancel") core.EnterStandby();
+    wait(outcome == "success" ? "CONTROL" : "STANDBY");
+    check(!following_seen && observed->following_calls == 0 && observed->default_calls == 0,
+          "direct grasp/control path switched stiffness");
+    if (outcome != "success") {
+        check(!core.GetSystemStatus().accepts_control, "cancelled/rejected grasp admitted control");
+        return;
+    }
+    check(observed->locked == 3 && !observed->trajectories.empty(), "control started without grasp");
+    check(core.GetSystemStatus().accepts_control, "direct control remained gated");
+    check(!core.ServoWheel(0, 0, .5, old_sample), "replayed pre-grasp target");
+    // Returning directly to standby must also retain the default stiffness.
+    core.EnterStandby(); wait("STANDBY");
+    check(observed->following_calls == 0 && observed->default_calls == 0, "direct return switched stiffness");
+    core.GraspWheel(); wait("FOLLOWING");
+    check(observed->following_calls == (switching ? 1 : 0), "wrong following switch policy");
+    core.StartControl(); wait("CONTROL");
+    check(observed->default_calls == (switching ? 1 : 0), "wrong default restoration policy");
+    core.ExitControl(); wait("FOLLOWING");
+    check(observed->following_calls == (switching ? 2 : 0), "wrong exit switch policy");
+    core.EnterStandby(); wait("STANDBY");
+    check(observed->default_calls == (switching ? 2 : 0), "wrong release switch policy");
+}
 void managedControlEntry(const fs::path& config, const std::string& outcome) {
     auto device = std::make_unique<ProfileDevice>();
     auto* observed = device.get();
@@ -774,6 +914,7 @@ int main(int argc, char **argv) try {
         geometry.handles[s] = frame(split[s ? "right" : "left"]);
     }
     auto config = YAML::LoadFile((root / "config/robot.yaml").string());
+    config.remove("impedance_switch_enabled"); // Exercise legacy switching independently of package defaults.
     config["posture"] = (root / "config/posture.json").string();
     config["grasp"] = (dir / "grasp.yaml").string();
     config["collision_check_enabled"] = false;
@@ -869,6 +1010,9 @@ int main(int argc, char **argv) try {
     graspIkRetries(dir, config);
     releaseFromCurrentPose(dir, config, legacy);
     managedErrorRecovery(dir / "robot.yaml");
+    for (bool standby : {false, true})
+        for (const auto* outcome : {"single", "both", "failure", "unconfirmed", "emergency"})
+            managedReenable(dir / "robot.yaml", standby, outcome);
     managedStandbyInterrupt(dir / "robot.yaml");
     managedReleaseFailure(dir / "robot.yaml");
     managedReleaseFailure(dir / "robot.yaml", false, true);
@@ -878,6 +1022,23 @@ int main(int argc, char **argv) try {
     managedReleaseFailure(dir / "camera-managed.yaml", true);
     for (const auto* outcome : {"success", "failure", "emergency", "input_lost", "exit", "leave", "transient"})
         managedControlEntry(dir / "robot.yaml", outcome);
+    for (bool switching : {true, false}) {
+        auto direct = YAML::Clone(config);
+        direct["impedance_switch_enabled"] = switching;
+        std::ofstream(dir / "direct-control.yaml") << direct;
+        for (const auto* outcome : {"success", "cancel", "rejected"})
+            managedDirectControl(dir / "direct-control.yaml", switching, outcome);
+    }
+    {
+        auto invalid = YAML::Clone(config);
+        invalid["impedance_switch_enabled"] = "invalid";
+        std::ofstream(dir / "invalid-switch.yaml") << invalid;
+        Aviator core(std::make_unique<Device>(), std::make_unique<RecordingIk>(), nullptr,
+                     (dir / "invalid-switch.yaml").string());
+        bool rejected = false;
+        try { core.init(); } catch (const YAML::BadConversion&) { rejected = true; }
+        check(rejected, "invalid stiffness switch silently used a default");
+    }
     // Real deployment geometry + Pinocchio FK/IK, without connecting any device.
     const auto posture = YAML::LoadFile((root / "config/posture.json").string());
     for (double threshold : {.07, .04}) {

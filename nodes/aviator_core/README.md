@@ -16,6 +16,8 @@ Core 负责有限动作的 PIN-IK、Pinocchio 碰撞检查和 Ruckig 规划；�
 
 `aviator_core_managed` 启动时启用异步终端日志，磁盘写入或 stdout 管道短时阻塞由日志线程承担，避免阻塞状态机心跳和 Servo。保留原有 100/200 ms 时效保护；日志队列容量为 8192 条，长期阻塞直至队列满时仍会反压，退出时排空队列。
 
+READY／STANDBY空闲时，如新鲜设备状态确认单臂或双臂下使能且无故障、锁定或运动，Core自动提交一次重新使能任务。恢复期间普通指令返回BUSY；成功后保持原状态和当前实测位置，不触发Home或抓握。使能失败／30秒超时进入ERROR；急停、设备故障和RS422失联保护优先，不无限重试。
+
 ## 离线状态机测试入口
 
 参考 `SurgicalRobotArm/src/robot.cpp` 的“事件 → SML 转换表 → 动作 → 完成/失败事件”结构，
@@ -72,7 +74,7 @@ quit
 ```
 
 对应 `INIT → INITIALIZING → READY → HOMING → STANDBY → GRASPING → FOLLOWING → CONTROL → FOLLOWING → RELEASING → STANDBY`。
-抓握后的第二个 `done` 和 EXIT_CONTROL 后的 `done` 表示 Following 阻抗切换完成。START_CONTROL 直接进入 CONTROL，不创建新的状态机任务。`done` 仅模拟动作完成，不会访问设备。
+抓握后的第二个 `done` 和 EXIT_CONTROL 后的 `done` 表示 Following 阻抗切换完成。从FOLLOWING发START_CONTROL直接进入CONTROL；从STANDBY发START_CONTROL会先执行抓握任务，完成后直接进入CONTROL，不经过FOLLOWING。`done` 仅模拟动作完成，不会访问设备。
 
 | 指令 | 作用 |
 | --- | --- |
@@ -147,7 +149,7 @@ cmake --build build --target aviator_core_managed -j2
 ./build/bin/aviator_core_managed --config /path/to/mujoco/system.yaml --console
 ```
 
-生产入口默认初始化/使能后严格确认双手张开，自动 HOMING → STANDBY，再输入 GRASP_WHEEL，等待 FOLLOWING；startup.auto_home=false 时保留 READY，需要先输入 ENTER_STANDBY。输入 START_CONTROL 后需要程序每小于 100 ms 更新
+生产入口默认初始化/使能后严格确认双手张开，自动 HOMING → STANDBY，可直接输入 START_CONTROL，等待抓握完成后进入 CONTROL；也可先输入 GRASP_WHEEL，等待 FOLLOWING 再开始控制；startup.auto_home=false 时保留 READY，需要先输入 ENTER_STANDBY。输入 START_CONTROL 后需要程序每小于 100 ms 更新
 `servo <angle_rad> <displacement_m> [v]`，普通手工打字不适合持续控制。CONTROL/FOLLOWING 可直接 LEAVE_WHEEL，内部等待减速完成后撤离并回 home。Managed 入口没有 `done`，完成事件来自真实执行函数返回和设备执行确认。
 `quit` / Ctrl+C 撤销输出并等待任务退出，不自动执行正常撤离；正常离开可直接调用 LEAVE_WHEEL。
 
@@ -229,7 +231,7 @@ Core 仍以新鲜有效的 X1=1 作为初始化条件，脚本的启动间隔不
 仅保持现有参考，需要相应策略授权，不是柔顺控制。保护/退出撤销手目标后仍沿用手节点的默认张开 safe_pose，
 不能宣称满足设计文档的保护时抓握保持。真实硬件策略需另行落实。本次实现和验证没有驱动真机。
 
-FOLLOWING 保持抓握结束时的关节指令目标与 wheel 参考；从 CONTROL 返回时，先按既有 Servo 流程减速，保持停止后的最后指令，不回到抓握位置。Managed Core 不订阅相机目标，仅 CONTROL 使用手柄调用 `ServoWheel`（rad/m）。进入 FOLLOWING 后异步切换到 `rokae.following_joint_stiffness`（缺省沿用 `rokae.joint_stiffness`）；进入 CONTROL 或释放前恢复 `rokae.joint_stiffness`。切换期间 `task_phase=STIFFNESS`、`settled=false`，停止轨迹执行，保留最后关节指令和 wheel 参考。真机依次 stopLoop、stopMove、停止独立反馈线程并 stopReceiveRobotState、设置刚度，再 startReceiveRobotState、startMove、恢复最新状态接收线程及 startLoop。重新注册的回调使用 `useStateDataInLoop=false`，SDK 控制器、连接和保持目标不重新初始化；FOLLOWING 即使数值相同也执行完整切换，default 数值相同则不暂停。恢复后的首个回调检查实时线程优先级。独立 `change_stiffness` 和 `aviator_core_camera_servo` 示例不受影响。
+FOLLOWING 保持抓握结束时的关节指令目标与 wheel 参考；从 CONTROL 返回时，先按既有 Servo 流程减速，保持停止后的最后指令，不回到抓握位置。Managed Core 不订阅相机目标，仅 CONTROL 使用手柄调用 `ServoWheel`（rad/m）。开启 `robot.yaml` 的 `impedance_switch_enabled`（缺省true）时，进入 FOLLOWING 前异步切换到 `rokae.following_joint_stiffness`（缺省沿用 `rokae.joint_stiffness`）；进入 CONTROL 或释放前恢复 `rokae.joint_stiffness`。切换期间 `task_phase=STIFFNESS`、`settled=false`，停止轨迹执行，保留最后关节指令和 wheel 参考。真机依次 stopLoop、stopMove、停止独立反馈线程并 stopReceiveRobotState、设置刚度，再 startReceiveRobotState、startMove、恢复最新状态接收线程及 startLoop。重新注册的回调使用 `useStateDataInLoop=false`，SDK 控制器、连接和保持目标不重新初始化；FOLLOWING 即使数值相同也执行完整切换，default 数值相同则不暂停。恢复后的首个回调检查实时线程优先级。`impedance_switch_enabled: false` 时各阶段保持默认刚度，不发送切换请求、不为切换暂停或重启实时控制，FOLLOWING状态本身保留。STANDBY直接START_CONTROL会完成抓握并跳过FOLLOWING，全程默认刚度；CONTROL直接返回STANDBY也无需切换。启动上使能仍需设置默认刚度。独立 `change_stiffness` 示例不受此开关控制。
 
 `start_control` 恢复返回 COMPLETED 并直接进入 CONTROL；COMPLETED 表示状态转换完成。默认刚度在已有执行器线程槽异步恢复，期间 `settled=false`、控制接纳关闭，主线程继续处理输入、服务和保护。默认刚度恢复且新反馈到达后放行原有 Servo 流程，只接受恢复后的新鲜输入；后续手柄输入不再触发阻抗切换。恢复期间 EXIT_CONTROL 立即进入 FOLLOWING，取消恢复并等待执行器退出后应用 Following 刚度；急停、输入失效或恢复失败不会被迟到结果解除。阻抗服务期限为 20 秒，覆盖最多 5 秒停稳等待及 SDK 暂停、恢复过程；反馈切换宽限为 20.5 秒，期间状态心跳仍有效，旧 RT 样本保留原时间戳，不作为新反馈。任一臂切换失败会停止双臂并进入 ERROR。可恢复输入/资源问题不取消任务，超过恢复窗口直接 ERROR。ERROR／急停撤销运动授权，不为改刚度重启运动；错误复位任务恢复默认刚度，必要时松手撤离并回 home，完成后进入 STANDBY。
 
@@ -626,7 +628,7 @@ Core 在 `flight.state.hands.<side>.grasp_verified` 中发布本轮真实双手�
 相对路径以系统配置文件所在目录为基准。修改后重启 Core 生效；启动日志和状态中的 `thresholds` 显示实际加载值。
 外部文件须包含 `finger_count`、`palm_points`、`palm_sum`、`palm_peak` 四项；文件缺失或参数非法会报告配置错误。
 可执行 `aviator_core_managed --config config/system.yaml --check-config` 离线校验手部配置，不连接设备。
-旧系统文件仍兼容内联 `core_hand.grasp_verification`，但不能与外部引用同时设置；部署会迁移到外部文件。
+旧系统文件仍兼容内联 `core_hand.grasp_verification`，但不能与外部引用同时设置。部署仅补齐缺失键，保留现场原值；旧内联配置应显式选择保留内联或转换为外部引用，再完成配置检查。
 触觉统计点阈值固定为 100；不提供关闭真实手验证的开关。旧文件没有配置块时使用默认判定。
 
 只接受配置发布者、本机时钟、当前 Core 会话/epoch/action_id、最终闭合目标序号对应的 ACK。
@@ -750,7 +752,7 @@ ACK 的原命令时间不再要求持续刷新，但每帧反馈仍必须新鲜�
 
 启用 Managed Gateway 且 `flight_source: FLIGHT` 时，所有状态均监测有效 RS422 输入。Core 从首次监测起提供 5 秒首帧等待期；收到有效输入后结束等待期，后续连续输入失效使用现有 100 ms 恢复窗口，CONTROL 的控制输入租约到期仍可提前触发。计时不因业务状态切换而重置，不使用光电的 500 ms 参数。
 
-故障触发后关闭控制入口并锁存通信故障：中止当前任务并等待停稳 → 恢复默认阻抗 → 确认松手 → 必要时撤离方向盘 → 回 home 并验证到位 → `ERROR`。READY、STANDBY、HOMING、GRASPING、FOLLOWING、CONTROL 均转入 `RELEASING`；正在 HOMING 时先停止原轨迹，再松手重新回位。已在 home 时确认位置及停稳，不重复规划回位轨迹。
+故障触发后关闭控制入口并锁存通信故障：中止当前任务并等待停稳 → 必要时恢复默认刚度 → 确认松手 → 必要时撤离方向盘 → 回 home 并验证到位 → `ERROR`。READY、STANDBY、HOMING、GRASPING、FOLLOWING、CONTROL 均转入 `RELEASING`；正在 HOMING 时先停止原轨迹，再松手重新回位。已在 home 时确认位置及停稳，不重复规划回位轨迹。
 
 INIT／INITIALIZING 中先完成回程必需的初始化、使能及张手确认，再执行故障回程，不进入正常待机。初始化保留原有超时。已经 RELEASING 的任务仅改为故障回程，保留原任务、代次和截止时间，完成后转 ERROR；接触不足回程与显式错误恢复也遵守此规则。
 

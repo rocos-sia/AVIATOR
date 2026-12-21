@@ -1,8 +1,8 @@
 # start_aviator.sh 实现与逻辑说明
 
-更新日期：2026-12-08
+更新日期：2026-12-17
 说明对象：`scripts/start_aviator.sh`，以及它直接调用的环境初始化、配置检查和设备就绪接口。  
-代码基线：AVIATOR 22.0.0 当前实现（包含自动 Home、启动张开误差和持久化日志修改）；启动脚本共 538 行。本文以当前文件内容为准，行号仅辅助定位，关键文件校验值见第16节。
+代码基线：当前工作区实现（项目版本字段24.0.0，包含待机直接控制、刚度切换开关及空闲状态自动恢复使能；本次未升级版本）；启动脚本共 538 行。本文以当前文件内容为准，行号仅辅助定位，关键文件校验值见第16节。
 
 ## 1. 脚本职责与整体结构
 
@@ -408,6 +408,36 @@ INIT -> INITIALIZING：初始化、使能，机械臂保持当前位置
 
 `startup.auto_home` 是Core配置，不是启动脚本命令行开关；修改后须重启Core。使用 `--fake-hand` 时确认来自模拟手反馈，不能作为实体手已经张开的证据。
 
+
+### 9.4 待机直接控制与刚度配置
+
+启动后仍等待Core完成自动Home并进入STANDBY。操作人员可直接发送START_CONTROL（RS422指令0x30），由Core执行：
+
+```text
+STANDBY → GRASPING（接近、闭手、确认抓握）→ CONTROL
+```
+
+无需先发送GRASP_WHEEL；抓握期间不接纳控制目标，抓握失败、取消或急停不会继续进入CONTROL。单独GRASP_WHEEL（0x20）仍进入FOLLOWING；退出控制0x40保持抓握并进入FOLLOWING，0x10或0x50松手回待机。全程不进入FOLLOWING的直接控制与直接回待机流程不切换刚度。
+
+新增参数位于所选system配置中 `robot` 指向的文件，通常为源码 `config/robot.yaml` 或部署目录 `share/aviator/config/robot.yaml`：
+
+```yaml
+impedance_switch_enabled: true
+```
+
+- true（缺省）：进入FOLLOWING时使用 `rokae.following_joint_stiffness`，从FOLLOWING进入CONTROL或回待机时必要地恢复 `rokae.joint_stiffness`。
+- false：所有阶段都使用 `rokae.joint_stiffness`，包括FOLLOWING，不为刚度切换暂停／重启控制；启动上使能仍设置默认刚度。
+- 真机和仿真共用这个开关，Core与设备节点均读取它；修改后重启整套程序。启动脚本不新增命令行选项，也不覆盖该值。
+- 安装器保留现场配置；旧robot配置未包含该键时默认true。要关闭必须修改实际运行文件，不能只改源码目录中未被启动程序引用的配置。
+
+详细指令条件见[RS422状态切换使用说明](AVIATOR_RS422状态切换使用说明.md)，故障和下使能场景见[故障信息及处置交接说明](AVIATOR_RS422故障信息及处置交接说明.md)。
+
+### 9.5 READY／STANDBY 自动恢复使能
+
+Managed Core在READY或STANDBY空闲时持续检查双臂使能状态。如果检测到单臂或双臂下使能，同时设备状态新鲜、无故障、无锁定且无运动／制动／刚度切换任务，并满足急停及RS422通信保护条件，会自动执行一次重新上使能。该逻辑位于Core运行期，不需要启动脚本重启进程，也不重复启动自动Home。
+
+恢复成功后保持原READY／STANDBY状态，以当前实测位置和默认刚度保持；双臂使能及新鲜实时反馈确认前，普通操作返回BUSY。恢复失败或30秒超时进入ERROR，单臂使能失败尝试下使能双臂，不无限重试；急停、设备故障和通信失效仍可抢占。该逻辑不用于ERROR、EMERGENCY_STOP及其他运动状态的自动恢复。
+
 ## 10. 附加运行模式
 
 ### 10.1 轮盘五点与正弦测试
@@ -503,7 +533,7 @@ TTS 启动前要求二进制、配置、aplay 存在，并通过 `--check` 检�
 阶段 F：最多约 2 秒检查残留，回收已退出直接子进程
 ```
 
-Core 先退出，是为了在机械臂、手、光电和 Bus 仍存在时完成释放与禁用流程。Hand 随后退出，是为了在关闭机械臂控制器连接之前完成手节点的退出写入。脚本提供退出顺序和等待窗口；设备是否完成具体动作仍须结合节点日志确认。
+Core 先退出，是为了在机械臂、手、光电和Bus仍存在时取消任务、撤销运动输出并等待停止。当前Managed Core退出没有显式双臂下使能操作；整套程序随后停止机械臂设备节点，由设备退出清理尝试下使能。Hand先于设备退出，是为了在关闭机械臂控制器连接前完成手节点的退出写入。脚本提供退出顺序和等待窗口；设备是否完成具体动作仍须结合节点日志确认。
 
 阶段 C 不额外跳过 Hand，因此它可能再次收到 TERM；阶段 E 对全部登记组补发 KILL。给已退出对象发信号产生的错误被忽略。等待窗口合计约 27 秒，但 sudo、系统命令和调度耗时不受同一个总计时器约束，不能视为严格 27 秒退出上限。
 
@@ -646,7 +676,7 @@ dry-run 跳过：普通用户限制、完整依赖检查、手/光电/TTS 自检
 | [runtime_env.sh](../scripts/runtime_env.sh) | 安装包环境默认值 |
 | [log_paths.py](../scripts/log_paths.py) | 持久化日志路径和运行目录创建 |
 | [StateMachineRuntime.cpp](../nodes/aviator_core/StateMachineRuntime.cpp) | Core光电门控及自动Home配置接线 |
-| [Aviator.cpp](../nodes/aviator_core/Aviator.cpp) | Managed初始化、张开确认与Home任务 |
+| [Aviator.cpp](../nodes/aviator_core/Aviator.cpp) | Managed初始化、张开确认、抓握后直接控制及刚度开关 |
 | [HandControl.cpp](../nodes/aviator_core/HandControl.cpp)、[HandLink.cpp](../nodes/aviator_core/HandLink.cpp) | 张开误差、反馈/动作确认和固定超时 |
 | [remote.py](../deploy/remote.py)、[migrate_startup_config.py](../deploy/migrate_startup_config.py) | 安装迁移、配置保留与日志持久化 |
 | [launch.py](../nodes/rh56ftp_hand/launch.py) | 手节点配置和依赖检查 |
@@ -655,7 +685,7 @@ dry-run 跳过：普通用户限制、完整依赖检查、手/光电/TTS 自检
 | [system-rs422.yaml](../config/system-rs422.yaml) | 真机 FLIGHT 输入配置 |
 | [system-simulation.yaml](../config/system-simulation.yaml) | 默认仿真配置 |
 | [system-simulation-rs422.yaml](../config/system-simulation-rs422.yaml) | 仿真 RS422 配置 |
-| [robot.yaml](../config/robot.yaml) | 抓握来源配置 |
+| [robot.yaml](../config/robot.yaml) | 抓握来源、默认刚度及impedance_switch_enabled配置 |
 | [monitor.yaml](../config/monitor.yaml) | 监视与预览发布者配置 |
 | [recording.yaml](../config/recording.yaml) | MCAP 与图像记录配置 |
 | [scripts_test.py](../tests/scripts_test.py) | 既有离线脚本回归用例 |
@@ -664,13 +694,13 @@ dry-run 跳过：普通用户限制、完整依赖检查、手/光电/TTS 自检
 
 ```text
 scripts/start_aviator.sh
-23091dd52c7f837cda1cea293f3a305d6c8cd4d3359174930c2f6e486995ca4c
+62f49018f121c2c2ad77efbb53912ea0a1c845cf0ec82eb0411feccc63e0818b
 
 scripts/runtime_env.sh
 697c62ac56debf50c70a8644792a2c6e0106241f09c2324dfbe442b192d7a970
 
 scripts/log_paths.py
-ecf2b94acf9a29c9498fad920b4f07b11b3714a8e8a58d6116ddc2f7759db46e
+c9137d9f35084a8efaf4e8d3faa4ba2215903432bb4db1b13cbf360b38553da0
 
 config/system.yaml
 901caac9df56750c5a36b4ffcf2d1c510780e44dde17357dfb92915ea7ad913a
@@ -679,5 +709,8 @@ config/system-rs422.yaml
 0faf388de7f69cd787432e56d723ff4769466e3c526617945a895246f05dd936
 
 deploy/migrate_startup_config.py
-2e16edc61093c4bff51069addcace2c34762d4cfa628ca53f0f87cd06c98799f
+0e7a621bd492cdfebe188a4d41ad7ef50a23fd4393b81d6d917a4c9c0194fe1b
+
+config/robot.yaml
+dcbaba848d8d5d72a8d6ef87d228bb6908dfc126d26f854ae3db64c3173089d1
 ```

@@ -15,6 +15,20 @@ template<class F> void rejects(F action) {
 }
 int main() try {
     DeviceState idle;
+    check(managedReenableAvailable("ENABLED", idle, true), "idle power loss not recoverable");
+    check(managedReenableAvailable("REENABLING", idle, true), "enable RT gap not recoverable");
+    check(!managedReenableAvailable("ENABLED", idle, false), "stale status allowed re-enable");
+    for (const auto* phase : {"UNINITIALIZED", "INITIALIZED", "LOCKED", "SERVO", "APPROACHING", "FAULT"})
+        check(!managedReenableAvailable(phase, idle, true), "unsafe executor allowed re-enable");
+    for (int guard = 0; guard < 5; ++guard) {
+        auto busy = idle;
+        if (guard == 0) busy.fault = true;
+        if (guard == 1) busy.locked = true;
+        if (guard == 2) busy.stopping = true;
+        if (guard == 3) busy.servo_active = true;
+        if (guard == 4) busy.id = 7;
+        check(!managedReenableAvailable("ENABLED", busy, true), "busy/faulted device re-enabled");
+    }
     for (const auto* phase : {"UNINITIALIZED", "INITIALIZED", "DISABLED"}) {
         check(managedResourcesReady(phase, idle, false, true), "Rokae pre-enable deadlock");
         check(!managedResourcesReady(phase, idle, false, false), "stale status accepted");

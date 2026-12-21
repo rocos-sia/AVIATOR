@@ -9,6 +9,7 @@ struct DeviceSettings {
     std::filesystem::path directory;
     Joints lower{}, upper{}, speed{};
     double braking = 2;
+    bool impedance_switch_enabled = true;
     std::array<double, 7> default_stiffness{}, following_stiffness{};
     WheelReference initial_wheel;
     explicit DeviceSettings(const MotionConfig&);

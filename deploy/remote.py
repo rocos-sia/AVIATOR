@@ -552,36 +552,27 @@ def install(args):
         new = WORK / "aviator"
         module = release_module(new)
         module.verify(new)
-        # Verify the shipped defaults first, then validate using the retained field settings.
+        # Keep the verified package defaults outside the install tree before
+        # overlaying field files. YAML parsing uses the bundled Python environment.
+        defaults = WORK / "configuration-defaults"
+        preserve_configuration(new, defaults)
         preserve_configuration(previous, new)
         setup_dependencies(new, account, skip_apt=getattr(args, "offline", False))
         preserve_legacy_logs(previous, account)
-        migration = new / "share/aviator/deploy/migrate_icd1120.py"
-        if migration.is_file():
-            user_run(account, [new / "cache/python/bin/python", migration, new])
-        grasp_migration = new / "share/aviator/deploy/migrate_grasp_config.py"
-        if grasp_migration.is_file():
-            user_run(
-                account,
-                [
-                    new / "cache/python/bin/python",
-                    grasp_migration,
-                    new,
-                    *([previous] if previous else []),
-                ],
-            )
-        optical_migration = new / "share/aviator/deploy/migrate_photoelectric_config.py"
-        if optical_migration.is_file():
-            user_run(account, [new / "cache/python/bin/python", optical_migration, new])
-        startup_migration = new / "share/aviator/deploy/migrate_startup_config.py"
-        if startup_migration.is_file():
-            user_run(account, [new / "cache/python/bin/python", startup_migration, new])
+        merge_tool = new / "share/aviator/deploy/merge_config_defaults.py"
+        policy = "preserve-existing"
+        if merge_tool.is_file():
+            # The account owns cache/config, while the staged install root is root-owned.
+            report = new / "cache/configuration-update.json"
+            user_run(account, [new / "cache/python/bin/python", merge_tool, new, defaults, report])
+            report.replace(new / "configuration-update.json")
+            policy = "preserve-existing-add-missing"
         check_runtime(new, account)
         record = {
             "format": 2,
             "layout": "fixed-directory",
             "user": args.user,
-            "configuration_policy": "preserve-existing",
+            "configuration_policy": policy,
             "archive_sha256": args.sha256,
             "transaction": transaction["id"],
         }

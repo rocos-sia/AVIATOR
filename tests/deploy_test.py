@@ -30,6 +30,132 @@ deploy = module('deploy_local', ROOT / 'deploy/deploy.py')
 grasp_migration = module('deploy_grasp_migration', ROOT / 'deploy/migrate_grasp_config.py')
 optical_migration = module('deploy_optical_migration', ROOT / 'deploy/migrate_photoelectric_config.py')
 startup_migration = module('deploy_startup_migration', ROOT / 'deploy/migrate_startup_config.py')
+config_merge = module('deploy_config_merge', ROOT / 'deploy/merge_config_defaults.py')
+
+
+class ConfigDefaultsMergeTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.new = self.root / 'new'
+        self.defaults = self.root / 'defaults'
+        self.previous = self.root / 'previous'
+
+    def write(self, root, name, text):
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        return path
+
+    def test_nested_values_lists_null_and_zero_are_preserved(self):
+        name = 'share/aviator/config/robot.yaml'
+        field = {'impedance_switch_enabled': False, 'port': '/dev/field',
+                 'rokae': {'joint_stiffness': [1, 2, 3], 'left': {'ip': '192.168.9.8'}},
+                 'zero': 0, 'empty': '', 'null': None, 'empty_list': [],
+                 'devices': [{'ip': 'field'}], 'local_only': {'value': 7}}
+        defaults = {'impedance_switch_enabled': True, 'port': '/dev/default',
+                    'rokae': {'joint_stiffness': [500] * 7,
+                              'left': {'ip': 'default', 'timeout_ms': 100}},
+                    'zero': 1, 'empty': 'default', 'null': {'enabled': True},
+                    'empty_list': [1], 'devices': [{'ip': 'default', 'port': 123}],
+                    'added_section': {'enabled': False, 'gain': 0}}
+        self.write(self.new, name, yaml.safe_dump(field))
+        self.write(self.defaults, name, yaml.safe_dump(defaults))
+        report = config_merge.merge(self.new, self.defaults)
+        expected = {**field, 'rokae': {**field['rokae'],
+                     'left': {'ip': '192.168.9.8', 'timeout_ms': 100}},
+                    'added_section': defaults['added_section']}
+        self.assertEqual(yaml.safe_load((self.new / name).read_text()), expected)
+        self.assertEqual(set(report['files'][0]['added_keys']),
+                         {'rokae.left.timeout_ms', 'added_section'})
+        before = (self.new / name).read_bytes()
+        self.assertEqual(config_merge.merge(self.new, self.defaults)['files'], [])
+        self.assertEqual((self.new / name).read_bytes(), before)
+
+    def test_real_package_defaults_add_flag_without_changing_field_tuning(self):
+        cfg = Path('share/aviator/config')
+        shutil.copytree(ROOT / 'config', self.new / cfg)
+        remote.preserve_configuration(self.new, self.defaults)
+        robot = {'home_joints': [[.1] * 7, [.2] * 7],
+                 'rokae': {'joint_stiffness': [40, 50, 60, 70, 80, 90, 100]},
+                 'wheel_initial': {'displacement': -.085}}
+        system = {'robot': 'field-robot.yaml', 'startup': {'auto_home': False},
+                  'core_hand': {'startup_open_tolerance': 0},
+                  'photoelectric_emergency': {'enabled': True, 'timeout_ms': 150}}
+        self.write(self.previous, cfg / 'robot.yaml', yaml.safe_dump(robot))
+        self.write(self.previous, cfg / 'system-rs422.yaml', yaml.safe_dump(system))
+        custom = self.write(self.previous, cfg / 'site/field.yml', '# custom\nvalue: 23\n')
+        remote.preserve_configuration(self.previous, self.new)
+        originals = {p: p.read_bytes() for p in self.previous.rglob('*') if p.is_file()}
+        config_merge.merge(self.new, self.defaults)
+        actual = yaml.safe_load((self.new / cfg / 'robot.yaml').read_text())
+        self.assertIs(actual['impedance_switch_enabled'], False)
+        self.assertEqual(actual['home_joints'], robot['home_joints'])
+        self.assertEqual(actual['rokae']['joint_stiffness'], robot['rokae']['joint_stiffness'])
+        self.assertEqual(actual['wheel_initial']['displacement'], -.085)
+        actual = yaml.safe_load((self.new / cfg / 'system-rs422.yaml').read_text())
+        self.assertEqual(actual['robot'], 'field-robot.yaml')
+        self.assertIs(actual['startup']['auto_home'], False)
+        self.assertEqual(actual['core_hand']['startup_open_tolerance'], 0)
+        self.assertEqual(actual['photoelectric_emergency']['timeout_ms'], 150)
+        self.assertEqual((self.new / cfg / 'site/field.yml').read_bytes(), custom.read_bytes())
+        self.assertEqual(originals, {p: p.read_bytes() for p in originals})
+
+    def test_monitor_nested_yml_and_new_file(self):
+        monitor = 'share/aviator/monitor/monitor.yaml'
+        self.write(self.new, monitor, 'yoke_calibration: {pitch_zero_mm: 85, model: {pitch_offset_m: 0.1}}\n')
+        self.write(self.defaults, monitor,
+                   'yoke_calibration: {pitch_zero_mm: 0, model: {pitch_offset_m: 0.0, scale: 1}}\n')
+        name = 'share/aviator/config/nested/settings.yml'
+        self.write(self.new, name, 'local: yes\n')
+        self.write(self.defaults, name, 'added: 20\n')
+        newfile = 'share/aviator/config/new.yaml'
+        text = '# New feature defaults\nenabled: false\n'
+        self.write(self.defaults, newfile, text)
+        ini = 'share/aviator/examples/xCoreSDK_RH56FTP_485/config.ini'
+        self.write(self.new, ini, 'field serial settings')
+        self.write(self.defaults, ini, 'packaged serial settings')
+        config_merge.merge(self.new, self.defaults)
+        actual = yaml.safe_load((self.new / monitor).read_text())['yoke_calibration']
+        self.assertEqual(actual, {'pitch_zero_mm': 85, 'model': {'pitch_offset_m': .1, 'scale': 1}})
+        self.assertEqual(yaml.safe_load((self.new / name).read_text()), {'local': True, 'added': 20})
+        self.assertEqual((self.new / newfile).read_text(), text)
+        self.assertEqual((self.new / ini).read_text(), 'field serial settings')
+
+    def test_unchanged_file_is_byte_identical_and_empty_file_gains_defaults(self):
+        text = '# Preserve this comment\nvalue: 12  # and formatting\n'
+        self.write(self.new, 'config.yaml', text)
+        self.write(self.defaults, 'config.yaml', 'value: 3\n')
+        self.write(self.new, 'empty.yaml', '# No configured parameters\n')
+        self.write(self.defaults, 'empty.yaml', 'value: false\n')
+        config_merge.merge(self.new, self.defaults)
+        self.assertEqual((self.new / 'config.yaml').read_text(), text)
+        self.assertEqual(yaml.safe_load((self.new / 'empty.yaml').read_text()), {'value': False})
+
+    def test_invalid_yaml_duplicate_keys_and_recursive_aliases_write_nothing(self):
+        for bad in ('value: [', 'value: 1\nvalue: 2\n',
+                    'settings: {value: 1, value: 2}', 'value: &loop {again: *loop}'):
+            with self.subTest(bad=bad):
+                self.write(self.new, 'a.yaml', 'value: 1\n')
+                self.write(self.defaults, 'a.yaml', 'added: 3\n')
+                self.write(self.new, 'z.yaml', bad)
+                self.write(self.defaults, 'z.yaml', 'added: 2\n')
+                with self.assertRaises(ValueError):
+                    config_merge.merge(self.new, self.defaults)
+                self.assertEqual((self.new / 'a.yaml').read_text(), 'value: 1\n')
+                self.assertEqual((self.new / 'z.yaml').read_text(), bad)
+                self.assertFalse((self.new / 'configuration-update.json').exists())
+
+    def test_aliases_merge_independently_and_explicit_yaml_overrides_work(self):
+        self.write(self.new, 'config.yaml',
+                   'base: &base {value: 1}\nleft: *base\nright: {<<: *base, value: 2}\n')
+        self.write(self.defaults, 'config.yaml',
+                   'left: {added: 3}\nright: {added: 4}\n')
+        config_merge.merge(self.new, self.defaults)
+        self.assertEqual(yaml.safe_load((self.new / 'config.yaml').read_text()),
+                         {'base': {'value': 1}, 'left': {'value': 1, 'added': 3},
+                          'right': {'value': 2, 'added': 4}})
 
 
 class StartupMigrationTest(unittest.TestCase):
@@ -503,6 +629,82 @@ class DeploymentTest(unittest.TestCase):
         self.assertFalse(old.exists())
         self.assertFalse(remote.WORK.exists())
         self.assertTrue(release.verify(self.prefix)['verified'])
+
+    def test_install_merges_defaults_before_check_and_does_not_run_value_migrations(self):
+        old = self.make_current()
+        name = 'share/aviator/config/system.yaml'
+        field = {'startup': {'auto_home': False},
+                 'photoelectric_emergency': {'enabled': True, 'timeout_ms': 150},
+                 'robot': 'field.yaml'}
+        (old / name).write_text(yaml.safe_dump(field))
+        package = self.make_release('package', yaml.safe_dump({
+            'startup': {'auto_home': True},
+            'photoelectric_emergency': {'enabled': True, 'timeout_ms': 500, 'channel': 'X1'},
+            'robot': 'robot.yaml', 'added': 12}))
+        directory = package / 'share/aviator/deploy'
+        directory.mkdir()
+        shutil.copy2(ROOT / 'deploy/merge_config_defaults.py', directory)
+        for script in ('migrate_icd1120.py', 'migrate_grasp_config.py',
+                       'migrate_photoelectric_config.py', 'migrate_startup_config.py'):
+            (directory / script).write_text('raise RuntimeError("must not run")\n')
+        release.seal(package)
+        archive = self.root / 'runtime.tar.gz'
+        with tarfile.open(archive, 'w:gz') as tar:
+            tar.add(package, arcname='aviator')
+        expected = {**field, 'added': 12,
+                    'photoelectric_emergency': {**field['photoelectric_emergency'], 'channel': 'X1'}}
+
+        def run_merge(account, command):
+            self.assertEqual(Path(command[1]).name, 'merge_config_defaults.py')
+            config_merge.merge(command[2], command[3], command[4])
+
+        def check_config(root, account):
+            self.assertEqual(yaml.safe_load((root / name).read_text()), expected)
+
+        with mock.patch.object(remote.pwd, 'getpwnam', return_value=SimpleNamespace(pw_uid=1000)), \
+                mock.patch.object(remote, 'setup_dependencies') as setup, \
+                mock.patch.object(remote, 'prepare_python'), \
+                mock.patch.object(remote, 'user_run', side_effect=run_merge) as execute, \
+                mock.patch.object(remote, 'check_runtime', side_effect=check_config) as check, \
+                mock.patch.object(remote, 'desktop_entries'), mock.patch.object(remote, 'ensure_idle'):
+            remote.install(SimpleNamespace(archive=archive, sha256=remote.digest(archive),
+                                           user='operator', offline=True))
+            self.assertEqual(execute.call_count, 1)
+            self.assertEqual(check.call_count, 2)
+            self.assertTrue(setup.call_args.kwargs['skip_apt'])
+        record = json.loads((self.prefix / 'deployment.json').read_text())
+        self.assertEqual(record['configuration_policy'], 'preserve-existing-add-missing')
+        additions = json.loads((self.prefix / 'configuration-update.json').read_text())
+        self.assertEqual(set(additions['files'][0]['added_keys']), {'added', 'photoelectric_emergency.channel'})
+        self.assertTrue(release.verify(self.prefix)['verified'])
+        self.assertFalse(remote.WORK.exists())
+
+    def test_invalid_preserved_yaml_aborts_install_without_changing_current_files(self):
+        old = self.make_current()
+        name = 'share/aviator/config/system.yaml'
+        invalid = 'enabled: false\nenabled: true\n'
+        (old / name).write_text(invalid)
+        before = {p.relative_to(old): p.read_bytes() for p in old.rglob('*') if p.is_file()}
+        package = self.make_release('package', 'enabled: true\nadded: 2\n')
+        directory = package / 'share/aviator/deploy'
+        directory.mkdir()
+        shutil.copy2(ROOT / 'deploy/merge_config_defaults.py', directory)
+        release.seal(package)
+        archive = self.root / 'runtime.tar.gz'
+        with tarfile.open(archive, 'w:gz') as tar:
+            tar.add(package, arcname='aviator')
+        with mock.patch.object(remote.pwd, 'getpwnam', return_value=SimpleNamespace(pw_uid=1000)), \
+                mock.patch.object(remote, 'setup_dependencies'), \
+                mock.patch.object(remote, 'user_run',
+                    side_effect=lambda account, command: config_merge.merge(command[2], command[3], command[4])), \
+                mock.patch.object(remote, 'check_runtime') as check:
+            with self.assertRaisesRegex(ValueError, 'Duplicate YAML key'):
+                remote.install(SimpleNamespace(archive=archive, sha256=remote.digest(archive),
+                                               user='operator', offline=True))
+            check.assert_not_called()
+        self.assertEqual(before, {p.relative_to(self.prefix): p.read_bytes()
+                                 for p in self.prefix.rglob('*') if p.is_file()})
+        self.assertFalse(remote.WORK.exists())
 
     def test_first_install_keeps_packaged_defaults(self):
         stage, _ = self.transaction()

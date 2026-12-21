@@ -49,7 +49,7 @@ RealSense 固定为 `pyrealsense2==2.58.1.10581`，支持 D436。`deploy/99-avia
   bin/                       程序
   lib/                       动态库
   share/aviator/scripts/     启动与维护脚本
-  share/aviator/config/      保留现场配置，补齐新增配置文件
+  share/aviator/config/      保留现场参数，递归补齐缺失 YAML 字段与文件
   share/aviator/examples/xCoreSDK_RH56FTP_485/
   share/aviator/models/      模型
   share/aviator/deploy/      安装器和依赖包
@@ -66,18 +66,20 @@ RealSense 固定为 `pyrealsense2==2.58.1.10581`，支持 D436。`deploy/99-avia
 - `share/aviator/monitor/monitor.yaml`。
 - `share/aviator/examples/xCoreSDK_RH56FTP_485/config.ini`。
 
-同名配置以工控机上的文件为准；ICD 1120 更新会迁移旧百分比键盘/串口参数及旧默认零位，详见 [离线更新说明](../docs/离线部署配置说明.md)。其他字段不合并本机默认值；仅当工控机没有对应文件时，才安装发布包中的默认配置。首次部署使用包内默认配置。如果新版要求新增配置字段，需按新版要求修改现场配置；检查失败会保留原安装，不会用默认配置覆盖现场设置。配置中遇到符号链接或文件/目录类型冲突时会报错退出，保留原安装。
+同名 YAML 配置以现场已有参数值为准，按发布包中的对应默认文件递归补齐缺失键：
 
-抓握参数另有定向迁移：将 `system.yaml` / `system-rs422.yaml` 的旧 `core_hand.grasp_verification`
-移到 `inspire_hand.yaml`，并写入 `core_hand.grasp_verification_config` 引用。保留现场数值、补齐缺项；
-已有外部参数优先。两份旧配置的同一参数不一致且外部未明确配置时中止部署，避免丢失现场调参。
-迁移后用新 Core 的 `--check-config` 离线验证，再生成发布校验清单。
+- 映射逐层补齐；已存在的数值、字符串、布尔值和 `null` 保留，包括 `false`、`0` 和空字符串。
+- 列表按现场整项保留，包括空列表、关节刚度数组、标定矩阵和设备列表；不按下标合并或追加。
+- 现场自定义键、自定义文件和子目录继续保留；包内新增文件正常安装。
+- 覆盖 `share/aviator/config/` 中同名的 `.yaml`／`.yml` 及独立的 `monitor.yaml`。INI 等其他格式保持原文件。
+- `robot.yaml` 缺少 `impedance_switch_enabled` 时补为当前包内默认值 `false`；现场已配置的 `true` 或 `false` 均保持原值。
+- 没有新增字段的文件保留原字节内容；需要补项的 YAML 重新序列化，参数原值保持。
 
-光电联锁也执行定向迁移：在 `system.yaml` / `system-rs422.yaml` 中，已启用的
-`photoelectric_emergency.timeout_ms: 150`（或省略该字段的旧默认配置）更新为 `500`。
-其他自定义时限及关闭的联锁保持原样，不改变光电采集节点的串口参数和 150 ms 样本有效期。
-新版 Core 和手节点均对连续 `valid=false` 计时确认，有效 X1=0 仍立即触发；
-必须同时更新程序与配置，单独修改旧程序的 YAML 无法获得这项行为。
+安装器先保存包内默认配置，再复制现场配置，使用包内 Python/PyYAML 完成补齐，随后执行新程序的配置检查和发布校验。补齐字段记录在 `/opt/aviator/configuration-update.json`，部署记录的配置策略为 `preserve-existing-add-missing`。首次部署直接采用包内配置。
+
+自动部署不再运行会转换或覆盖现场已有参数的旧迁移脚本。因此，已有光电超时150 ms、轮盘零位、监控标定等保持现场值。旧格式与新版配置要求有冲突时，配置检查会报告具体错误并保留原安装，按明确的配置调整完成后重新部署。原有 `migrate_*.py` 保留为显式维护工具。
+
+重复 YAML 键、非法 YAML、递归别名、配置符号链接或文件／目录冲突会中止更新。合并和验证在暂存目录完成，现有安装在检查通过后才替换。
 
 不会继续积累历史版本，也不提供部署后的 `--rollback` 命令。运行日志不属于部署文件，继续保留在固定的 `/opt/aviator-data/logs`。
 
@@ -169,5 +171,5 @@ ssh -t rocos@192.168.31.100 \
 每次重启主程序都执行一次。`core_hand.startup_open_tolerance` 默认0.5（允许0～1.0，包含两端），独立于原来的 `open_tolerance`。
 该误差按0～1的归一化位置计算：0要求与目标完全一致；1.0允许整个位置范围，位置检查不再能区分是否张开，但有效反馈、当前动作确认等检查仍生效。
 必须收到本次张开动作的确认和两手新鲜有效的位置反馈，手节点禁用/掉线不能跳过，超时进入ERROR。
-安装器在保留现场配置后运行 `migrate_startup_config.py`，补齐两项默认值；明确配置为false或已有合法启动误差时保留原值。
+安装器按发布包默认配置递归补齐缺失的 `startup.auto_home` 和 `core_hand.startup_open_tolerance`；明确配置为false或已有合法启动误差时保留原值。
 需要旧的READY/手动Home启动方式时，在实际使用的 `share/aviator/config/system.yaml` 或 `system-rs422.yaml` 设置 `startup.auto_home: false`。

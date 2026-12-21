@@ -51,6 +51,8 @@ int runStateMachine(const MotionConfig& config, const volatile std::sig_atomic_t
         const auto device = connection->snapshot(fresh, &status_fresh);
         const auto phase = instance ? instance->GetState() : "UNINITIALIZED";
         s.ready = managedResourcesReady(phase, device, fresh, status_fresh);
+        s.reenable_available = managedReenableAvailable(phase, device, status_fresh);
+        s.drives_disabled = status_fresh && (!device.enabled[0] || !device.enabled[1]);
         s.settled = s.ready && !device.stopping && !device.impedance_switching &&
                     (!revoked || device.id == 0);
         s.fault_cleared = fresh && !device.fault;

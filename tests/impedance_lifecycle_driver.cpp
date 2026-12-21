@@ -56,6 +56,7 @@ public:
         std::cout << "ENABLE " << int(s) << std::endl;
         feedback_.enabled[int(s)] = feedback_.valid[int(s)] = true;
         feedback_.sample_time[int(s)] = time();
+        if (mode_ == "reenable") feedback_.target = feedback_.q;
     }
     void enableChecked(Side s, const std::function<void()>& guard) override {
         guard(); enable(s);
@@ -72,6 +73,7 @@ public:
             throw std::runtime_error("injected left power-off failure");
         }
         feedback_.enabled[int(s)] = feedback_.valid[int(s)] = false;
+        if (mode_ == "reenable" && s == Side::Left) feedback_.q[0] += .01;
     }
     GraspState graspState() const override {
         GraspState s; s.heartbeat = time(); s.locked = locked_ ? 3 : 0;
@@ -86,6 +88,7 @@ public:
     double time() const override { return double(monotonic_us()) / 1e6; }
     void setJointStiffness(const std::array<double, 7>& stiffness, const std::function<void()>& guard,
                            bool force_reapply = false) override {
+        std::cout << "STIFFNESS_CALL" << std::endl;
         if (!force_reapply && stiffness == stiffness_) return;
         for (int i = 0; i < (mode_ == "timeout" || mode_ == "emergency" || mode_ == "emergency_failure" ? 5000 : 60); ++i) {
             guard();
@@ -167,6 +170,37 @@ int main(int argc, char** argv) try {
     }
     link.enable(Side::Left);
     for (int i = 0; i < 30; ++i) { link.heartbeat(); std::this_thread::sleep_for(std::chrono::milliseconds(5)); }
+    if (mode == "reenable") {
+        const auto original = link.jointTargets();
+        // Bypass RemoteLink::disable to reproduce a device power loss while its
+        // old local enabled flag is still set.
+        zmq::context_t context(1);
+        callService(context, config, serviceRequest(link.session(), "disable", {{"config_id", config.config_id}}));
+        const auto deadline = monotonic_us() + 2000000;
+        for (;;) {
+            link.heartbeat();
+            bool fresh, status;
+            const auto state = link.snapshot(fresh, &status);
+            check(!state.fault, state.error.c_str());
+            if (status && !state.enabled[0] && !state.enabled[1]) {
+                check(managedReenableAvailable("ENABLED", state, status), "disabled status not admissible");
+                break;
+            }
+            check(monotonic_us() < deadline, "no fresh disabled evidence");
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        link.enable(Side::Left);
+        check(link.isEnabled(Side::Left) && link.isEnabled(Side::Right), "cached enable skipped service");
+        const auto restored = link.jointTargets();
+        check(std::abs(restored[0] - original[0] - .01) < 1e-9, "old target replayed after power loss");
+        for (int i = 0; i < 30; ++i) { link.heartbeat(); std::this_thread::sleep_for(std::chrono::milliseconds(5)); }
+        bool fresh;
+        const auto state = link.snapshot(fresh);
+        check(fresh && !state.fault && state.target == restored && state.impedance_profile == "default",
+              "re-enabled hold did not remain healthy");
+        std::cout << "PASS reenable" << std::endl;
+        return 0;
+    }
     if (mode == "latest") {
         check(link.latestServoSupported(), "latest capability missing");
         auto wait = [&](auto predicate) {
@@ -236,7 +270,7 @@ int main(int argc, char** argv) try {
         while (finish.wait_for(std::chrono::milliseconds(2)) != std::future_status::ready) link.heartbeat();
         finish.get();
     }
-    if (mode == "wheel_rebase" || mode == "joint_takeover" || mode == "unchanged_locked") {
+    if (mode == "wheel_rebase" || mode == "joint_takeover" || mode == "unchanged_locked" || mode == "disabled") {
         // This arm-only fixture has no hand peer. Set the fake device's software
         // lock through its service; physical grasp admission is tested separately.
         zmq::context_t context(1);
@@ -244,6 +278,27 @@ int main(int argc, char** argv) try {
     }
     const auto initial_wheel = link.graspState();
     const auto target = link.jointTargets();
+    if (mode == "disabled") {
+        // Exercise both the network adapter and the device service directly while locked.
+        // The backend must keep the effective profile at default even for FOLLOWING requests.
+        for (bool following : {true, false, true}) {
+            auto request = std::async(std::launch::async, [&] { link.setImpedanceProfile(following); });
+            while (request.wait_for(std::chrono::milliseconds(2)) != std::future_status::ready)
+                link.heartbeat();
+            request.get();
+            bool fresh;
+            const auto state = link.snapshot(fresh);
+            check(fresh && !state.fault && !state.impedance_switching &&
+                      state.impedance_profile == "default" && state.target == target &&
+                      state.enabled[0] && state.enabled[1], "disabled switch changed the hold");
+        }
+        zmq::context_t context(1);
+        const auto result = callService(context, config, serviceRequest(link.session(), "set_impedance_profile",
+            {{"config_id", config.config_id}, {"profile", "following"}}));
+        check(result.at("profile") == "default", "device accepted following profile while disabled");
+        std::cout << "PASS impedance switching disabled" << std::endl;
+        return 0;
+    }
     auto task = std::async(std::launch::async, [&] { link.setImpedanceProfile(true); });
     bool observed_pause = false, cancelled = false;
     auto until = monotonic_us() + 25000000;

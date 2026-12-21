@@ -37,6 +37,8 @@ const char* jobName(fsm::Job job) {
     switch (job) {
     case fsm::Job::initialize:
         return "initialize";
+    case fsm::Job::reenable:
+        return "reenable";
     case fsm::Job::home:
         return "home";
     case fsm::Job::grasp:

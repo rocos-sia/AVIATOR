@@ -15,6 +15,9 @@ std::filesystem::path DeviceSettings::path(const char* key) const {
 DeviceSettings::DeviceSettings(const MotionConfig& config)
     : robot(YAML::LoadFile(config.robot.string())), directory(config.robot.parent_path()),
       initial_wheel(loadInitialWheel(config.robot)) {
+    impedance_switch_enabled = robot["impedance_switch_enabled"]
+                                   ? robot["impedance_switch_enabled"].as<bool>()
+                                   : true;
     default_stiffness = robot["rokae"]["joint_stiffness"].as<std::array<double, 7>>();
     following_stiffness =
         robot["rokae"]["following_joint_stiffness"].as<std::array<double, 7>>(default_stiffness);

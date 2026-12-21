@@ -58,7 +58,8 @@ void RobotStateMachine::snapshot(const Snapshot& s) {
 }
 void RobotStateMachine::deadline(std::uint64_t now) {
     const auto duration =
-        (context_.job == Job::initialize || context_.job == Job::following_impedance)
+        (context_.job == Job::initialize || context_.job == Job::following_impedance ||
+         context_.job == Job::reenable)
             ? timeouts_.initialize
         : context_.job == Job::grasp ? timeouts_.grasp
         : context_.job == Job::home  ? timeouts_.home
@@ -138,6 +139,13 @@ void RobotStateMachine::supervise(const Snapshot& s, std::uint64_t now) {
         record_input_fault();
         return;
     }
+    // A healthy, idle READY/STANDBY may restore lost drive power. Actual faults,
+    // emergency and communication recovery retain priority over automatic enable.
+    if (s.drives_disabled && s.reenable_available && !s.rs422_input_lost && !rs422_expired &&
+        machine_.process_event(Reenable{})) {
+        deadline(now);
+        Logger::info("Core automatic re-enable state={} generation={}", state(), generation());
+    }
     const bool operating = !machine_.is(sml::state<INIT>) && !machine_.is(sml::state<ERROR>);
     const bool following = machine_.is(sml::state<GRASPING>) ||
                            machine_.is(sml::state<FOLLOWING>) || machine_.is(sml::state<CONTROL>);
@@ -158,10 +166,12 @@ void RobotStateMachine::supervise(const Snapshot& s, std::uint64_t now) {
             since = now;
         return now >= *since && now - *since >= timeouts_.recovery;
     };
-    const bool resource_timeout = expired(operating && !s.ready, resource_lost_);
+    const bool enabling = context_.job == Job::reenable && s.reenable_available;
+    const bool resource_timeout = expired(operating && !s.ready && !enabling, resource_lost_);
     const bool following_timeout = expired(following && !s.following_authorized, following_lost_);
     const bool input_timeout =
-        expired(controlling && (!s.source_authorized || !s.input_ready), input_lost_);
+        expired((controlling || context_.control_after_grasp) &&
+                    (!s.source_authorized || !s.input_ready), input_lost_);
     if (resource_timeout) {
         fault("Required resource recovery deadline exceeded", taskFaultCode());
         record_input_fault();
@@ -236,6 +246,8 @@ Reply RobotStateMachine::request(Operation op, const Snapshot& s, std::uint64_t 
         return reply(Reply::invalid_state);
     if (returningOnFault() || returningAfterGraspRejection())
         return reply(Reply::busy);
+    if (context_.job == Job::reenable)
+        return reply(Reply::busy); // Never replace a partially completed dual-arm enable.
     if (op == Operation::reset_error && rs422_fault_latched_ &&
         (s.rs422_input_lost || !s.input_ready || !s.source_authorized))
         return reply(Reply::invalid_state);
@@ -293,7 +305,8 @@ Reply RobotStateMachine::request(Operation op, const Snapshot& s, std::uint64_t 
         }
         return reply(Reply::completed);
     }
-    const bool permitted = (machine_.is(sml::state<STANDBY>) && op == Operation::grasp_wheel) ||
+    const bool permitted = (machine_.is(sml::state<STANDBY>) &&
+                            (op == Operation::grasp_wheel || op == Operation::start_control)) ||
                            (machine_.is(sml::state<FOLLOWING>) && op == Operation::start_control) ||
                            (machine_.is(sml::state<ERROR>) && op == Operation::reset_error);
     if (!permitted)
@@ -322,6 +335,8 @@ bool RobotStateMachine::done(std::uint64_t generation, const Snapshot& s, std::u
     // original task deadline remains in force; never resubmit the physical action.
     if (!machine_.process_event(Done{generation}))
         return false;
+    if (completed == Job::grasp && acceptsControl())
+        control_since_ = now;
     if (!fault_return && (completed == Job::initialize || completed == Job::home ||
                           completed == Job::release || completed == Job::recover)) {
         error_.clear();
@@ -343,6 +358,7 @@ void RobotStateMachine::failed(std::uint64_t generation, const std::string& why,
 FaultCode RobotStateMachine::taskFaultCode() const {
     switch (context_.job) {
     case Job::initialize:
+    case Job::reenable:
         return FaultCode::initialization_failed;
     case Job::home:
         return FaultCode::standby_failed;

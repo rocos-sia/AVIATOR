@@ -1,5 +1,15 @@
 # 通信测试
 
+`robot_state_machine_reenable` 在隔离仿真中验证READY和STANDBY检测到下使能后自动恢复且保持原状态。
+`robot_state_machine`、`aviator_managed_api`、`grasp_tools` 覆盖单臂／双臂掉使能、恢复时BUSY、状态反馈守卫、30秒超时、使能失败回滚及急停抢占。
+`impedance_lifecycle` 的reenable场景验证设备下使能注销旧轨迹、RemoteLink缓存不阻止重上使能，并从新的实测位置保持。
+
+`robot_state_machine_direct_enabled/disabled` 验证待机直接START_CONTROL完成抓握后进入CONTROL，
+直接路径无刚度切换，关闭开关后退出控制与释放同样不切换；
+`robot_state_machine_direct_grasp_rejected` 验证接触不足回待机而不进入控制。
+`robot_state_machine`、`grasp_tools` 同时覆盖抓握后输入/停稳守卫、旧目标拒绝、取消和急停，
+`impedance_lifecycle` 验证关闭开关时设备端拒绝实际切换、保持default档位，且非法开关值不能静默启用切换。
+
 `rokae_impedance_hold` 使用真实 RokaeDataLink 和模拟 SDK，分别在暂停、设置刚度、恢复首帧前
 注入位置漂移，验证暂停前旧目标已平滑更新为实测角度且 SDK 回调保持配置时长（默认 500 ms，另测 700 ms），
 并拒绝非有限或非正驻留时间；

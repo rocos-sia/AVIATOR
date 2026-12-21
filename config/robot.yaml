@@ -23,13 +23,19 @@ grasp_wheel:
   max_age_ms: 200         # 相机采集时间距当前时间的上限，20..1000 ms
   wait_timeout_ms: 2000   # 等待新有效帧的上限，max_age_ms..10000 ms；失败则终止本次抓握
 
+# 是否允许运行期间切换刚度；省略时为 true，修改后重启 Core 和设备节点。
+# false：包括 FOLLOWING 在内全程使用 rokae.joint_stiffness，不暂停/重启控制来切换刚度。
+# STANDBY 直接开始控制会先完成抓握，不进入 FOLLOWING，因此两种设置均不切换刚度。
+impedance_switch_enabled: false
+
 rokae:
   # 真机只有双臂反馈：轮盘位形使用指令参考，lock/unlock 仅切换软件控制阶段。
   grasp_mode: open_loop
   # 真机和仿真共用双臂关节刚度；顺序为 J1...J7，单位 Nm/rad。
   # 仿真附加阻尼为 80*sqrt(K/1000) Nm·s/rad，修改后重启生效。
   joint_stiffness: [500, 500, 500, 500, 50, 50, 50]
-  # FOLLOWING 使用下列刚度；即使与默认数值相同，也执行暂停、设置和恢复。
+  # 开启 impedance_switch_enabled 时，FOLLOWING 使用下列刚度；
+  # 即使与默认数值相同，也执行暂停、设置和恢复。
   # 退出时恢复 joint_stiffness，缺省时沿用默认刚度。
   # following_joint_stiffness: [0.01, 500, 0.01, 0.01, 0.01, 0.01, 0.01]
   following_joint_stiffness: [500, 500, 500, 500, 50, 50, 50]

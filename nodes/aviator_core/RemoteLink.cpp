@@ -219,12 +219,16 @@ bool RemoteLink::isEnabled(Side s) const {
     return enabled_ && state_.enabled[int(s)];
 }
 void RemoteLink::enable(Side) {
+    const auto began = monotonic_us();
     {
         std::lock_guard<std::mutex> lock(mutex_);
         if (!motion_allowed_)
             throw std::runtime_error("Core motion authorization revoked");
-        if (enabled_)
+        if (enabled_ && state_.enabled[0] && state_.enabled[1])
             return;
+        publishing_ = latest_mode_ = streaming_ = false;
+        trajectory_.reset();
+        stream_.clear();
     }
     handTarget(false); // Attempt opening; hand warnings do not block arm enable.
     auto response = operation("enable");
@@ -241,9 +245,14 @@ void RemoteLink::enable(Side) {
     start_ = monotonic_us();
     publishing_ = true;
     if (!changed_.wait_for(lock, std::chrono::milliseconds(500), [&] {
-            return feedback_valid_ && state_.enabled[0] && state_.enabled[1];
+            return !motion_allowed_ || state_.fault || !error_.empty() ||
+                   (feedback_valid_ && sample_ > began && state_.enabled[0] && state_.enabled[1]);
         }))
         throw std::runtime_error("No fresh dual-arm feedback after enable");
+    if (!motion_allowed_)
+        throw MotionCancelled();
+    if (state_.fault || !error_.empty())
+        throw std::runtime_error(state_.error + error_);
 }
 void RemoteLink::setImpedanceProfile(bool following) {
     std::lock_guard<std::mutex> stop_lock(stop_mutex_);
@@ -264,6 +273,10 @@ void RemoteLink::setImpedanceProfile(bool following) {
     try {
         const auto result =
             operation("set_impedance_profile", {{"profile", following ? "following" : "default"}});
+        // A device configured to suppress switching acknowledges the effective default profile.
+        const auto profile = result.at("profile").get<std::string>();
+        if (profile != "default" && !(following && profile == "following"))
+            throw std::runtime_error("Unexpected impedance profile acknowledgement");
         std::unique_lock<std::mutex> lock(mutex_);
         if (!motion_allowed_)
             throw MotionCancelled();
@@ -286,7 +299,7 @@ void RemoteLink::setImpedanceProfile(bool following) {
                        (feedback_valid_ && sample_ > began && state_.id == trajectory_id_ &&
                         state_.cursor >= 2 && state_.target == target && state_.angle == angle &&
                         state_.displacement == displacement && !state_.impedance_switching &&
-                        state_.impedance_profile == (following ? "following" : "default"));
+                        state_.impedance_profile == profile);
             }))
             throw std::runtime_error("No fresh hold feedback after impedance update");
         if (!motion_allowed_)
@@ -752,6 +765,14 @@ void RemoteLink::io() {
                 state.angle = m.body.at("wheel_reference").at("angle");
                 state.displacement = m.body.at("wheel_reference").at("displacement");
                 std::lock_guard<std::mutex> lock(mutex_);
+                if (state_.enabled[0] && state_.enabled[1] &&
+                    (!state.enabled[0] || !state.enabled[1])) {
+                    // Retire the old hold/stream as soon as drive power is lost.
+                    // A subsequent enable must publish only its newly aligned target.
+                    publishing_ = latest_mode_ = streaming_ = false;
+                    trajectory_.reset();
+                    stream_.clear();
+                }
                 state_ = state;
                 feedback_valid_ = m.header.valid;
                 arm_body_ = m.body;

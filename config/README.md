@@ -48,3 +48,5 @@ FK tool 中心到对应抓握目标的距离分别触发闭合，以五次平滑
 
 
 双路 RS422 台架使用 `flight-rs422.yaml` + `system-rs422.yaml`，后者显式设置 Core 的 `flight_source: FLIGHT`。MuJoCo 使用 `system-simulation-rs422.yaml`。第二台工控机推荐仅复制 [独立飞控模拟器项目](../standalone/flight_simulator/README.md)，使用其自带 `config/config.yaml`，无需整个 AVIATOR 仓库。`flight-simulator.yaml` 继续兼容仓库内 flight_gateway 模拟模式，不启动 Bus/Core。串口路径需按实际设备修改；默认配置仍为本机手柄。完整步骤见 [Gateway README](../nodes/flight_gateway/README.md)。
+
+`robot.yaml` 的 `impedance_switch_enabled` 控制运行期间刚度切换，缺省true。false时真机和仿真全程使用 `rokae.joint_stiffness`，包括FOLLOWING；启动时仍设置默认刚度。修改后重启Core及设备节点。STANDBY可直接START_CONTROL，自动抓握确认后进入CONTROL，不经过FOLLOWING，因此该路径无刚度切换。
