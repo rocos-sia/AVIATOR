@@ -18,6 +18,8 @@ std::atomic<bool> moving_on_resume{false};
 std::atomic<bool> invalid_on_resume{false};
 std::atomic<bool> freeze_feedback_on_hold{false};
 std::atomic<int> pause_calls{0};
+int rebuild_calls = 0, resume_calls = 0, calibration_calls = 0;
+bool fail_right_rebuild = false;
 std::array<std::atomic<int>, 2> emergency_calls{};
 std::atomic<bool> require_parallel_emergency{false}, fail_emergency_left{false};
 std::array<std::atomic<double>, 2> live_hold_since{};
@@ -110,11 +112,20 @@ void RokaeArm::pauseImpedance(const std::function<void()>& cancelled) {
     ++pause_calls;
     for (auto& q : impl_->q) q += .01; // Drift before the lifecycle reads jointPos.
 }
-void RokaeArm::setPausedStiffness(const std::array<double, 7>&) {
+void RokaeArm::rebuildImpedance(const std::array<double, 7>&, bool calibrate,
+                                const std::function<void()>& guard) {
+    guard();
+    check(pause_calls == (rebuild_calls / 2 + 1) * 2, "Rebuilt before both arms paused");
+    ++rebuild_calls;
+    if (calibrate) ++calibration_calls;
+    if (fail_right_rebuild && impl_->side == 1)
+        throw std::runtime_error("Injected right RT rebuild failure");
     for (auto& q : impl_->q) q += .02; // Drift while the stiffness RPC is in flight.
 }
 void RokaeArm::resumeImpedance(const std::function<void()>& guard) {
     guard();
+    check(rebuild_calls == (resume_calls / 2 + 1) * 2, "Resumed before both arms rebuilt");
+    ++resume_calls;
     impl_->initialize(position());
     for (auto& q : impl_->q) q += .003; // Drift between startMove and the first callback.
     impl_->follow_target = true;
@@ -143,6 +154,8 @@ int main(int argc, char** argv) try {
     auto device = makeRokaeDataLink(argv[1], config, GraspGeometry{});
     device->enable(Side::Left); device->enable(Side::Right);
     auto stiffness = config.joint_stiffness;
+    device->setJointStiffness(stiffness, [] {});
+    check(!pause_calls && !rebuild_calls, "Default enable unnecessarily restarted RT");
     for (int pass = 1; pass <= 2; ++pass) {
         stiffness[6] = pass == 1 ? .1 : 50;
         device->setJointStiffness(stiffness, [] {}, true);
@@ -212,6 +225,28 @@ int main(int argc, char** argv) try {
     device->emergencyDisable();
     check(!device->isEnabled(Side::Left) && !device->isEnabled(Side::Right), "Emergency retry did not disable both arms");
     device.reset();
+    check(!calibration_calls, "Default configuration allowed automatic calibration");
+    config.calibrate_on_unlocked_reset = true;
+    config.impedance_hold_duration = expected_hold_duration = .01;
+    device = makeRokaeDataLink(argv[1], config, GraspGeometry{});
+    device->enable(Side::Left); device->enable(Side::Right);
+    device->sendGraspCommand(GraspCommand::Lock);
+    device->setJointStiffness(stiffness, [] {}, true);
+    check(!calibration_calls, "Calibrated while gripping the wheel");
+    device->sendGraspCommand(GraspCommand::Unlock);
+    device->setJointStiffness(stiffness, [] {}, true);
+    check(calibration_calls == 2, "Unlocked calibration did not cover both arms");
+    fail_right_rebuild = true;
+    const int resumed_before_failure = resume_calls;
+    bool failed = false;
+    try { device->setJointStiffness(stiffness, [] {}, true); }
+    catch (const std::exception& e) {
+        failed = std::string(e.what()).find("Injected right RT rebuild failure") != std::string::npos;
+    }
+    check(failed && resume_calls == resumed_before_failure &&
+          !device->isEnabled(Side::Left) && !device->isEnabled(Side::Right),
+          "Partial rebuild resumed motion or left an arm enabled");
+    device.reset();
     for (double invalid : {0., -1., std::numeric_limits<double>::infinity(),
                            std::numeric_limits<double>::quiet_NaN()}) {
         config.impedance_hold_duration = invalid;
@@ -222,6 +257,6 @@ int main(int argc, char** argv) try {
         }
         check(invalid_duration, "Invalid hold duration was accepted");
     }
-    std::cout << "PASS default/configured live hold before pause; duration validation; drift synchronization; moving resume; invalid feedback; dwell cancellation/staleness\n";
+    std::cout << "PASS default/configured live hold before pause; duration validation; drift synchronization; moving resume; invalid feedback; dwell cancellation/staleness; RT rebuild ordering/failure; calibration gating\n";
     return 0;
 } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }

@@ -16,6 +16,7 @@ struct RokaeTiming {
     unsigned long long callbacks = 0;
     double max_gap_ms = 0, max_callback_us = 0;
     int policy = -1, priority = -1;
+    unsigned long long drained = 0;
 };
 class RokaeArm {
   public:
@@ -34,7 +35,8 @@ class RokaeArm {
         std::function<void(const std::array<double, 7>&)> initialize_target,
         const std::function<void()>& cancelled = [] {});
     void pauseImpedance(const std::function<void()>& cancelled = [] {});
-    void setPausedStiffness(const std::array<double, 7>&);
+    void rebuildImpedance(const std::array<double, 7>&, bool calibrate,
+                          const std::function<void()>& cancelled);
     void resumeImpedance(const std::function<void()>& check);
     void stop();
     void emergencyStop(); // Power off and read back powerState before receiver/trace cleanup.

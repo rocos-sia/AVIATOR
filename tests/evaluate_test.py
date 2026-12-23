@@ -116,12 +116,13 @@ class MetricsTest(unittest.TestCase):
         self.assertIsNone(evaluate.metric_row(item, current, previous, 3, 100)['cpu_pct'])
 
     def test_timing_scopes_and_nonfinite_values(self):
-        line = '[2026-11-11 10:00:00.000] Motion timing side=left window_s=1 rt_max_gap_ms=2.3 max_target_error_rad=0.2 callback_hz=nan'
+        line = '[2026-11-11 10:00:00.000] Motion timing side=left window_s=1 rt_max_gap_ms=2.3 max_target_error_rad=0.2 callback_hz=nan drain_hz=18500.5'
         rows = evaluate.parse_timing(line, 2, 'manipulator', 42, 'x.log', 30)
         by_name = {row['metric_name']: row for row in rows}
         self.assertEqual(by_name['rt_max_gap_ms']['aggregation_scope'], 'since_enable_max')
         self.assertEqual(by_name['max_target_error_rad']['aggregation_scope'], 'snapshot_joint_max')
         self.assertNotIn('callback_hz', by_name)
+        self.assertEqual(by_name['drain_hz']['aggregation_scope'], 'window_rate')
         self.assertEqual(rows[0]['source_timestamp'], '2026-11-11 10:00:00.000')
 
     def test_log_tail_no_history_partial_line_and_rotation(self):

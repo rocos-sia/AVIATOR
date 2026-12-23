@@ -1,5 +1,6 @@
 #include "rokae_sdk.hpp"
 #include "CommandPacer.hpp"
+#include "ImpedanceSettling.hpp"
 #include "Logger.hpp"
 #include "TargetTrace.hpp"
 #include <algorithm>
@@ -33,6 +34,9 @@ class RokaeArm::Impl {
         lifecycle_mutex; // Arm lifecycle only; hand I/O never takes this lock.
     std::shared_ptr<rokae::RtMotionControlCobot<7>> rt;
     std::array<double, 7> stiffness{};
+    std::array<double, 16> tool{};
+    // RH56FTP tool: kg, CoG in metres, inertia in kg*m^2.
+    const rokae::Load load{0.71, {0.02134, -0.02368, 0.11188}, {0.0, 0.0, 0.0}};
     std::string endpoint;
     std::function<rokae::JointPosition()> control_loop;
     std::function<void(const std::array<double, 7>&)> initialize_target;
@@ -41,9 +45,10 @@ class RokaeArm::Impl {
     bool trace_written = false;
     mutable std::mutex error_mutex;
     std::exception_ptr callback_error;
+    bool in_rt_mode = false; // Mode change can succeed before controller acquisition fails.
     bool powered = false, receiving = false, moving = false, looping = false, prepared = false;
     static constexpr int rt_priority = 80;
-    std::atomic<unsigned long long> callbacks{0};
+    std::atomic<unsigned long long> callbacks{0}, drained{0};
     std::atomic<double> max_gap_ms{0}, max_callback_us{0};
     std::atomic<int> thread_policy{-1}, thread_priority{-1};
     bool timing_reported = false;
@@ -53,6 +58,97 @@ class RokaeArm::Impl {
     std::atomic<bool> receiver_stop{false};
     std::mutex sample_mutex;
     RokaeSample latest_sample, callback_sample;
+    // The robot connection survives mode changes. Its old RT controller does not.
+    void leaveRealtime() {
+        std::error_code ec;
+        robot.setMotionControlMode(rokae::MotionControlMode::NrtCommand, ec, false);
+        check(ec, "setMotionControlMode(NrtCommand)");
+        in_rt_mode = false;
+        if (rt)
+            rt->disconnectNetwork();
+        rt.reset();
+    }
+    void enterRealtime(const std::function<void()>& cancelled) {
+        if (in_rt_mode || rt || receiving || moving || looping || receiver.joinable())
+            throw std::logic_error("Previous realtime session still active");
+        std::error_code ec;
+        cancelled();
+        robot.setRtNetworkTolerance(90, ec);
+        check(ec, "setRtNetworkTolerance");
+        cancelled();
+        robot.setMotionControlMode(rokae::MotionControlMode::RtCommand, ec, false);
+        check(ec, "setMotionControlMode(RtCommand)");
+        in_rt_mode = true;
+        cancelled();
+        rt = robot.getRtMotionController().lock();
+        if (!rt)
+            throw std::runtime_error("getRtMotionController returned null");
+        cancelled();
+        rt->setEndEffectorFrame(tool, ec);
+        check(ec, "setEndEffectorFrame");
+        cancelled();
+        rt->setLoad(load, ec);
+        check(ec, "setLoad");
+        Logger::info("[Rokae {}] RT load mass_kg={} cog_m=[{}, {}, {}] inertia_kg_m2=[{}, {}, {}]",
+                     endpoint, load.mass, load.cog[0], load.cog[1], load.cog[2], load.inertia[0],
+                     load.inertia[1], load.inertia[2]);
+    }
+    void startHold(const std::function<void()>& cancelled, const char*& stage) {
+        // Delay each subscription until this arm is ready to drain it. Both arms
+        // finish their blocking RT configuration before either one starts streaming.
+        stage = "startReceiveRobotState";
+        cancelled();
+        if (receiving || receiver.joinable())
+            throw std::logic_error("Realtime state subscription still active");
+        receiving = true; // Also clean up a partially started SDK subscription.
+        robot.startReceiveRobotState(std::chrono::milliseconds(1),
+                                     {rokae::RtSupportedFields::jointPos_m,
+                                      rokae::RtSupportedFields::jointVel_m,
+                                      rokae::RtSupportedFields::tcpPose_m});
+        stage = "drain realtime state";
+        cancelled();
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(100);
+        while (robot.updateRobotState(std::chrono::steady_clock::duration::zero())) {
+            cancelled();
+            if (std::chrono::steady_clock::now() >= deadline)
+                throw std::runtime_error("Realtime state queue did not drain within 100 ms");
+        }
+        stage = "jointPos before startMove";
+        cancelled();
+        std::error_code ec;
+        const auto held = robot.jointPos(ec);
+        check(ec, stage);
+        for (double q : held)
+            if (!std::isfinite(q))
+                throw std::runtime_error("Nonfinite impedance hold position");
+        cancelled();
+        initialize_target(held);
+        std::ostringstream position;
+        for (double q : held)
+            position << ' ' << q;
+        Logger::info("[Rokae {}] initial_position_rad source=jointPos:{}", endpoint, position.str());
+        previous_callback = {};
+        command_pacer.reset();
+        cancelled();
+        stage = "setControlLoop";
+        rt->setControlLoop(control_loop, rt_priority, false);
+        cancelled();
+        stage = "startMove(jointImpedance)";
+        moving = true;
+        const auto began = std::chrono::steady_clock::now();
+        rt->startMove(rokae::RtControllerMode::jointImpedance);
+        Logger::info("[Rokae {}] startMove elapsed_ms={}", endpoint,
+                     std::chrono::duration<double, std::milli>(
+                         std::chrono::steady_clock::now() - began).count());
+        cancelled();
+        stage = "start latest-state receiver";
+        startReceiver();
+        cancelled();
+        stage = "startLoop";
+        looping = true;
+        ++loop_epoch;
+        rt->startLoop(false);
+    }
     RokaeSample readSample() {
         RokaeSample sample;
         auto read = [&](const char* field, auto& value) {
@@ -107,12 +203,16 @@ class RokaeArm::Impl {
                     }
                     const auto deadline =
                         std::chrono::steady_clock::now() + std::chrono::milliseconds(100);
+                    unsigned extra = 0;
                     while (!receiver_stop &&
                            robot.updateRobotState(std::chrono::steady_clock::duration::zero())) {
+                        ++extra;
                         if (std::chrono::steady_clock::now() >= deadline)
                             throw std::runtime_error(
                                 "State receiver cannot catch up within 100 ms");
                     }
+                    if (extra)
+                        drained.fetch_add(extra, std::memory_order_relaxed);
                     if (receiver_stop)
                         break;
                     auto sample = readSample();
@@ -295,6 +395,8 @@ class RokaeArm::Impl {
                 std::rethrow_exception(error);
             return;
         }
+        if (in_rt_mode && !powered && !looping && !moving && !receiving && !receiver.joinable())
+            attempt("disconnect RT after disable", [&] { leaveRealtime(); });
         writeTargetTrace();
         if (!timing_reported && callbacks.load() > 0) {
             timing_reported = true;
@@ -325,36 +427,18 @@ RokaeArm::RokaeArm(const std::string& ip, const std::string& local_ip,
     s.robot.setMotionControlMode(rokae::MotionControlMode::NrtCommand, ec);
     check(ec, "setMotionControlMode(NrtCommand)");
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    s.robot.setRtNetworkTolerance(20, ec);
-    check(ec, "setRtNetworkTolerance");
-    s.robot.setMotionControlMode(rokae::MotionControlMode::RtCommand, ec);
-    check(ec, "setMotionControlMode(RtCommand)");
     s.robot.setOperateMode(rokae::OperateMode::automatic, ec);
     check(ec, "setOperateMode");
-    // s.robot.setRtNetworkTolerance(20, ec);
-    // check(ec, "setRtNetworkTolerance");
+    s.tool = tool;
     auto toolset = s.robot.toolset(ec);
     check(ec, "toolset");
     std::array<double, 6> tool_pose{};
     rokae::Utils::transArrayToPosture(tool, tool_pose);
     toolset.end = rokae::Frame(tool_pose);
     toolset.ref = rokae::Frame();
-    // Update the tool frames first; the explicit RT payload is applied below.
+    toolset.load = s.load;
     s.robot.setToolset(toolset, ec);
     check(ec, "setToolset");
-    s.rt = s.robot.getRtMotionController().lock();
-    if (!s.rt)
-        throw std::runtime_error("getRtMotionController returned null");
-    s.rt->setEndEffectorFrame(tool, ec);
-    check(ec, "setEndEffectorFrame");
-    // Payload from the tool settings: kg, CoG converted from mm to m, kg*m^2.
-    // Inertia is unavailable and explicitly configured as zero.
-    const rokae::Load load(0.71, {0.02134, -0.02368, 0.11188}, {0.0, 0.0, 0.0});
-    s.rt->setLoad(load, ec);
-    check(ec, "setLoad");
-    Logger::info("[Rokae {}] RT load mass_kg={} cog_m=[{}, {}, {}] inertia_kg_m2=[{}, {}, {}]",
-                 s.endpoint, load.mass, load.cog[0], load.cog[1], load.cog[2], load.inertia[0],
-                 load.inertia[1], load.inertia[2]);
 }
 RokaeArm::~RokaeArm() = default;
 std::array<double, 7> RokaeArm::position() const {
@@ -373,6 +457,7 @@ std::array<double, 7> RokaeArm::position() const {
     return q;
 }
 std::string RokaeArm::diagnostics() const {
+    std::lock_guard<std::recursive_mutex> rpc(impl_->lifecycle_mutex);
     std::string result = "[Rokae " + impl_->endpoint + "] SDK hasMotionError=" +
                          (impl_->rt && impl_->rt->hasMotionError() ? "true" : "false");
     std::exception_ptr error;
@@ -398,7 +483,8 @@ RokaeTiming RokaeArm::timing() const {
             s.max_gap_ms.load(std::memory_order_relaxed),
             s.max_callback_us.load(std::memory_order_relaxed),
             s.thread_policy.load(std::memory_order_relaxed),
-            s.thread_priority.load(std::memory_order_relaxed)};
+            s.thread_priority.load(std::memory_order_relaxed),
+            s.drained.load(std::memory_order_relaxed)};
 }
 void RokaeArm::beginTargetTrace(const std::array<double, 7>& expected) {
     auto& s = *impl_;
@@ -411,6 +497,7 @@ void RokaeArm::beginTargetTrace(const std::array<double, 7>& expected) {
 }
 void RokaeArm::pollTargetTrace() { impl_->target_trace.poll(); }
 bool RokaeArm::motionFailed() const {
+    std::lock_guard<std::recursive_mutex> rpc(impl_->lifecycle_mutex);
     std::lock_guard<std::mutex> lock(impl_->error_mutex);
     return bool(impl_->callback_error) || (impl_->rt && impl_->rt->hasMotionError());
 }
@@ -420,6 +507,9 @@ void RokaeArm::prepare(const std::function<void()>& cancelled) {
     cancelled();
     if (s.prepared)
         return;
+    // Finish deferred cleanup before resetting counters, trace and callback errors.
+    if (s.in_rt_mode || s.receiving || s.receiver.joinable())
+        s.stop();
     {
         std::lock_guard<std::mutex> lock(s.error_mutex);
         s.callback_error = nullptr;
@@ -427,6 +517,7 @@ void RokaeArm::prepare(const std::function<void()>& cancelled) {
     s.target_trace.reset();
     s.trace_written = false;
     s.callbacks = 0;
+    s.drained = 0;
     s.max_gap_ms = 0;
     s.max_callback_us = 0;
     s.thread_policy = s.thread_priority = -1;
@@ -451,17 +542,13 @@ void RokaeArm::prepare(const std::function<void()>& cancelled) {
                 "; SCHED_FIFO priority 80 requires CAP_SYS_NICE or an adequate rtprio limit");
         std::error_code ec;
         cancelled();
+        stage = "enter realtime";
+        s.enterRealtime(cancelled);
+        cancelled();
         stage = "setPowerState(true)";
         s.powered = true; // 部分成功也必须尝试下电。
         s.robot.setPowerState(true, ec);
         check(ec, stage);
-        cancelled();
-        stage = "startReceiveRobotState";
-        s.receiving = true;
-        s.robot.startReceiveRobotState(std::chrono::milliseconds(1),
-                                       {rokae::RtSupportedFields::jointPos_m,
-                                        rokae::RtSupportedFields::jointVel_m,
-                                        rokae::RtSupportedFields::tcpPose_m});
         cancelled();
         stage = "setJointImpedance";
         s.rt->setJointImpedance(s.stiffness, ec);
@@ -494,8 +581,10 @@ void RokaeArm::start(std::function<std::array<double, 7>(const RokaeSample&)> ca
     try {
         prepare(cancelled);
         cancelled();
+        if (!s.rt || s.receiving || s.looping || s.moving)
+            throw std::logic_error("Startup requires a prepared idle RT controller");
         s.initialize_target = initialize_target;
-        stage = "setControlLoop";
+        stage = "build control callback";
         s.control_loop = [&s, callback, command = rokae::JointPosition(7)]() mutable {
             const auto began = std::chrono::steady_clock::now();
             try {
@@ -561,52 +650,7 @@ void RokaeArm::start(std::function<std::array<double, 7>(const RokaeSample&)> ca
                 throw;
             }
         };
-        s.rt->setControlLoop(s.control_loop, Impl::rt_priority, false);
-
-        // 对齐官方 getCurrentJointPos：消费已排队的实时状态，再读取当前位置。
-        // 此时只注册了回调，尚未 startLoop，不会与回调同时读取状态队列。
-        stage = "getCurrentJointPos before startMove";
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(100);
-        bool received = false;
-        while (s.robot.updateRobotState(std::chrono::steady_clock::duration::zero())) {
-            cancelled();
-            received = true;
-            if (std::chrono::steady_clock::now() >= deadline)
-                throw std::runtime_error("Realtime state queue did not drain within 100 ms");
-        }
-        std::array<double, 7> initial_position{};
-        const bool realtime_position =
-            received &&
-            s.robot.getStateData(rokae::RtSupportedFields::jointPos_m, initial_position) == 0;
-        if (!realtime_position) {
-            // 尚无实时位置时使用非实时查询；查询失败必须终止启动，不能返回默认零角度。
-            std::error_code ec;
-            initial_position = s.robot.jointPos(ec);
-            check(ec, "jointPos startup fallback");
-        }
-        for (double q : initial_position)
-            if (!std::isfinite(q))
-                throw std::runtime_error("Nonfinite startup joint position");
-        initialize_target(initial_position);
-        std::ostringstream position;
-        for (double q : initial_position)
-            position << ' ' << q;
-        aviator::Logger::info("[Rokae {}] initial_position_rad source={}:{}", s.endpoint,
-                              realtime_position ? "jointPos_m" : "jointPos fallback",
-                              position.str());
-
-        cancelled();
-        s.moving = true;
-        stage = "startMove(jointImpedance)";
-        s.rt->startMove(rokae::RtControllerMode::jointImpedance);
-        cancelled();
-        stage = "start latest-state receiver";
-        s.startReceiver();
-        cancelled();
-        s.looping = true;
-        stage = "startLoop";
-        ++s.loop_epoch;
-        s.rt->startLoop(false);
+        s.startHold(cancelled, stage);
     } catch (...) {
         auto error = std::current_exception();
         try {
@@ -665,78 +709,60 @@ void RokaeArm::pauseImpedance(const std::function<void()>& cancelled) {
         s.robot.stopReceiveRobotState();
         s.receiving = false;
     });
+    step("NrtCommand + disconnectNetwork", [&] { s.leaveRealtime(); });
 }
-void RokaeArm::setPausedStiffness(const std::array<double, 7>& stiffness) {
+void RokaeArm::rebuildImpedance(const std::array<double, 7>& stiffness, bool calibrate,
+                                const std::function<void()>& cancelled) {
     std::lock_guard<std::recursive_mutex> rpc(impl_->lifecycle_mutex);
     auto& s = *impl_;
-    if (!s.prepared || !s.powered || s.receiving || s.looping || s.moving)
-        throw std::runtime_error(
-            "Impedance update requires paused motion and stopped state reception");
+    if (!s.prepared || !s.powered || s.in_rt_mode || s.rt || s.receiving || s.looping || s.moving)
+        throw std::runtime_error("Impedance update requires paused NRT motion");
     std::error_code ec;
+    cancelled();
+    s.robot.moveReset(ec);
+    check(ec, "moveReset");
+    if (calibrate) {
+        cancelled();
+        const auto velocity = s.robot.jointVel(ec);
+        check(ec, "jointVel before calibration");
+        for (double v : velocity)
+            if (!std::isfinite(v) || std::abs(v) >= ImpedanceSettling::speed_limit)
+                throw std::runtime_error("Arm not stationary for force sensor calibration");
+        cancelled();
+        s.robot.calibrateForceSensor(true, 0, ec);
+        check(ec, "calibrateForceSensor");
+        const auto ready = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
+        while (std::chrono::steady_clock::now() < ready) {
+            cancelled();
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
+    s.enterRealtime(cancelled);
+    cancelled();
     s.rt->setJointImpedance(stiffness, ec);
     check(ec, "setJointImpedance during profile update");
-    // s.stiffness remains the startup/default profile for the next enable().
+    // Keep the default stiffness for the next enable.
 }
-void RokaeArm::resumeImpedance(const std::function<void()>& check) {
+void RokaeArm::resumeImpedance(const std::function<void()>& cancelled) {
     std::lock_guard<std::recursive_mutex> rpc(impl_->lifecycle_mutex);
     auto& s = *impl_;
-    check();
-    if (!s.prepared || !s.powered || s.receiving || s.looping || s.moving)
-        throw std::runtime_error(
-            "Impedance resume requires paused motion and stopped state reception");
-    s.receiving = true; // Ensure cleanup also stops a partially started receiver.
-    s.robot.startReceiveRobotState(std::chrono::milliseconds(1),
-                                   {rokae::RtSupportedFields::jointPos_m,
-                                    rokae::RtSupportedFields::jointVel_m,
-                                    rokae::RtSupportedFields::tcpPose_m});
-    s.previous_callback = {}; // Recheck the resumed thread, exclude the intentional pause.
-    s.command_pacer.reset();
-    // Discard queued feedback before resuming the existing callback and held target.
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(100);
-    while (s.robot.updateRobotState(std::chrono::steady_clock::duration::zero())) {
-        check();
-        if (std::chrono::steady_clock::now() >= deadline)
-            throw std::runtime_error(
-                "Realtime state queue did not drain within 100 ms during impedance resume");
-    }
-    check();
-    // Stiffness RPCs/state subscription may take time. Refresh again immediately
-    // before startMove; never restore the target sampled before those operations.
-    const auto held = position();
-    for (double q : held)
-        if (!std::isfinite(q))
-            throw std::runtime_error("Nonfinite impedance resume position");
-    s.initialize_target(held);
-    check();
-    s.rt->setControlLoop(s.control_loop, Impl::rt_priority, false);
-    s.moving = true;
+    cancelled();
+    if (!s.prepared || !s.powered || !s.rt || s.receiving || s.looping || s.moving)
+        throw std::runtime_error("Impedance resume requires a rebuilt realtime controller");
+    const char* stage = "resume";
     try {
-        s.rt->startMove(rokae::RtControllerMode::jointImpedance);
+        s.startHold(cancelled, stage);
     } catch (...) {
-        const auto error = std::current_exception();
-        try {
-            std::rethrow_exception(error);
-        } catch (const std::exception& e) {
-            aviator::Logger::error("[Rokae {}] impedance resume startMove failed: {}", s.endpoint,
-                                   e.what());
-        } catch (...) {
-            aviator::Logger::error(
-                "[Rokae {}] impedance resume startMove failed: unknown exception", s.endpoint);
+        Logger::error("[Rokae {}] impedance resume failed stage={}", s.endpoint, stage);
+        if (std::string(stage) == "startMove(jointImpedance)") {
+            try {
+                cancelled();
+                s.printStartFailure();
+            } catch (...) {
+            }
         }
-        // Query before the caller stops and powers off the robot, preserving the original failure.
-        try {
-            s.printStartFailure();
-        } catch (...) {
-            aviator::Logger::error("[Rokae {}] Controller diagnostics unavailable", s.endpoint);
-        }
-        std::rethrow_exception(error);
+        throw;
     }
-    check();
-    s.startReceiver();
-    check();
-    s.looping = true;
-    ++s.loop_epoch;
-    s.rt->startLoop(false);
 }
 void RokaeArm::stop() { impl_->stop(); }
 void RokaeArm::emergencyStop() { impl_->stop(true); }

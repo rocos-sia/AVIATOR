@@ -57,6 +57,8 @@ int main(int argc, char** argv) try {
     rk.hold_jerk = settings.robot["joint_jerk"].as<double>(1.0);
     rk.impedance_hold_duration = settings.robot["impedance_hold_duration"].as<double>(.5);
     auto r = settings.robot["rokae"];
+    if (r["calibrate_on_unlocked_reset"])
+        rk.calibrate_on_unlocked_reset = r["calibrate_on_unlocked_reset"].as<bool>();
     rk.grasp_mode = r["grasp_mode"].as<std::string>();
     rk.left_ip = r["left_ip"].as<std::string>();
     rk.right_ip = r["right_ip"].as<std::string>();

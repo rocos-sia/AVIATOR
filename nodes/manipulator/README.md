@@ -2,7 +2,7 @@
 
 真机后端使用 `third_party/xCoreSDK-0.7.1` 中 AR 专用的 `rokae::ArRobot`（七轴），头文件和静态库取自同一 SDK 目录。
 
-连续 CONTROL 已改为最新目标通道；阻抗切换仍按已验证流程停止和恢复状态接收，复用现有 RT 控制器。实际刚度以 `config/robot.yaml` 为准。
+连续 CONTROL 使用最新目标通道。当前 `config/robot.yaml` 设置 `impedance_switch_enabled: false`，使能时应用默认刚度，运行中不因 FOLLOWING、CONTROL 或释放而切换。显式停用会结束 RT 会话，再次使能时重新建立。
 
 Rokae 双臂硬件执行节点。仿真由独立 `simulation` 节点提供，二者共享设备服务与轨迹执行协议。后台执行线程管理设备生命周期；有限动作消费轨迹窗口，连续 Servo 只保留最新轮盘目标并执行 1 ms Ruckig + 双臂 IK；ZMQ 和 JSON 位于非实时域。Rokae SDK 自己的两条周期回调只读写数值状态与指令，保持 SCHED_FIFO 80 和关节阻抗模式，保留实际调度及回调耗时诊断。
 
@@ -33,7 +33,7 @@ SDK 运动停止后先请求下电并读回电源状态，再由后续正常清�
 
 SDK 回调有独立命令截止时间，通信或执行线程停顿不能无限维持授权。执行线程在正常取消时从最后下发指令减速；命令失效、反馈失效或执行异常锁存错误并停止双臂。停止路径检查关节限位；设备故障不能完成减速时转为停止 SDK 控制。现场仍需验证实际时序和物理停止效果。
 
-订阅 `arm.command`，发布 `arm.state`（100 Hz）。RH56FTP 手控制由独立 rh56ftp_hand 网口节点提供。ArmState 包含每侧原始采样时间、实际关节角/速度、TCP、已接纳命令和执行游标。TCP 使用各自 left_base/right_base；四元数均为 qx/qy/qz/qw。SDK 适配分别设置工具的 trans/rpy 与实时齐次矩阵。双臂在 RT 初始化时、上电与启动运动前调用 `setLoad`，统一设置质量 `0.71 kg`、质心 `(0.02134, -0.02368, 0.11188) m`（工具设置截图中的 `(21.34, -23.68, 111.88) mm`），转动惯量按确认值设为 `(0, 0, 0) kg·m²`。参数定义在 `rokae_sdk.cpp` 的 `RokaeArm` 构造函数中；设置失败中止初始化，成功后输出每臂 `RT load` 日志。一键启动的 `--fake-hand` 仍使用真实双臂，因此同样设置负载。SDK 头文件未明确质心坐标系，本次仅换算单位；真机质心坐标系、TCP/安装标定一致性需要现场验证。
+订阅 `arm.command`，发布 `arm.state`（100 Hz）。RH56FTP 手控制由独立 rh56ftp_hand 网口节点提供。ArmState 包含每侧原始采样时间、实际关节角/速度、TCP、已接纳命令和执行游标。TCP 使用各自 left_base/right_base；四元数均为 qx/qy/qz/qw。SDK 适配分别设置工具的 trans/rpy 与实时齐次矩阵。双臂在非实时模式通过 `setToolset` 设置工具负载，每次进入 RT 后再调用 `setLoad`，统一设置质量 `0.71 kg`、质心 `(0.02134, -0.02368, 0.11188) m`（工具设置截图中的 `(21.34, -23.68, 111.88) mm`），转动惯量按确认值设为 `(0, 0, 0) kg·m²`。参数定义在 `rokae_sdk.cpp` 的 `RokaeArm::Impl` 中；设置失败中止初始化，成功后输出每臂 `RT load` 日志。一键启动的 `--fake-hand` 仍使用真实双臂，因此同样设置负载。SDK 头文件未明确质心坐标系，本次仅换算单位；真机质心坐标系、TCP/安装标定一致性需要现场验证。
 
 lock/unlock 是软件阶段，不做 TCP 对齐判断。wheel_reference 为指令参考，不能冒充真机传感器。
 
@@ -45,9 +45,25 @@ lock/unlock 是软件阶段，不做 TCP 对齐判断。wheel_reference 为指�
 
 `robot.yaml` 的 `wheel_initial: {angle: 0.0, displacement: -0.080}` 指定启动参考（rad/m）。角度范围 ±0.87266 rad，位移范围 [-0.150, 0] m；缺省保持旧版 (0, 0)。Rokae 仅初始化软件参考，不驱动机械轮盘归位；simulation 在启动物理线程前设置 roll_input_joint / pitch_input_joint 实体初值。初始化后的 `arm.state.wheel_reference` 与该配置一致，后续由执行轨迹更新；使能、停止、重新授权不会重复重置初值。启动日志打印有效数值。修改后重启 Manipulator 及相连 Core。
 
-`set_impedance_profile` 参数为 `config_id` 和 `profile: default|following`。仅在双臂健康使能、轨迹结束且指令速度为零时执行。FOLLOWING 请求即使刚度相同也会强制执行全流程；default 请求仅在刚度数值相同且不属于握盘状态下的 profile 切换时跳过循环暂停与恢复。实际切换前保持原目标和原刚度，等待双臂全部关节实测速度连续 300 ms 小于 0.02 rad/s；反馈年龄必须小于 100 ms，时间戳停滞不累计停稳时间，反馈中断或速度超限重新计时。最长等待 5 s，期间继续检查取消、Core 心跳及服务期限。停稳后先采样双臂实测角度作为保持终点，在原刚度和实时循环下按 joint_speed（同时受 URDF 上限约束）、joint_acceleration、joint_jerk 平滑消除旧目标差值。双臂回调均采用该终点后，继续发送固定保持目标至少 `robot.yaml` 中 `impedance_hold_duration` 指定的时长（单位 s，默认 0.5，即 500 ms；必须为有限正数），再按暂停、设置、恢复分阶段执行，等待新反馈后完成。过渡和保持期间持续检查取消、Core 心跳、服务期限、反馈时效和 SDK 状态，不通过重置运行中的步长基准跳过连续性检查；该驻留时间从终点被双臂回调采用后开始计时，不包含过渡时间。该操作只减小位置误差力矩，不保证外部接触力或模型力矩偏差已消失。切换依次 stopLoop、stopMove、停止并 join 独立反馈线程、stopReceiveRobotState、setJointImpedance，再 startReceiveRobotState、setControlLoop（useStateDataInLoop=false）、startMove、启动最新反馈线程、startLoop。复用连接和 RT 控制器，不重新上电或初始化 RT。暂停后通过 jointPos 重新读取实际角度作为恢复保持目标；等待期间不改变目标。任何阶段失败均停止双臂。状态新增 `execution.impedance_switching` 和 `execution.impedance_profile`；暂停时消息 valid=false，保留旧反馈时间戳，`status_mono_us` 继续更新。Core 的有效 origin 心跳和服务期限在切换中仍被检查。`Impedance settle begin/complete/timeout` 日志记录等待耗时、各臂连续停稳时长、反馈年龄、最大速度关节及全部关节速度、相对等待起点的最大位置漂移（漂移仅用于诊断，不作额外判据）。停稳判据不代表外力或模型力矩已满足控制器启动力控条件。Core 阻抗服务总期限为 20 s（涵盖停稳、SDK 暂停/恢复及结果返回），反馈切换宽限为 20.5 s；Core 任务总期限仍按原配置执行。暂停路径分别记录 stopLoop、stopMove、joinStateReceiver、stopReceiveRobotState 的开始与完成耗时，便于定位 SDK 阻塞。SDK 同步调用尚未返回时无法由业务检查即时取消；返回后仍检查撤销、心跳及期限，不自动重试启动。
+`set_impedance_profile` 参数为 `config_id` 和 `profile: default|following`。仅在双臂健康使能、轨迹结束且指令速度为零时执行。FOLLOWING 请求即使刚度相同也会强制执行全流程；default 请求仅在刚度数值相同且不属于握盘状态下的 profile 切换时跳过循环暂停与恢复。实际切换前保持原目标和原刚度，等待双臂全部关节实测速度连续 300 ms 小于 0.02 rad/s；反馈年龄必须小于 100 ms，时间戳停滞不累计停稳时间，反馈中断或速度超限重新计时。最长等待 5 s，期间继续检查取消、Core 心跳及服务期限。停稳后先采样双臂实测角度作为保持终点，在原刚度和实时循环下按 joint_speed（同时受 URDF 上限约束）、joint_acceleration、joint_jerk 平滑消除旧目标差值。双臂回调均采用该终点后，继续发送固定保持目标至少 `robot.yaml` 中 `impedance_hold_duration` 指定的时长（单位 s，默认 0.5，即 500 ms；必须为有限正数），再按暂停、设置、恢复分阶段执行，等待新反馈后完成。过渡和保持期间持续检查取消、Core 心跳、服务期限、反馈时效和 SDK 状态，不通过重置运行中的步长基准跳过连续性检查；该驻留时间从终点被双臂回调采用后开始计时，不包含过渡时间。该操作只减小位置误差力矩，不保证外部接触力或模型力矩偏差已消失。
+
+### 真机 RT 会话重建
+
+仅开启运行时刚度切换且确实需要执行时，按以下顺序原位切换。每个阶段完成双臂操作后才进入下一阶段。
+
+1. 每臂依次执行 `stopLoop`、`stopMove`、停止并 join 反馈线程、`stopReceiveRobotState`。切到 `NrtCommand` 时保留供电，调用 `disconnectNetwork` 并释放旧 RT 控制器。
+2. 执行 `moveReset` 清理运动指令。按下述条件决定是否原位标定。设置 `setRtNetworkTolerance(90)`，保持供电切到 `RtCommand`，重新获取控制器并应用末端坐标系、实际工具负载及请求刚度。
+3. 每臂只订阅一次 1 ms 关节角、关节速度和 TCP。以零超时排空队列，超过 100 ms 仍有积压则报错。使用 `jointPos` 实测值初始化保持目标，注册回调（FIFO 80、`useStateDataInLoop=false`），执行 `startMove`、启动反馈线程、`startLoop(false)`。双臂均确认首帧保持及新反馈后才允许继续运动。
+
+`rokae.calibrate_on_unlocked_reset` 默认为 false。软件解锁无法证明无接触，只有现场能保证每次解锁切换都无外力时才可开启。开启后，仅在未握盘的切换中复查每轴速度绝对值小于 0.02 rad/s，调用 `calibrateForceSensor(true, 0, ec)` 后等待至少 300 ms，期间检查取消和心跳。握盘、普通使能和停用不触发标定。
+
+厂家单臂空载试验起点 J2 为 30°，超出当前项目 99°～105° 的执行范围。切换不下发 MoveAbsJ，不改变业务轨迹终点或轮盘参考。双臂原位恢复的长期节拍和跟踪误差需要在现场另行验证。
+
+任何阶段失败均停止双臂。状态新增 `execution.impedance_switching` 和 `execution.impedance_profile`；暂停时消息 valid=false，保留旧反馈时间戳，`status_mono_us` 继续更新。Core 的有效 origin 心跳和服务期限在切换中仍被检查。`Impedance settle begin/complete/timeout` 日志记录等待耗时、各臂连续停稳时长、反馈年龄、最大速度关节及全部关节速度、相对等待起点的最大位置漂移（漂移仅用于诊断，不作额外判据）。停稳判据不代表外力或模型力矩已满足控制器启动力控条件。Core 阻抗服务总期限为 20 s（涵盖停稳、SDK 暂停/恢复及结果返回），反馈切换宽限为 20.5 s；Core 任务总期限仍按原配置执行。暂停路径分别记录 stopLoop、stopMove、joinStateReceiver、stopReceiveRobotState 和 NRT 断开阶段的开始与完成耗时，便于定位 SDK 阻塞。SDK 同步调用尚未返回时无法由业务检查即时取消；返回后仍检查撤销、心跳及期限，不自动重试启动。
 
 ### 持续跟踪滞后诊断
+
+`Motion timing` 的 `drain_hz` 统计每秒接收线程在读到一帧后，额外通过非阻塞读取排空的帧数，不含启动排空。对照每轮 `command_hz`、`callback_hz`、`drain_hz` 和 `startMove elapsed_ms` 检查是否逐轮退化。关闭刚度切换且没有重新使能时，正常运行不会反复建立订阅。
 
 执行器在有指令推进时每秒输出两条 `Motion timing`（每臂一条），均在非 SDK 回调线程格式化。`command_hz` 为共享轨迹的实际推进速度，连续 Servo 按名义 1 ms 采样，因此应接近 1000；轨迹开始、结束或停顿跨越的统计窗口不能据此判断降速。`callback_hz` 为 SDK 原始回调频率，`feedback_hz` 为成功更新双臂共享状态的频率；二者差异可帮助识别锁竞争。`max_target_error_rad/error_joint` 表示当前指令与实测关节的最大偏差及关节编号，`max_actual_speed_rad_s` 为该臂各关节实测速度绝对值的最大值。`rt_max_gap_ms/rt_max_work_us` 为本次使能以来累计最大间隔/耗时，不是本秒最大值；有意暂停不计入回调间隔，切换完成会重新建立速率统计基准。
 

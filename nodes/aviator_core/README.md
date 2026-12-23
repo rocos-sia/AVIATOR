@@ -231,7 +231,7 @@ Core 仍以新鲜有效的 X1=1 作为初始化条件，脚本的启动间隔不
 仅保持现有参考，需要相应策略授权，不是柔顺控制。保护/退出撤销手目标后仍沿用手节点的默认张开 safe_pose，
 不能宣称满足设计文档的保护时抓握保持。真实硬件策略需另行落实。本次实现和验证没有驱动真机。
 
-FOLLOWING 保持抓握结束时的关节指令目标与 wheel 参考；从 CONTROL 返回时，先按既有 Servo 流程减速，保持停止后的最后指令，不回到抓握位置。Managed Core 不订阅相机目标，仅 CONTROL 使用手柄调用 `ServoWheel`（rad/m）。开启 `robot.yaml` 的 `impedance_switch_enabled`（缺省true）时，进入 FOLLOWING 前异步切换到 `rokae.following_joint_stiffness`（缺省沿用 `rokae.joint_stiffness`）；进入 CONTROL 或释放前恢复 `rokae.joint_stiffness`。切换期间 `task_phase=STIFFNESS`、`settled=false`，停止轨迹执行，保留最后关节指令和 wheel 参考。真机依次 stopLoop、stopMove、停止独立反馈线程并 stopReceiveRobotState、设置刚度，再 startReceiveRobotState、startMove、恢复最新状态接收线程及 startLoop。重新注册的回调使用 `useStateDataInLoop=false`，SDK 控制器、连接和保持目标不重新初始化；FOLLOWING 即使数值相同也执行完整切换，default 数值相同则不暂停。恢复后的首个回调检查实时线程优先级。`impedance_switch_enabled: false` 时各阶段保持默认刚度，不发送切换请求、不为切换暂停或重启实时控制，FOLLOWING状态本身保留。STANDBY直接START_CONTROL会完成抓握并跳过FOLLOWING，全程默认刚度；CONTROL直接返回STANDBY也无需切换。启动上使能仍需设置默认刚度。独立 `change_stiffness` 示例不受此开关控制。
+FOLLOWING 保持抓握结束时的关节指令目标与 wheel 参考；从 CONTROL 返回时，先按既有 Servo 流程减速，保持停止后的最后指令，不回到抓握位置。Managed Core 不订阅相机目标，仅 CONTROL 使用手柄调用 `ServoWheel`（rad/m）。开启 `robot.yaml` 的 `impedance_switch_enabled`（缺省true）时，进入 FOLLOWING 前异步切换到 `rokae.following_joint_stiffness`（缺省沿用 `rokae.joint_stiffness`）；进入 CONTROL 或释放前恢复 `rokae.joint_stiffness`。切换期间 `task_phase=STIFFNESS`、`settled=false`，停止轨迹执行，保留最后关节指令和 wheel 参考。真机暂停运动和状态接收，保持供电切到 NRT 并断开旧 RT 网络，原位重建控制器、工具负载、刚度和订阅。排空反馈后按实测关节角重设保持目标，详见[真机会话重建](../manipulator/README.md#真机-rt-会话重建)。FOLLOWING 即使数值相同也执行完整切换，握盘时切回 default 也执行完整切换。恢复后的首个回调检查实时线程优先级。`impedance_switch_enabled: false` 时各阶段保持默认刚度，不发送切换请求、不为切换暂停或重启实时控制，FOLLOWING状态本身保留。STANDBY直接START_CONTROL会完成抓握并跳过FOLLOWING，全程默认刚度；CONTROL直接返回STANDBY也无需切换。启动上使能仍需设置默认刚度。独立 `change_stiffness` 示例不受此开关控制。
 
 `start_control` 恢复返回 COMPLETED 并直接进入 CONTROL；COMPLETED 表示状态转换完成。默认刚度在已有执行器线程槽异步恢复，期间 `settled=false`、控制接纳关闭，主线程继续处理输入、服务和保护。默认刚度恢复且新反馈到达后放行原有 Servo 流程，只接受恢复后的新鲜输入；后续手柄输入不再触发阻抗切换。恢复期间 EXIT_CONTROL 立即进入 FOLLOWING，取消恢复并等待执行器退出后应用 Following 刚度；急停、输入失效或恢复失败不会被迟到结果解除。阻抗服务期限为 20 秒，覆盖最多 5 秒停稳等待及 SDK 暂停、恢复过程；反馈切换宽限为 20.5 秒，期间状态心跳仍有效，旧 RT 样本保留原时间戳，不作为新反馈。任一臂切换失败会停止双臂并进入 ERROR。可恢复输入/资源问题不取消任务，超过恢复窗口直接 ERROR。ERROR／急停撤销运动授权，不为改刚度重启运动；错误复位任务恢复默认刚度，必要时松手撤离并回 home，完成后进入 STANDBY。
 
@@ -257,7 +257,7 @@ ctest --test-dir build -R '^(aviator_managed_api|robot_state_machine|core_sml_de
 但用于放行的设备检查时间必须晚于本次操控开始。普通非 POSITION_HOLD 输入仍使用原始采样时间。
 有效操控时 `flight.state.system.control_source=JOYSTICK`，否则为 NONE；额外导出 input_ready、source_authorized。
 
-启动即自动使能双臂：Rokae 复用 `prepare()` 的上电、状态订阅及 `setJointImpedance`，随后 `startMove(jointImpedance)` 保持当前位置。
+启动即自动使能双臂：Rokae 在 `prepare()` 中建立 RT 会话、上电并设置默认刚度，随后订阅状态并以实测位置启动 `startMove(jointImpedance)`。
 RemoteLink 的常规使能张手等待属于兼容流程；生产入口 startup.auto_home=true 时另执行强制张开确认，失败进入 ERROR，禁止自动 Home。core_hand.enabled=false 或手配置不可用也不能跳过。
 新增 READY=11、HOMING=12，原状态编号保留。STANDBY 要求 home 轨迹完成后，每个关节实际位置误差不超过
 `robot.yaml: home_position_tolerance`（当前配置 0.15 rad，约 8.59°；省略时默认 0.02 rad，允许范围 (0, 0.15]），且速度绝对值连续 0.15 s 低于 `robot.yaml: home_settle_speed`（当前配置 2.0 rad/s；省略时默认 0.02 rad/s，必须为有限正数）；到位等待最多 5 s。该速度阈值同时用于 Direct Demo 的 home 完成判定。

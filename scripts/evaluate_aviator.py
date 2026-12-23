@@ -75,6 +75,7 @@ SCOPES = {
     "command_hz": ("Hz", "window_rate"),
     "callback_hz": ("Hz", "window_rate"),
     "feedback_hz": ("Hz", "window_rate"),
+    "drain_hz": ("Hz", "window_rate"),
     "rt_max_gap_ms": ("ms", "since_enable_max"),
     "rt_max_work_us": ("us", "since_enable_max"),
     "max_target_error_rad": ("rad", "snapshot_joint_max"),

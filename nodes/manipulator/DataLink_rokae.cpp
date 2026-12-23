@@ -110,7 +110,7 @@ class RokaeDataLink final : public DataLink {
         : default_stiffness_(config.joint_stiffness), current_stiffness_(config.joint_stiffness),
           hold_speed_(config.hold_speed), hold_acceleration_(config.hold_acceleration),
           hold_jerk_(config.hold_jerk), impedance_hold_duration_(config.impedance_hold_duration),
-          geometry_(geometry) {
+          calibrate_on_unlocked_reset_(config.calibrate_on_unlocked_reset), geometry_(geometry) {
         require(!config.left_ip.empty() && !config.right_ip.empty(),
                 "rokae.left_ip / rokae.right_ip 未配置");
         require(config.grasp_mode == "open_loop", "当前真机仅支持 rokae.grasp_mode: open_loop");
@@ -269,6 +269,7 @@ class RokaeDataLink final : public DataLink {
                 for (auto& arm : arms_)
                     arm->prepare(check);
                 current_stiffness_ = default_stiffness_;
+                timing_at_ = 0;
             } catch (...) {
                 auto error = std::current_exception();
                 try {
@@ -442,30 +443,17 @@ class RokaeDataLink final : public DataLink {
                 }
             };
             stage("pause", [&](RokaeArm& arm) { arm.pauseImpedance(check); });
-            // Both loops are stopped: refresh from the controller, not the pre-pause cache.
-            std::array<double, 7> measured[2];
-            for (int side = 0; side < 2; ++side) {
-                check();
-                measured[side] = arms_[side]->position();
-                for (double q : measured[side])
-                    require(std::isfinite(q), "Invalid impedance hold position");
-            }
+            // The grasp lock is software-only. An unlocked arm may still be in contact,
+            // so calibration also requires an explicit contact-free site configuration.
+            bool calibrate = false;
             {
-                std::lock_guard<std::mutex> lock(state_mutex_);
-                for (int side = 0; side < 2; ++side) {
-                    // Rebase the step-check baseline only while RT is paused.
-                    sent_[side] = measured[side];
-                    std::copy(measured[side].begin(), measured[side].end(),
-                              target_.begin() + side * 7);
-                }
+                std::lock_guard<std::mutex> lock(grasp_mutex_);
+                calibrate = calibrate_on_unlocked_reset_ && !grasp_.state().locked;
             }
-            std::ostringstream hold_log;
-            hold_log << std::setprecision(17) << "Impedance hold rebased to measured target_rad=[";
-            const auto held = jointTargets();
-            for (size_t j = 0; j < held.size(); ++j)
-                hold_log << (j ? "," : "") << held[j];
-            Logger::info("{}]", hold_log.str());
-            stage("set", [&](RokaeArm& arm) { arm.setPausedStiffness(stiffness); });
+            Logger::info("Impedance NRT reset in place calibrate={}", calibrate);
+            stage("rebuild", [&](RokaeArm& arm) {
+                arm.rebuildImpedance(stiffness, calibrate, check);
+            });
             // Each first resumed callback accepts its fresh measured position.
             // Until both callbacks have done so, no trajectory may be released.
             for (auto& pending : resume_hold_pending_)
@@ -780,6 +768,7 @@ class RokaeDataLink final : public DataLink {
             for (int side = 0; side < 2; ++side) {
                 // prepare() resets counters; skip windows crossing a new enable.
                 if (rt[side].callbacks < timing_callbacks_[side] ||
+                    rt[side].drained < timing_drained_[side] ||
                     snapshot.callbacks[side] < timing_feedback_[side])
                     continue;
                 double error = 0, speed = 0;
@@ -798,19 +787,20 @@ class RokaeDataLink final : public DataLink {
                     "feedback_hz={:.1f} feedback_age_ms={:.2f} max_target_error_rad={:.5f} "
                     "error_joint={} "
                     "max_actual_speed_rad_s={:.4f} rt_max_gap_ms={:.3f} rt_max_work_us={:.1f} "
-                    "policy={} priority={}",
+                    "policy={} priority={} drain_hz={:.1f}",
                     side == 0 ? "left" : "right", seconds, commands / seconds,
                     (rt[side].callbacks - timing_callbacks_[side]) / seconds,
                     (snapshot.callbacks[side] - timing_feedback_[side]) / seconds,
                     (now - snapshot.feedback_time[side]) * 1000, error, joint + 1, speed,
                     rt[side].max_gap_ms, rt[side].max_callback_us, rt[side].policy,
-                    rt[side].priority);
+                    rt[side].priority, (rt[side].drained - timing_drained_[side]) / seconds);
             }
         }
         timing_at_ = now;
         timing_commands_ = command_sequence_;
         for (int side = 0; side < 2; ++side) {
             timing_callbacks_[side] = rt[side].callbacks;
+            timing_drained_[side] = rt[side].drained;
             timing_feedback_[side] = snapshot.callbacks[side];
         }
     }
@@ -945,6 +935,7 @@ class RokaeDataLink final : public DataLink {
 
     double hold_speed_, hold_acceleration_, hold_jerk_;
     double impedance_hold_duration_;
+    bool calibrate_on_unlocked_reset_;
     GraspGeometry geometry_;
     pinocchio::SE3 mounting_[2]{pinocchio::SE3::Identity(), pinocchio::SE3::Identity()};
 
@@ -958,6 +949,7 @@ class RokaeDataLink final : public DataLink {
 
     std::chrono::steady_clock::time_point next_tick_{};
     double timing_at_ = 0;
+    uint64_t timing_drained_[2]{};
     uint64_t timing_commands_ = 0, timing_callbacks_[2]{}, timing_feedback_[2]{};
 
     // 保护 joint_pos_ / tcp_pose_ / target_ 跨线程访问：

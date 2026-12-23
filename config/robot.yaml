@@ -31,6 +31,9 @@ impedance_switch_enabled: false
 rokae:
   # 真机只有双臂反馈：轮盘位形使用指令参考，lock/unlock 仅切换软件控制阶段。
   grasp_mode: open_loop
+  # 仅当现场能保证解锁后静止且无外力时才可开启。仅在实际切换刚度的 NRT 阶段标定。
+  # 软件握盘时始终跳过。此选项不会开启刚度切换，也不会触发回位运动。
+  calibrate_on_unlocked_reset: false
   # 真机和仿真共用双臂关节刚度；顺序为 J1...J7，单位 Nm/rad。
   # 仿真附加阻尼为 80*sqrt(K/1000) Nm·s/rad，修改后重启生效。
   joint_stiffness: [500, 500, 500, 500, 50, 50, 50]

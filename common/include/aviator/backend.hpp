@@ -33,6 +33,7 @@ struct RokaeConfig {
     std::array<double, 7> joint_stiffness{{500, 500, 500, 500, 50, 50, 50}}; // Nm/rad
     // Live target relaxation before pausing impedance; supplied from joint_*.
     double hold_speed = 1.9, hold_acceleration = .2, hold_jerk = 1.0;
+    bool calibrate_on_unlocked_reset = false; // Requires a verified contact-free setup.
     double impedance_hold_duration = .5; // Seconds after both callbacks adopt the hold target.
 };
 
